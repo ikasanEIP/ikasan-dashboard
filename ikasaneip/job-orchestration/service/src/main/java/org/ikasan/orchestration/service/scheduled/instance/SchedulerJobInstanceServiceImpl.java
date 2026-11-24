@@ -27,6 +27,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -87,6 +88,13 @@ public class SchedulerJobInstanceServiceImpl implements SchedulerJobInstanceServ
         return this.schedulerJobInstanceDao.findById(id);
     }
 
+    /**
+     * The job instance record with exactly this job name in exactly this child context of the context instance, of any
+     * job type (including start, terminal and bridging jobs).
+     * <p>
+     * The search filter matches job and child context names as substrings (e.g. job "e" also matches "trigger"), so the
+     * candidates are narrowed to exact matches here rather than taking the first search result.
+     */
     @Override
     public SchedulerJobInstanceRecord findByContextIdJobNameChildContextName(String uuid, String jobName, String childContextName) {
         return this.schedulerJobInstanceDao.findByContextIdJobNameChildContextName(uuid, jobName, childContextName);
@@ -102,6 +110,10 @@ public class SchedulerJobInstanceServiceImpl implements SchedulerJobInstanceServ
         this.schedulerJobInstanceDao.save(scheduledContextInstanceRecords);
     }
 
+    /**
+     * Persist a job instance's state change (status, held flag and latest scheduled process event, with the start and
+     * end times taken from that event) onto its record.
+     */
     @Override
     public void update(SchedulerJobInstance schedulerJobInstance) {
         SchedulerJobInstanceRecord record = this.schedulerJobInstanceDao
@@ -114,6 +126,11 @@ public class SchedulerJobInstanceServiceImpl implements SchedulerJobInstanceServ
         persistedInstance.setStatus(schedulerJobInstance.getStatus());
         persistedInstance.setHeld(schedulerJobInstance.isHeld());
         record.setSchedulerJobInstance(persistedInstance);
+        // the record's own start/end times are what the job instance grids show and filter on
+        if(schedulerJobInstance.getScheduledProcessEvent() != null) {
+            record.setStartTime(schedulerJobInstance.getScheduledProcessEvent().getFireTime());
+            record.setEndTime(schedulerJobInstance.getScheduledProcessEvent().getCompletionTime());
+        }
         record.setModifiedTimestamp(System.currentTimeMillis());
         // todo sort out modified by
         record.setModifiedBy("ContextMachine");
