@@ -311,6 +311,70 @@ public class SolrRoleDaoImplTest extends SolrTestCaseJ4 {
     }
 
     @Test
+    public void test_saveRoleModule_with_colon_in_role() throws Exception {
+        try (EmbeddedSolrServer server = new EmbeddedSolrServer(config, "ikasan")) {
+            init(server);
+
+            // Create a role with a role module
+            SolrRoleImpl role = new SolrRoleImpl();
+            role.setName("Role:Module");
+            role.setDescription("Role containing a module and colon");
+            role.setCreatedDateTime(new Date());
+            role.setUpdatedDateTime(new Date());
+
+            // Add a role module to the role
+            SolrRoleModuleImpl roleModule = new SolrRoleModuleImpl();
+            roleModule.setModuleName("IntegrationModule");
+            roleModule.setCreatedDateTime(new Date());
+            roleModule.setUpdatedDateTime(new Date());
+            role.addRoleModule(roleModule);
+
+            // Save the role (which includes the role module)
+            dao.saveOrUpdateRole(role);
+
+            // Retrieve the role and verify the module is included
+            Role found = dao.getRoleByName("Role:Module");
+
+            Assert.assertNotNull(found);
+            Assert.assertEquals("Role:Module", found.getName());
+            Assert.assertNotNull(found.getRoleModules());
+            Assert.assertEquals(1, found.getRoleModules().size());
+
+            RoleModule foundModule = (RoleModule) found.getRoleModules().iterator().next();
+            Assert.assertEquals("IntegrationModule", foundModule.getModuleName());
+        }
+    }
+
+    @Test
+    public void test_saveRoleModule_with_colon_in_role_search_colon_only() throws Exception {
+        try (EmbeddedSolrServer server = new EmbeddedSolrServer(config, "ikasan")) {
+            init(server);
+
+            // Create a role with a role module
+            SolrRoleImpl role = new SolrRoleImpl();
+            role.setName("Role:Module");
+            role.setDescription("Role containing a module and colon");
+            role.setCreatedDateTime(new Date());
+            role.setUpdatedDateTime(new Date());
+
+            // Add a role module to the role
+            SolrRoleModuleImpl roleModule = new SolrRoleModuleImpl();
+            roleModule.setModuleName("IntegrationModule");
+            roleModule.setCreatedDateTime(new Date());
+            roleModule.setUpdatedDateTime(new Date());
+            role.addRoleModule(roleModule);
+
+            // Save the role (which includes the role module)
+            dao.saveOrUpdateRole(role);
+
+            // Retrieve the role and verify the module is included
+            Role found = dao.getRoleByName(":");
+
+            Assert.assertNull(found);
+        }
+    }
+
+    @Test
     public void test_saveRoleModule_multiple_modules_in_role() throws Exception {
         try (EmbeddedSolrServer server = new EmbeddedSolrServer(config, "ikasan")) {
             init(server);
