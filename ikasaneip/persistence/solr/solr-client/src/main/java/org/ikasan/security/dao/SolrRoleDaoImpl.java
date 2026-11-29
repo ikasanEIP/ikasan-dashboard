@@ -275,6 +275,11 @@ public class SolrRoleDaoImpl extends SolrDaoBase<SolrRoleRecord> implements Role
      */
     @Override
     public Role getRoleByName(String name) {
+        // We don't query for individual SOLR special characters
+        if(this.isSolrSpecialChar(name)) {
+            name = "EMPTY_SOLR_SEARCH";
+        }
+
         SolrQuery query = new SolrQuery();
         query.setQuery(TYPE + COLON + "\"" + ROLE_TYPE + "\" AND " + NAME + COLON
             + "\"" + (name != null ? ClientUtils.escapeQueryChars(name) + "\"" : name + "\""));
@@ -288,6 +293,18 @@ public class SolrRoleDaoImpl extends SolrDaoBase<SolrRoleRecord> implements Role
         else {
             return null;
         }
+    }
+
+    /**
+     * Determines whether the supplied string represents a single Solr query special character.
+     *
+     * @param ch the string to test; must contain exactly one character to be considered
+     * @return true if the string contains exactly one character and that character is escaped
+     * by Solr query escaping; false otherwise
+     */
+    private boolean isSolrSpecialChar(String ch) {
+        if (ch == null || ch.length() != 1) return false;
+        return !ClientUtils.escapeQueryChars(ch).equals(ch);
     }
 
     /**
