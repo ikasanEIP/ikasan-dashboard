@@ -1,4 +1,4 @@
-dist: noble
+dist: focal
 language: java
 jdk:
   - openjdk26
@@ -50,6 +50,8 @@ jobs:
     # the end-to-end test harness (ikasaneip/test-harness), one job per datastore, run side by side
     - &integration-tests
       stage: integration-tests
+      # Ubuntu 24.04, which Playwright supports; the other jobs stay on focal
+      dist: noble
       name: "End-to-end tests on MongoDB"
       env: HARNESS_BACKEND=compose-mongo
       before_script:
