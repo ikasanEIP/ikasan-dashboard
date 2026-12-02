@@ -258,4 +258,59 @@ public class Compose
         String b = config.backend().name();
         return run(concat(profiles(b, b + "-dashboard", "agent"), "logs", "--no-color", "--tail", String.valueOf(tail), service), true);
     }
+
+    /**
+     * The threads of a running service's JVM that are in Ikasan code, from a thread dump. The service's Java must run
+     * under an init process (compose {@code init: true}), which passes the QUIT signal on: the JVM then prints a thread
+     * dump into its log and carries on. Threads only in library or JDK code (idle pools, Tomcat, Mongo) are left out.
+     */
+    public String ikasanThreads(String service)
+    {
+        String b = config.backend().name();
+        run(concat(profiles(b, b + "-dashboard", "agent"), "kill", "-s", "QUIT", service), true);
+        try
+        {
+            Thread.sleep(2000);
+        }
+        catch (InterruptedException e)
+        {
+            Thread.currentThread().interrupt();
+        }
+        return ikasanThreadsOf(logs(service, 20_000));
+    }
+
+    /** The thread blocks of the last thread dump in a log that have an org.ikasan frame (package-private for a test). */
+    static String ikasanThreadsOf(String log)
+    {
+        int start = log.lastIndexOf("Full thread dump");
+        if (start < 0)
+        {
+            return "(no thread dump in the log)";
+        }
+        StringBuilder out = new StringBuilder();
+        StringBuilder block = new StringBuilder();
+        for (String line : (log.substring(start) + "\n\n").split("\n"))
+        {
+            // compose prefixes each line with "<container> | "
+            String text = line.replaceFirst("^\\S+\\s+\\|\\s?", "");
+            if (text.isBlank() || text.startsWith("\""))
+            {
+                if (block.indexOf("org.ikasan") >= 0)
+                {
+                    out.append(block).append('\n');
+                }
+                block.setLength(0);
+                if (text.isBlank())
+                {
+                    continue;
+                }
+            }
+            if (text.startsWith("JNI global refs"))
+            {
+                break;
+            }
+            block.append(text).append('\n');
+        }
+        return out.length() == 0 ? "(no thread in Ikasan code)" : out.toString().stripTrailing();
+    }
 }

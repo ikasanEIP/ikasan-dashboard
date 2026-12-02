@@ -41,6 +41,27 @@ class SessionsIT
             .map((Cookie c) -> c.value).findFirst().orElseThrow();
     }
 
+    /**
+     * Reloads the page of a session that has just been ended. The dashboard uses server push, so the browser may be
+     * told its session has expired and reload itself at the same moment; Chromium then aborts this reload in favour of
+     * that one (net::ERR_ABORTED). Either way the page is reloading, which is all this needs: the caller then checks
+     * where it ends up. Any other failure is still thrown.
+     */
+    private static void reloadUnlessAlreadyReloading(Page page)
+    {
+        try
+        {
+            page.reload();
+        }
+        catch (com.microsoft.playwright.PlaywrightException e)
+        {
+            if (e.getMessage() == null || !e.getMessage().contains("net::ERR_ABORTED"))
+            {
+                throw e;
+            }
+        }
+    }
+
     private static Grid sessionsFilteredTo(AdminGridPage admin, String sessionId)
     {
         Grid grid = admin.open("sessionsView");
@@ -65,7 +86,7 @@ class SessionsIT
             // '/' is permitAll at the http level; Vaadin reroutes an unauthenticated UI to the login view in place,
             // so the URL can stay '/' - check that the login form is shown instead
             Page otherPage = other.pages().get(0);
-            otherPage.reload();
+            reloadUnlessAlreadyReloading(otherPage);
             assertThat(new LoginPage(otherPage).form()).isVisible();
         }
     }

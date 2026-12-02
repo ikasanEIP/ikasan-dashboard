@@ -178,7 +178,7 @@ Every timeout and wait is multiplied by `run.timeoutScale` (`support/Timeouts`).
 
 The default of `0` means automatic: `3` when the environment variable `CI` is `true` (Travis sets it), otherwise `1`. Raise it if a CI machine is slower still, with `HARNESS_RUN_TIMEOUT_SCALE=5` or `-Dharness.run.timeoutScale=5`. Locally, a failing wait still fails at the usual speed.
 
-On Travis (`.travis.yml` at the repository root), the `integration-tests` stage runs the whole harness in two jobs side by side, one on MongoDB and one on Solr. Each job builds the dashboard and the harness, installs Chromium and its system libraries with the Playwright CLI, and runs `verify`. A failure in either job stops the `deploy` stage.
+On Travis (`.travis.yml` at the repository root), the `integration-tests` stage runs the whole harness in two jobs side by side, one on MongoDB and one on Solr. Each job builds the dashboard and the harness, installs Chromium and its system libraries with the Playwright CLI, and runs `verify`. A failure in either job stops the `deploy` stage. The report, screenshots and traces stay on the build machine, so when `CI` is `true` a failed test also prints into the build log the page it was on, the dialogs open there, the last 200 lines of the dashboard's log, and the dashboard's threads that are in Ikasan code, from a thread dump (`docker compose kill -s QUIT`, which the dashboard survives: its container runs Java under an init process). The threads show what background work such as provisioning is doing or waiting for.
 
 Only waits are scaled, never data. Seeded events and expectations resolve their time tokens against one anchor taken at seeding, so a long run doesn't move them out of their search windows.
 
