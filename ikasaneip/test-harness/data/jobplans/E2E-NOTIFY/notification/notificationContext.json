@@ -1,0 +1,9 @@
+{
+  "contextName": "E2E-NOTIFY",
+  "monitorTypes": ["ERROR", "COMPLETE"],
+  "emailSendTo": ["ops@harness.invalid"],
+  "emailSendCcByMonitorType": {
+    "ERROR": ["oncall@harness.invalid"]
+  },
+  "html": false
+}

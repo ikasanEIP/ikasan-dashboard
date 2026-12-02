@@ -1118,8 +1118,12 @@ public class ContextInstanceWidget extends VerticalLayout
                     catch (Exception e) {
                         logger.error("Error manually ending context instance [{}]", this.contextInstance.getId(), e);
                         success = false;
-                        dialog.close();
-                        current.access(() -> NotificationHelper.showErrorNotification(getTranslation("notification.job-plan-ended-error", UI.getCurrent().getLocale())));
+                        // closed inside access: this is a background thread, and a change made outside access may
+                        // never reach the browser
+                        current.access(() -> {
+                            dialog.close();
+                            NotificationHelper.showErrorNotification(getTranslation("notification.job-plan-ended-error", UI.getCurrent().getLocale()));
+                        });
                     }
 
                     if(success) {
@@ -1213,6 +1217,7 @@ public class ContextInstanceWidget extends VerticalLayout
 
         this.contextInstanceParameterButton = new Button(getTranslation("button.context-parameters", UI.getCurrent().getLocale()), VaadinIcon.LINES.create());
         this.contextInstanceParameterButton.setIconAfterText(true);
+        this.contextInstanceParameterButton.setId("contextInstanceParametersButton");
         this.contextInstanceParameterButton.setEnabled(!this.contextInstance.getStatus().equals(InstanceStatus.ENDED));
         this.contextInstanceParameterButton.addClickListener(event -> {
             actionPopup.close();
@@ -1274,6 +1279,7 @@ public class ContextInstanceWidget extends VerticalLayout
             SecurityConstants.SCHEDULER_ADMIN, SecurityConstants.SCHEDULER_ALL_ADMIN);
 
         Button systemEventsButton = new Button(getTranslation("button.system-events"), VaadinIcon.CROSSHAIRS.create());
+        systemEventsButton.setId("contextInstanceSystemEventsButton");
         systemEventsButton.addClickListener(event -> {
             ContextInstanceSystemEventHistoryDialog contextInstanceSystemEventHistoryDialog
                 = new ContextInstanceSystemEventHistoryDialog(this.contextInstance, this.systemEventSearchService);

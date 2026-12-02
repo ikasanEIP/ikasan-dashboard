@@ -1,0 +1,32 @@
+# This project's harness settings, layered over the harness's own defaults (every setting is described in the
+# harness's config/harness.default.yaml). config/local.yaml (git-ignored) is layered over this for one person's settings.
+
+seed:
+  # the dataset of data/baseline/manifest.yaml loaded before every run
+  dataset: sample
+
+scheduler:
+  # The harness stands in for the agents of the plans in data/jobplans. Every job succeeds unless a scenario gives it
+  # another outcome (the default, commandLine, reads 'exit 3' and 'sleep 300' in a command, which suits the harness's
+  # own plans only).
+  fakeOutcomes: succeed
+
+# Your own MongoDB or Solr instead of the docker ones (see the harness README, "Your own MongoDB and Solr"):
+# run with -Dharness.env=local-mongo | local-solr (dashboard as a local java process)
+#          or hybrid-mongo | hybrid-solr (dashboard in docker).
+# Give credentials in the environment, not here: HARNESS_MONGO_URI, HARNESS_SOLR_USERNAME, HARNESS_SOLR_PASSWORD.
+# mongo:
+#   database: ikasan_harness        # a database of its own: the harness deletes everything in it before each run
+# solr:
+#   url: http://solr.example.com:8983/solr
+#   core: ikasan_harness            # a core of its own, created from the Ikasan configset
+# seed:
+#   # only needed when that database or core already holds data: copy the line the harness prints when it refuses
+#   allowWipe: ["mongo.example.com:27017/ikasan_harness/ikasan"]
+
+# Images from your own registry, when docker hub is not reachable:
+# compose:
+#   images:
+#     jre: registry.example.com/eclipse-temurin:25-jre
+#     mongo: registry.example.com/mongodb/mongodb-atlas-local:7.0.14
+#     solr: registry.example.com/solr:9.10.1

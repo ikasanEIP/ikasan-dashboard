@@ -1,0 +1,22 @@
+# The dashboard's views that check who may open them. Copy the `views:` list below, unchanged, to the top of
+# expectations/access/views.yaml, and add your `scenarios:` under it (skills/write-access-expectations/SKILL.md).
+#   route     the address of the view ("" is the dashboard itself)
+#   menuItem  its entry in the side menu, when it has one
+#   marker    something only that view shows
+# Do not edit the list: it describes the dashboard, not your data.
+views:
+  - { route: "",                  menuItem: dashboardMenuItem,              marker: { text: "Flow Status" } }
+  - { route: Search,              menuItem: searchMenuItem,                 marker: { selector: "#searchFormSearchButton" } }
+  - { route: scheduler,           menuItem: schedulerMenuItem,              marker: { selector: "#schedulerViewTabs" } }
+  - { route: adminSupportView,    menuItem: supportMenuItem,                marker: { text: "Download the System Events Generated in the Last 24 Hours" } }
+  - { route: adminSearchView,     menuItem: systemEventMenuItem,            marker: { text: "System Events" } }
+  - { route: userManagement,      menuItem: userManagementMenuItem,         marker: { text: "User Management" } }
+  - { route: groupManagement,     menuItem: groupManagementMenuItem,        marker: { text: "Group Management" } }
+  - { route: roleManagement,      menuItem: roleManagementMenuItem,         marker: { text: "Role Management" } }
+  - { route: policyManagement,    menuItem: policyManagementMenuItem,       marker: { text: "Policy Management" } }
+  - { route: userDirectories,     menuItem: userDirectoryManagementMenuItem, marker: { text: "LDAP Configuration" } }
+  - { route: quartzSchedulerView, menuItem: quartzSchedulerViewMenuItem,    marker: { text: "Quartz Scheduler Jobs" } }
+  - { route: sessionsView,        menuItem: sessionManagementViewMenuItem,  marker: { text: "Session Management" } }
+  - { route: jobLockView,         menuItem: jobLockMenuItem,                marker: { text: "Job Lock Management" } }
+  # no menu item of its own (reached from the scheduler view)
+  - { route: contextInstanceMonitoring,                                     marker: { selector: "#contextInstancesTab" } }

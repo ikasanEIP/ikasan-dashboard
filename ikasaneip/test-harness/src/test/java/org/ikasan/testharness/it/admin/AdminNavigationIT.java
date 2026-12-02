@@ -18,6 +18,7 @@ import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertTha
 /** Every Administration menu item opens its view. Scenarios: expectations/admin/navigation.yaml. */
 @HarnessTest
 @Tag("admin")
+@Tag(Scenarios.PORTABLE)
 class AdminNavigationIT
 {
     record NavInput(String menuItem, String parent) {}
@@ -26,7 +27,7 @@ class AdminNavigationIT
 
     static Stream<Scenario> scenarios()
     {
-        return Scenarios.load("admin/navigation", "admin");
+        return Scenarios.load("admin/navigation", "admin", Scenarios.PORTABLE);
     }
 
     @ParameterizedTest(name = "{0}", allowZeroInvocations = true)

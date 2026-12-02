@@ -1,0 +1,59 @@
+{
+  "name": "E2E-LOCKS",
+  "description": "Harness job plan: a job under a job lock held by one instance at a time",
+  "timezone": "Europe/London",
+  "timeWindowStart": "0 0 0 1 1 ? *",
+  "contextTtlMilliseconds": 86400000,
+  "ableToRunConcurrently": true,
+  "endJobPlanUponCompletion": true,
+  "jobLocks": [
+    {
+      "name": "E2E-LOCK",
+      "lockCount": 1,
+      "jobs": {
+        "E2E-LOCKS-1": [
+          {
+            "agentName": "scheduler-agent",
+            "jobName": "lockedJob",
+            "startupControlType": "AUTOMATIC",
+            "identifier": "scheduler-agent-lockedJob"
+          }
+        ]
+      }
+    }
+  ],
+  "contexts": [
+    {
+      "name": "E2E-LOCKS-1",
+      "scheduledJobs": [
+        {
+          "agentName": "scheduler-agent",
+          "jobName": "trigger",
+          "startupControlType": "AUTOMATIC",
+          "identifier": "scheduler-agent-trigger"
+        },
+        {
+          "agentName": "scheduler-agent",
+          "jobName": "lockedJob",
+          "startupControlType": "AUTOMATIC",
+          "identifier": "scheduler-agent-lockedJob"
+        }
+      ],
+      "jobDependencies": [
+        {
+          "jobIdentifier": "scheduler-agent-trigger"
+        },
+        {
+          "jobIdentifier": "scheduler-agent-lockedJob",
+          "logicalGrouping": {
+            "and": [
+              {
+                "identifier": "scheduler-agent-trigger"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

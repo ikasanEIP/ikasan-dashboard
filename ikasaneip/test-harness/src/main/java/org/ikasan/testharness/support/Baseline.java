@@ -4,6 +4,7 @@ import org.ikasan.testharness.config.HarnessConfig;
 import org.ikasan.testharness.seed.Clock;
 import org.ikasan.testharness.seed.Dataset;
 import org.ikasan.testharness.seed.Seeder;
+import org.ikasan.testharness.seed.StoreGuard;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -27,8 +28,23 @@ public final class Baseline
     /**
      * @param clock  the clock the dataset's time tokens were resolved with; expectations must use the same
      * @param seeded documents seeded per type (empty when seeding is disabled)
+     * @param storeVersion the datastore server's version, or null when it could not be asked
      */
-    public record Result(Clock clock, Map<String, Integer> seeded) {}
+    public record Result(Clock clock, Map<String, Integer> seeded, String storeVersion) {}
+
+    /** The datastore server's version, or null when it cannot be asked (it is only for the log and the report). */
+    public static String storeVersion(HarnessConfig config)
+    {
+        try (Seeder seeder = Seeder.create(config))
+        {
+            return seeder.serverVersion();
+        }
+        catch (RuntimeException e)
+        {
+            logger.warn("cannot read the {} server's version: {}", config.backend(), StoreGuard.mask(String.valueOf(e.getMessage())));
+            return null;
+        }
+    }
 
     /** Where the clock anchor of the last seed is kept, so a later run against the same data can reuse it. */
     public static final String ANCHOR_FILE = "target/harness-clock-anchor";
@@ -62,11 +78,19 @@ public final class Baseline
         Compose compose = new Compose(config);
         Map<String, Integer> seeded = Map.of();
 
-        if (config.compose().enabled())
+        if (config.storeInCompose())
         {
             logger.info("starting {} datastore", config.backend());
             compose.upStore();
         }
+        else if (config.compose().enabled())
+        {
+            // only the dashboard is in docker; both backends' dashboards publish the same host port
+            compose.removeOtherDashboard();
+        }
+        // before anything connects to it: a datastore that looks like production is never touched
+        StoreGuard.refuseProduction(config);
+        String storeVersion = null;
         if (DashboardProcess.enabled(config))
         {
             // the datastore is already running; the dashboard caches it, so it is (re)started after seeding
@@ -79,7 +103,20 @@ public final class Baseline
                 dataset.documents().size(), config.backend(), Instant.ofEpochMilli(clock.anchor()));
             try (Seeder seeder = Seeder.create(config))
             {
-                seeded = Seeder.seedAndVerify(seeder, dataset, config.seed().preserveTypes());
+                if (StoreGuard.guards(config))
+                {
+                    // somebody's datastore: say what is wrong with it now, in words, and never wipe one that is not ours
+                    java.util.List<String> problems = seeder.problems();
+                    if (!problems.isEmpty())
+                    {
+                        throw new IllegalStateException("The " + config.backend() + " datastore cannot be used:\n  "
+                            + String.join("\n  ", problems));
+                    }
+                    StoreGuard.claimOrRefuse(config, seeder);
+                }
+                storeVersion = seeder.serverVersion();
+                logger.info("{} {} is version {}", config.backend(), StoreGuard.name(config), storeVersion);
+                seeded = Seeder.seedAndVerify(seeder, dataset, StoreGuard.preserve(config));
             }
             logger.info("seeded {}", seeded);
             try
@@ -127,6 +164,6 @@ public final class Baseline
             throw e;
         }
         logger.info("dashboard is up");
-        return new Result(clock, seeded);
+        return new Result(clock, seeded, storeVersion != null ? storeVersion : storeVersion(config));
     }
 }

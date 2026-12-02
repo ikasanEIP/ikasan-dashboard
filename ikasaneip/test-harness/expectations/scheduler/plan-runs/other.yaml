@@ -1,0 +1,46 @@
+scenarios:
+  - name: a global event starts the plan
+    input:
+      plan: E2E-GLOBAL
+      steps:
+        - globalEvent: e2e-go
+    expect:
+      jobs: { afterGlobal: COMPLETE }
+
+  - name: the plan's parameter reaches the job
+    input:
+      plan: E2E-PARAMS
+      steps:
+        - fire: trigger
+    expect:
+      instance: ENDED
+      sent: { paramJob: { parameters: { GREETING: hello } } }
+
+  - name: an instance's own parameter value reaches the job
+    input:
+      plan: E2E-PARAMS
+      parameters: { GREETING: bonjour }
+      steps:
+        - fire: trigger
+    expect:
+      instance: ENDED
+      sent: { paramJob: { parameters: { GREETING: bonjour } } }
+
+  - name: nested plans run in order
+    input:
+      plan: E2E-NESTED
+      steps:
+        - fire: E2E-NESTED-STEP-1/trigger
+    expect:
+      instance: ENDED
+      before: [[step1Job, E2E-NESTED-STEP-2/step2Job]]
+
+  - name: jobs of two agents run in one plan
+    input:
+      plan: E2E-AGENTS
+      steps:
+        - fire: trigger
+    expect:
+      instance: ENDED
+      otherJobs: COMPLETE
+      before: [[okA, okB]]

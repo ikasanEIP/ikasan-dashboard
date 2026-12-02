@@ -287,6 +287,13 @@ public class ContextInstanceParameterDialog extends AbstractCloseableResizableDi
 
             this.value.setWidthFull();
 
+            // test hooks: which field of which parameter row
+            String name = contextParameter.getName() != null ? contextParameter.getName() : "";
+            this.paramName.getElement().setAttribute("data-param-field", "name");
+            this.paramName.getElement().setAttribute("data-param", name);
+            this.value.getElement().setAttribute("data-param-field", "value");
+            this.value.getElement().setAttribute("data-param", name);
+
             this.paramName.setEnabled(editable &&
                 ComponentSecurityVisibility.hasAuthorisation(SecurityConstants.ALL_AUTHORITY,
                     SecurityConstants.SCHEDULER_WRITE, SecurityConstants.SCHEDULER_ADMIN,

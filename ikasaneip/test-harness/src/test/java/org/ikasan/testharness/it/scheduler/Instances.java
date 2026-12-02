@@ -59,6 +59,22 @@ final class Instances
             .orElseThrow(() -> new AssertionError("no row for job " + jobName));
     }
 
+    /**
+     * The job's row once its column shows the value. The grid reads the stored job instances, which can trail the
+     * context machine (the api) by a moment, notably on Solr: a job the api reports RUNNING may still show WAITING.
+     */
+    static Map<String, String> rowWhen(ContextInstancePage instance, String jobName, String column, String value)
+    {
+        long deadline = System.nanoTime() + WAIT.toNanos();
+        Map<String, String> row = row(instance, jobName);
+        while (!Objects.equals(value, row.get(column)) && System.nanoTime() < deadline)
+        {
+            sleep(1000);
+            row = row(instance, jobName);
+        }
+        return row;
+    }
+
     static void sleep(long millis)
     {
         try

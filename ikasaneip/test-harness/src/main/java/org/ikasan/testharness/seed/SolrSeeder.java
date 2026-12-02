@@ -27,13 +27,15 @@ public class SolrSeeder implements Seeder
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final String base;
+    private final String root;
     private final String auth;
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Timeouts.seconds(10)).build();
 
     public SolrSeeder(HarnessConfig config)
     {
         HarnessConfig.Solr solr = config.solr();
-        this.base = solr.url().replaceAll("/$", "") + "/" + solr.core();
+        this.root = solr.url().replaceAll("/$", "");
+        this.base = root + "/" + solr.core();
         this.auth = "Basic " + Base64.getEncoder()
             .encodeToString((solr.username() + ":" + solr.password()).getBytes(StandardCharsets.UTF_8));
     }
@@ -108,6 +110,80 @@ public class SolrSeeder implements Seeder
     {
         return request("/select?rows=0&wt=json&q=" + enc("type:" + quote(type)), null)
             .path("response").path("numFound").asLong();
+    }
+
+    @Override
+    public long total()
+    {
+        return request("/select?rows=0&wt=json&q=" + enc("*:*"), null).path("response").path("numFound").asLong();
+    }
+
+    @Override
+    public String serverVersion()
+    {
+        return get(root + "/admin/info/system?wt=json").path("lucene").path("solr-spec-version").asString();
+    }
+
+    /** Fields of the Ikasan configset that a core made from anything else will not have. */
+    private static final List<String> IKASAN_FIELDS = List.of("moduleName", "flowName", "componentName", "payload", "errorUri", "type");
+
+    @Override
+    public List<String> problems()
+    {
+        List<String> problems = new ArrayList<>();
+        try
+        {
+            serverVersion();
+        }
+        catch (RuntimeException e)
+        {
+            problems.add("cannot use Solr at " + root + ": " + e.getMessage()
+                + ". Check solr.url (HARNESS_SOLR_URL), solr.username and solr.password, and that this machine may connect.");
+            return problems;
+        }
+        try
+        {
+            List<String> fields = new ArrayList<>();
+            request("/schema/fields?wt=json", null).path("fields").forEach(f -> fields.add(f.path("name").asString()));
+            List<String> missing = IKASAN_FIELDS.stream().filter(f -> !fields.contains(f)).toList();
+            if (!missing.isEmpty())
+            {
+                problems.add("Solr core " + base + " was not created from the Ikasan configset: it has no field " + missing
+                    + ". Write the configset with: mvn -q exec:java -Dexec.args=\"export solr-configset <dir>\", and create the core from it.");
+            }
+        }
+        catch (RuntimeException e)
+        {
+            String why = String.valueOf(e.getMessage()).contains("HTTP 404") ? "there is no core of that name"
+                : String.valueOf(e.getMessage()).lines().findFirst().orElse("");
+            problems.add("Solr has no usable core " + base + ": " + why + ". Create it from the Ikasan configset: "
+                + "mvn -q exec:java -Dexec.args=\"export solr-configset <dir>\" writes it. The core's name is solr.core (HARNESS_SOLR_CORE).");
+        }
+        return problems;
+    }
+
+    private JsonNode get(String url)
+    {
+        try
+        {
+            HttpResponse<String> res = http.send(HttpRequest.newBuilder(URI.create(url)).timeout(Timeouts.seconds(30))
+                .header("Authorization", auth).GET().build(), HttpResponse.BodyHandlers.ofString());
+            if (res.statusCode() >= 300)
+            {
+                throw new IllegalStateException("HTTP " + res.statusCode() + (res.statusCode() == 401 ? " (not authorised)" : ""));
+            }
+            return JSON.readTree(res.body());
+        }
+        catch (IOException e)
+        {
+            // a refused connection has no message of its own
+            throw new IllegalStateException(e.getMessage() == null ? "no answer (" + e.getClass().getSimpleName() + ")" : e.getMessage(), e);
+        }
+        catch (InterruptedException e)
+        {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        }
     }
 
     @Override

@@ -1,7 +1,7 @@
 package org.ikasan.dashboard.ui.util;
 
 import com.vaadin.flow.component.UI;
-import com.vaadin.flow.router.BeforeEnterEvent;
+import com.vaadin.flow.router.BeforeEvent;
 
 public class DashboardContextNavigator {
 
@@ -27,7 +27,8 @@ public class DashboardContextNavigator {
         }
     }
 
-    public static void navigateToLandingPage(BeforeEnterEvent event) {
+    /** Reroute to the user's landing page; any navigation event (before enter, or a view's URL parameter). */
+    public static void navigateToLandingPage(BeforeEvent event) {
         if(ComponentSecurityVisibility.hasAuthorisation(SecurityConstants.ALL_AUTHORITY
             , SecurityConstants.DASHBOARD_READ
             , SecurityConstants.DASHBOARD_WRITE

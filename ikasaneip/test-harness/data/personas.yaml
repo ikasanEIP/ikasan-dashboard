@@ -31,6 +31,15 @@ personas:
     description: may search wiretaps and errors but has no modules assigned, so finds nothing
     policies: [dashboard-read, search-read, wiretap-read, error-read]
 
+  access-exclusions-module-a:
+    description: searches exclusions of harness-module-a only
+    policies: [dashboard-read, search-read, exclusion-read]
+    modules: [harness-module-a]
+
+  access-exclusions-no-modules:
+    description: may search exclusions but has no modules assigned, so finds none
+    policies: [dashboard-read, search-read, exclusion-read]
+
   access-admin-reader:
     description: reads users, roles, policies, groups and system events, changes nothing
     policies: [dashboard-read, user_administration-read, role_administration-read, policy_administration-read,

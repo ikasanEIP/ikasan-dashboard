@@ -127,6 +127,71 @@ public class Grid
     }
 
     /**
+     * As {@link #inRow(String, String)}, but the row must have a cell whose trimmed text is exactly cellText, so that a
+     * name is not matched inside another row's longer text (another plan's name, or a description mentioning it).
+     * The row may be anywhere in the grid: vaadin-grid only renders the rows in view, so the grid is scrolled until
+     * the row is rendered, and scrolled to it before its control is tagged. The grid reuses row elements as it
+     * scrolls, so the control must not be scrolled into view afterwards (by Playwright's click) - it could then
+     * belong to another row.
+     */
+    public Locator inRowWithCell(String cellText, String selector)
+    {
+        return inRowWithCell(cellText, selector, null);
+    }
+
+    /** As {@link #inRowWithCell(String, String)}, choosing the element whose trimmed text equals elementText. */
+    public Locator inRowWithCell(String cellText, String selector, String elementText)
+    {
+        waitForLoaded();
+        String tag = java.util.UUID.randomUUID().toString();
+        Object found = root.evaluate("""
+            async (g, a) => {
+              const frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+              const settle = async () => {
+                for (let i = 0; i < 200 && (g.loading || g.shadowRoot.querySelector('tbody#items tr[loading]')); i++) {
+                  await new Promise(r => setTimeout(r, 50));
+                }
+                await frame();
+              };
+              const cellsOf = r => Array.from(r.querySelectorAll('slot'))
+                .flatMap(s => s.assignedElements ? s.assignedElements() : []);
+              const rendered = () => Array.from(g.shadowRoot.querySelectorAll('tbody#items tr:not([hidden])'))
+                .filter(tr => typeof tr.index === 'number');
+              const rowWithCell = () => rendered()
+                .find(r => cellsOf(r).some(c => (c.textContent || '').trim() === a.text));
+              const size = g.size || 0;
+              let row = rowWithCell();
+              for (let start = 0; !row && start < size; ) {
+                g.scrollToIndex(start);
+                await settle();
+                row = rowWithCell();
+                const last = Math.max(start, ...rendered().map(tr => tr.index));
+                if (last + 1 >= size) break;
+                start = last + 1;
+              }
+              if (!row) return false;
+              // bring the row itself into view, then find it again: scrolling may have moved it to another element
+              g.scrollToIndex(row.index);
+              await settle();
+              row = rowWithCell();
+              if (!row) return false;
+              for (const c of cellsOf(row)) {
+                const el = Array.from(c.querySelectorAll(a.selector))
+                  .find(e => a.label === '' || (e.textContent || '').trim() === a.label);
+                if (el) { el.setAttribute('data-harness-target', a.tag); return true; }
+              }
+              return false;
+            }""", java.util.Map.of("text", cellText, "selector", selector, "tag", tag,
+                "label", elementText == null ? "" : elementText));
+        if (!Boolean.TRUE.equals(found))
+        {
+            throw new IllegalStateException("No row with a cell '" + cellText + "' holding " + selector
+                + (elementText == null ? "" : " '" + elementText + "'"));
+        }
+        return root.locator("[data-harness-target='" + tag + "']");
+    }
+
+    /**
      * An attribute of every element matching the selector in the row that has a cell whose trimmed text is exactly
      * cellText, skipping elements that are hidden (Vaadin's setVisible(false) sets the hidden attribute).
      * The attribute {@code textContent} gives the elements' trimmed text.

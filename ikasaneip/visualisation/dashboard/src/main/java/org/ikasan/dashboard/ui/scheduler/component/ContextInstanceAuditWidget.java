@@ -74,6 +74,7 @@ public class ContextInstanceAuditWidget extends Div {
         Button refresh = new Button(getTranslation("button.refresh", UI.getCurrent().getLocale()));
         refresh.setIcon(VaadinIcon.REFRESH.create());
         refresh.setIconAfterText(true);
+        refresh.setId("instanceAuditRefreshButton");
         refresh.addClickListener(event -> this.contextInstanceAuditFilteringGrid.init());
         refresh.getElement().getStyle().set("margin-left", "auto");
 
@@ -97,6 +98,7 @@ public class ContextInstanceAuditWidget extends Div {
             this.contextInstanceAuditAggregateSearchFilter = new ScheduledContextInstanceAuditAggregateSearchFilter();
         }
         contextInstanceAuditFilteringGrid = new ContextInstanceAuditFilteringGrid(this.contextInstanceService, this.contextInstanceAuditAggregateSearchFilter);
+        contextInstanceAuditFilteringGrid.setId("instanceAuditGrid");
         contextInstanceAuditFilteringGrid.removeAllColumns();
         contextInstanceAuditFilteringGrid.setVisible(true);
         contextInstanceAuditFilteringGrid.setWidthFull();

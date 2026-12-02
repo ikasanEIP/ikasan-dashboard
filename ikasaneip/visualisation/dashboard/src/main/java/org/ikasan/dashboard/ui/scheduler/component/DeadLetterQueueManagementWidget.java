@@ -82,6 +82,7 @@ public class DeadLetterQueueManagementWidget extends VerticalLayout implements C
             VerticalLayout noDLQManagementLayout = new VerticalLayout();
             noDLQManagementLayout.setWidthFull();
             Span message = new Span(getTranslation("label,no-dlq-management"));
+            message.setId("instanceDlqUnavailable");
             noDLQManagementLayout.add(message);
             noDLQManagementLayout.setHorizontalComponentAlignment(Alignment.CENTER, message);
             this.add(noDLQManagementLayout);
@@ -231,6 +232,7 @@ public class DeadLetterQueueManagementWidget extends VerticalLayout implements C
 
         Button refreshGridButton = new Button(getTranslation("button.refresh", UI.getCurrent().getLocale()), VaadinIcon.REFRESH.create());
         refreshGridButton.setIconAfterText(true);
+        refreshGridButton.setId("instanceDlqRefreshButton");
 
         refreshGridButton.addClickListener(event -> this.bigQueueMessageGrid.getDataProvider().refreshAll());
 
@@ -248,6 +250,7 @@ public class DeadLetterQueueManagementWidget extends VerticalLayout implements C
     private void initialiseGrid() {
         IkasanAuthentication authentication = (IkasanAuthentication) SecurityContextHolder.getContext().getAuthentication();
         this.bigQueueMessageGrid.setSizeFull();
+        this.bigQueueMessageGrid.setId("instanceDlqGrid");
         this.bigQueueMessageGrid.addColumn(new ComponentRenderer<>(bigQueueMessage -> {
                 VerticalLayout verticalLayout = new VerticalLayout();
                 Div label = new Div();

@@ -1,0 +1,11 @@
+# Your own Solr server, with the dashboard in docker. Only the dashboard container is started.
+#
+# The core must exist, created from the Ikasan configset (mvn -q exec:java -Dexec.args="export solr-configset <dir>"
+# writes it). Seeding WIPES the core, and the harness only does so to a core it has claimed (see seed.allowWipe in
+# harness.default.yaml), e.g.
+#   HARNESS_SOLR_URL=http://solrhost:8983/solr HARNESS_SOLR_CORE=ikasan_harness HARNESS_SOLR_USERNAME=... \
+#   HARNESS_SOLR_PASSWORD=... mvn verify -Dharness.env=hybrid-solr
+backend: solr
+compose:
+  enabled: true
+  store: false

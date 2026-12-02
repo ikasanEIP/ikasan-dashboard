@@ -1,0 +1,19 @@
+{
+  "agentName": "second-agent",
+  "jobName": "okB",
+  "contextName": "E2E-AGENTS",
+  "childContextNames": [
+    "E2E-AGENTS-1"
+  ],
+  "startupControlType": "AUTOMATIC",
+  "identifier": "second-agent-okB",
+  "successfulReturnCodes": [
+    "0"
+  ],
+  "workingDirectory": "",
+  "commandLine": "echo beta",
+  "minExecutionTime": 0,
+  "maxExecutionTime": 600000,
+  "contextParameters": [],
+  "jobDescription": "okB"
+}

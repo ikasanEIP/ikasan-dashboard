@@ -92,6 +92,51 @@ public class MongoSeeder implements Seeder
     }
 
     @Override
+    public long total()
+    {
+        return collection.countDocuments();
+    }
+
+    @Override
+    public String serverVersion()
+    {
+        // buildInfo answers on any database: no access to 'admin' is needed
+        return client.getDatabase(config.mongo().database()).runCommand(new Document("buildInfo", 1)).getString("version");
+    }
+
+    @Override
+    public List<String> problems()
+    {
+        List<String> problems = new java.util.ArrayList<>();
+        String where = org.ikasan.testharness.seed.StoreGuard.name(config);
+        try
+        {
+            serverVersion();
+            collection.countDocuments();
+        }
+        catch (RuntimeException e)
+        {
+            problems.add("cannot use MongoDB " + where + ": " + org.ikasan.testharness.seed.StoreGuard.mask(String.valueOf(e.getMessage()))
+                + ". Check mongo.uri (HARNESS_MONGO_URI), its credentials, and that this machine may connect.");
+            return problems;
+        }
+        if (config.mongo().atlasSearch())
+        {
+            try
+            {
+                collection.listSearchIndexes().first();
+            }
+            catch (RuntimeException e)
+            {
+                problems.add("MongoDB " + where + " has no Atlas Search (" + org.ikasan.testharness.seed.StoreGuard.mask(String.valueOf(e.getMessage()))
+                    + "). The dashboard's searches need it: use an Atlas deployment (or Atlas Local), and a user who may "
+                    + "list and create search indexes.");
+            }
+        }
+        return problems;
+    }
+
+    @Override
     public List<Map<String, Object>> dump(List<String> types)
     {
         List<Map<String, Object>> out = new ArrayList<>();
@@ -125,7 +170,7 @@ public class MongoSeeder implements Seeder
         {
             return;
         }
-        if (config.compose().enabled())
+        if (config.storeInCompose())
         {
             new Compose(config).exec("mongo", List.of("sh", "-c",
                 "INDEX_DIR=/indexes ATLAS_SEARCH=" + mongo.atlasSearch() + " mongosh --quiet "
@@ -134,7 +179,7 @@ public class MongoSeeder implements Seeder
         else
         {
             // no container to run mongosh in (an Atlas deployment, say): apply the same files with the driver
-            applyIndexes(org.ikasan.testharness.config.ConfigLoader.resolve(INDEX_DIR), mongo.atlasSearch());
+            applyIndexes(org.ikasan.testharness.config.ConfigLoader.resolveOrDefault(INDEX_DIR, "mongo-indexes"), mongo.atlasSearch());
         }
         if (mongo.atlasSearch())
         {
@@ -142,8 +187,8 @@ public class MongoSeeder implements Seeder
         }
     }
 
-    /** The repo's index definitions (as the compose stack mounts them for apply-indexes.js). */
-    static final String INDEX_DIR = "../persistence/mongo/src/main/resources/mongo/indexes";
+    /** The repo's index definitions (as the compose stack mounts them for apply-indexes.js); bundled in the harness jar. */
+    static final String INDEX_DIR = org.ikasan.testharness.support.Compose.MONGO_INDEXES;
 
     /** The search index name the dashboard queries (mongodb.atlas.search.index-name). */
     private static final String SEARCH_INDEX = "default";

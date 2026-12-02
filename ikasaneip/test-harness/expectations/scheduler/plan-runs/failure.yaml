@@ -1,0 +1,18 @@
+scenarios:
+  - name: a failed job is reset and resubmitted
+    input:
+      plan: E2E-FAILURE
+      outcomes:
+        failJob: { fail: 3 }
+      steps:
+        - fire: trigger
+        - expect: { jobs: { failJob: ERROR }, notRun: [after] }
+        - reset: failJob
+        - expect: { jobs: { failJob: WAITING } }
+        - outcome: { failJob: succeed }
+        - submit: failJob
+    expect:
+      # the plan does not end by itself
+      instance: COMPLETE
+      jobs: { failJob: COMPLETE, after: COMPLETE }
+      before: [[failJob, after]]

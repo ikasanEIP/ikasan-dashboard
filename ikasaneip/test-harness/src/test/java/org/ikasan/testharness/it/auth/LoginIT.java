@@ -20,9 +20,10 @@ import java.util.stream.Stream;
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Login, logout and deep links. Scenarios: expectations/auth/login.yaml. */
+/** Login, logout and deep links. Scenarios: expectations/auth/login.yaml and deep-links.yaml. */
 @HarnessTest
 @Tag("auth")
+@Tag(Scenarios.PORTABLE)
 @Unauthenticated
 class LoginIT
 {
@@ -34,7 +35,7 @@ class LoginIT
 
     static Stream<Scenario> scenarios()
     {
-        return Scenarios.load("auth/login", "auth");
+        return Scenarios.load("auth/login", "auth", Scenarios.PORTABLE);
     }
 
     @ParameterizedTest(name = "{0}", allowZeroInvocations = true)
@@ -75,27 +76,23 @@ class LoginIT
         assertThat(loginPage.form()).isVisible();
     }
 
-    @Test
-    @Tag("smoke")
-    void deepLinkToAParameterisedRouteIsRestoredAfterLogin(LoginPage loginPage, Page page, HarnessConfig config)
+    static Stream<Scenario> deepLinks()
     {
-        page.navigate("/eventLifeId/EVT-A-001");
-        assertThat(page).hasURL(Pattern.compile(".*/login.*"));
-
-        loginPage.login(config.dashboard().username(), config.dashboard().password());
-
-        assertThat(page).hasURL(Pattern.compile(".*/eventLifeId/EVT-A-001$"));
+        return Scenarios.load("auth/deep-links", "auth", Scenarios.PORTABLE);
     }
 
-    @Test
-    @Tag("smoke")
-    void deepLinkToAPlainRouteIsRestoredAfterLogin(LoginPage loginPage, Page page, HarnessConfig config)
+    /** A link opened before logging in is where the user lands after it (expectations/auth/deep-links.yaml). */
+    @ParameterizedTest(name = "{0}", allowZeroInvocations = true)
+    @MethodSource("deepLinks")
+    void deepLinkIsRestoredAfterLogin(Scenario scenario, LoginPage loginPage, Page page, HarnessConfig config)
     {
-        page.navigate("/Search");
+        Assumptions.assumeTrue(scenario.skip() == null, scenario.skip());
+        String route = String.valueOf(scenario.input().get("route"));
+        page.navigate("/" + route);
         assertThat(page).hasURL(Pattern.compile(".*/login.*"));
 
         loginPage.login(config.dashboard().username(), config.dashboard().password());
 
-        assertThat(page).hasURL(Pattern.compile(".*/Search$"));
+        assertThat(page).hasURL(Pattern.compile(".*/" + route.replaceAll("[.*+?^${}()|\\[\\]\\\\]", "\\\\$0") + "$"));
     }
 }

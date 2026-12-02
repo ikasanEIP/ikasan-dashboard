@@ -71,6 +71,7 @@ public class JobSearchDialog extends AbstractCloseableResizableDialog {
      */
     private void init() {
         this.schedulerJobRecordGrid = new Grid<>();
+        this.schedulerJobRecordGrid.setId("jobSearchGrid");
         this.schedulerJobRecordGrid.setSizeFull();
 
         this.schedulerJobRecordGrid.addColumn(new ComponentRenderer<>(jobRecord -> {

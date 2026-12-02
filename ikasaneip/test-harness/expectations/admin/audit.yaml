@@ -8,7 +8,6 @@ patterns:
 scenarios:
   - name: search today's system events
     tags: [smoke]
-    input: { term: "" }
     expect:
       minRecords: 1
       actorFilter: admin
@@ -17,9 +16,7 @@ scenarios:
         - { "Action Performed By": "admin", "System Event Context": "Dashboard login", "System Event": "Dashboard login - Performed by [admin]", "Timestamp": "@timestamp" }
 
   - name: system event details
-    input: { term: "" }
     expect: { dialogTitle: "System Event Details" }
 
   - name: export system events to csv
-    input: { term: "" }
     expect: { downloadName: "system-events-results-.*\\.csv" }

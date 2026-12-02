@@ -80,8 +80,8 @@ class JobPlanLifecycleIT
         jobPlans.refresh();
         Grid grid = jobPlans.grid();
         java.util.regex.Pattern coloured = java.util.regex.Pattern.compile(".*background-color.*");
-        Locator current = grid.inRowButton(plan, enabled ? "Enabled" : "Disabled");
-        Locator other = grid.inRowButton(plan, enabled ? "Disabled" : "Enabled");
+        Locator current = grid.inRowWithCell(plan, "vaadin-button", enabled ? "Enabled" : "Disabled");
+        Locator other = grid.inRowWithCell(plan, "vaadin-button", enabled ? "Disabled" : "Enabled");
         assertThat(current).hasAttribute("style", coloured);
         assertThat(current).isDisabled();
         assertThat(other).not().hasAttribute("style", coloured);

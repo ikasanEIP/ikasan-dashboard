@@ -157,6 +157,32 @@ public class SolrScheduledContextInstanceAuditAggregateDaoImplTest extends SolrT
         Assert.assertEquals(4, results.getResultList().size());
     }
 
+    /**
+     * Only command jobs' audit records have a status: the records of other events (a scheduled job firing, a global
+     * event) have none, and must still be found when no status is asked for (the instance's Audit tab).
+     */
+    @Test
+    public void test_findScheduledContextInstanceAuditAggregateRecordsByFilter_finds_records_without_a_status() {
+        List<ScheduledContextInstanceAuditAggregateRecord> commandJobs =
+            createScheduledContextInstanceAuditAggregateRecords("instanceNoStatus", "context1", 2, InstanceStatus.COMPLETE);
+        List<ScheduledContextInstanceAuditAggregateRecord> scheduledJobs =
+            createScheduledContextInstanceAuditAggregateRecords("instanceNoStatus", "context1", 3, InstanceStatus.COMPLETE);
+        scheduledJobs.forEach(record -> record.setStatus(null));
+        this.scheduledContextInstanceAuditAggregateDao.save(commandJobs);
+        this.scheduledContextInstanceAuditAggregateDao.save(scheduledJobs);
+
+        ScheduledContextInstanceAuditAggregateSearchFilter filter = new ScheduledContextInstanceAuditAggregateSearchFilter();
+        filter.setContextInstanceId("instanceNoStatus");
+
+        org.ikasan.spec.search.SearchResults<ScheduledContextInstanceAuditAggregateRecord> results =
+            this.scheduledContextInstanceAuditAggregateDao.findScheduledContextInstanceAuditAggregateRecordsByFilter(
+                filter, 10, 0, null, null
+            );
+
+        Assert.assertEquals(5, results.getResultList().size());
+        Assert.assertEquals(5, results.getTotalNumberOfResults());
+    }
+
     @Test
     public void test_findScheduledContextInstanceAuditAggregateRecordsByFilter_with_status() {
         this.scheduledContextInstanceAuditAggregateDao.save(

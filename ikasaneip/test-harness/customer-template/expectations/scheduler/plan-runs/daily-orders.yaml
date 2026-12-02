@@ -1,0 +1,34 @@
+# Runs of the job plan data/jobplans/DAILY-ORDERS.zip (JobPlanRunIT). No command is really run: the harness stands in
+# for the plan's agents, every job succeeds unless a scenario says otherwise, and the scenario states what must happen.
+#
+# input:  plan; parameters (the instance's own values); outcomes (job: succeed | running | { fail: <return code> });
+#         steps, in order: fire, submit, hold, release, skip, disable, reinstate, reset, holdAll, releaseAll,
+#         globalEvent, outcome, complete, expect
+# expect: instance (its status), jobs (job: status), otherJobs (the status of every job not named), before (jobs in
+#         the order they are sent to the agent), notRun, sent (what the agent received with a job)
+# A job is named by its name, or CHILD-PLAN/name when the name is used in several child plans.
+scenarios:
+  - name: the day's orders are loaded, then published
+    input:
+      plan: DAILY-ORDERS
+      steps:
+        - fire: startOfDay
+    expect:
+      instance: ENDED
+      otherJobs: COMPLETE
+      before: [[loadOrders, publishOrders]]
+
+  - name: nothing is published when the load fails, until it is run again
+    input:
+      plan: DAILY-ORDERS
+      outcomes:
+        loadOrders: { fail: 2 }
+      steps:
+        - fire: startOfDay
+        - expect: { jobs: { loadOrders: ERROR }, notRun: [publishOrders] }
+        - reset: loadOrders
+        - outcome: { loadOrders: succeed }
+        - submit: loadOrders
+    expect:
+      instance: ENDED
+      jobs: { loadOrders: COMPLETE, publishOrders: COMPLETE }

@@ -29,6 +29,7 @@ public class JwtAuthenticationControllerTest extends AbstractRestMvcTest
 {
     public static final String AUTHENTICATE_JSON = "/data/authenticate.json";
     public static final String AUTHENTICATION_URI = "/authenticate";
+    public static final String IS_AUTHENTICATED_URI = "/isAuthenticated";
 
     protected MockMvc mvc;
 
@@ -69,6 +70,66 @@ public class JwtAuthenticationControllerTest extends AbstractRestMvcTest
         assertEquals(HttpStatus.BAD_REQUEST.value(), status);
         String content = mvcResult.getResponse().getContentAsString();
         assertEquals( "", content);
+    }
+
+    private String token() throws Exception
+    {
+        String content = mvc.perform(MockMvcRequestBuilders.post(AUTHENTICATION_URI)
+            .contentType(MediaType.APPLICATION_JSON_VALUE).content(super.loadDataFile(AUTHENTICATE_JSON)))
+            .andReturn().getResponse().getContentAsString();
+        return content.substring("{\"token\":\"".length(), content.length() - "\"}".length());
+    }
+
+    @Test
+    public void isAuthenticated_with_a_valid_token() throws Exception
+    {
+        String token = token();
+
+        MvcResult mvcResult = mvc.perform(MockMvcRequestBuilders.get(IS_AUTHENTICATED_URI)
+            .header("Authorization", "Bearer " + token)).andReturn();
+
+        assertEquals(HttpStatus.OK.value(), mvcResult.getResponse().getStatus());
+        assertEquals("{\"token\":\"" + token + "\"}", mvcResult.getResponse().getContentAsString());
+    }
+
+    @Test
+    public void isAuthenticated_with_a_valid_token_for_the_named_user() throws Exception
+    {
+        String token = token();
+        String user = super.loadDataFile(AUTHENTICATE_JSON);
+
+        MvcResult mvcResult = mvc.perform(MockMvcRequestBuilders.get(IS_AUTHENTICATED_URI)
+            .header("Authorization", "Bearer " + token)
+            .contentType(MediaType.APPLICATION_JSON_VALUE).content(user)).andReturn();
+
+        assertEquals(HttpStatus.OK.value(), mvcResult.getResponse().getStatus());
+    }
+
+    @Test
+    public void isAuthenticated_with_another_users_token() throws Exception
+    {
+        MvcResult mvcResult = mvc.perform(MockMvcRequestBuilders.get(IS_AUTHENTICATED_URI)
+            .header("Authorization", "Bearer " + token())
+            .contentType(MediaType.APPLICATION_JSON_VALUE).content("{\"username\": \"someoneElse\"}")).andReturn();
+
+        assertEquals(HttpStatus.UNAUTHORIZED.value(), mvcResult.getResponse().getStatus());
+    }
+
+    @Test
+    public void isAuthenticated_without_a_token() throws Exception
+    {
+        MvcResult mvcResult = mvc.perform(MockMvcRequestBuilders.get(IS_AUTHENTICATED_URI)).andReturn();
+
+        assertEquals(HttpStatus.UNAUTHORIZED.value(), mvcResult.getResponse().getStatus());
+    }
+
+    @Test
+    public void isAuthenticated_with_a_token_that_is_not_ours() throws Exception
+    {
+        MvcResult mvcResult = mvc.perform(MockMvcRequestBuilders.get(IS_AUTHENTICATED_URI)
+            .header("Authorization", "Bearer not.a.token")).andReturn();
+
+        assertEquals(HttpStatus.UNAUTHORIZED.value(), mvcResult.getResponse().getStatus());
     }
 
     @Test

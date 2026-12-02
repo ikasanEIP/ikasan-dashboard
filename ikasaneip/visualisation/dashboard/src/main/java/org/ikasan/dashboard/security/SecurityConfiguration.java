@@ -124,7 +124,8 @@ public class SecurityConfiguration
                         "/frontend-es6/**",
                         "/actuator/**")
                     .permitAll()
-                    .requestMatchers("/authenticate").permitAll()
+                    // /isAuthenticated checks the bearer token itself (JwtRequestFilter only reads tokens under /rest)
+                    .requestMatchers("/authenticate", "/isAuthenticated").permitAll()
                     .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/actuator/**").permitAll()
                     // Allow all requests by logged in users.
                     .anyRequest().authenticated()

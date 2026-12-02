@@ -62,13 +62,13 @@ class JobPlanProvisioningIT
     {
         FakeSchedulerAgent agent = session.fakeAgent().orElse(null);
         Assumptions.assumeTrue(agent != null, "needs the fake agent to see what the dashboard provisions");
-        jobPlans.open();
-        if (!api.planExists("E2E-LOGIC"))
-        {
-            jobPlans.upload("E2E-LOGIC");
-        }
+        // Upload it here, whether or not an earlier test has: provisioning happens on upload, and only the calls
+        // this upload makes are read (the agent has every provisioning call of the run).
+        int before = agent.calls("PUT", "/rest/jobProvision").size();
+        jobPlans.open().upload("E2E-LOGIC");
 
-        String provisioned = String.join("\n", agent.calls("PUT", "/rest/jobProvision").stream()
+        List<FakeSchedulerAgent.Call> calls = agent.calls("PUT", "/rest/jobProvision");
+        String provisioned = String.join("\n", calls.subList(before, calls.size()).stream()
             .map(FakeSchedulerAgent.Call::body).toList());
         assertThat(provisioned).as("jobs the dashboard provisioned on the agent").contains("\"a\"", "\"d\"", "\"e\"");
     }

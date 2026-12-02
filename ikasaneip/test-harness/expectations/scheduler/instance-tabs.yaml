@@ -1,0 +1,47 @@
+# The tabs of a job plan instance (ContextInstanceTabsIT), route contextInstance/<id>_scheduledContextInstance,
+# and the management view's Job Plan Instances tab.
+# The instance under test is E2E-FAILURE after its trigger completed and failJob failed: it stays live.
+patterns:
+  timestamp: '/\d{2}/\d{2}/\d{4} \d{2}:\d{2}:\d{2}\.\d{3} \[.+ - .+\]/'
+
+scenarios:
+  - name: instance tabs
+    input: { plan: E2E-FAILURE }
+    expect:
+      # Statistics is built but not added ("will introduce statisticsTab in future iteration")
+      tabs: [Job Plan Tree, Job Plan Visualisation, DAG View, Job Plan Raw JSON, Job Instances, Audit, Dead Letter Queue]
+
+  - name: tree
+    input: { plan: E2E-FAILURE, child: E2E-FAILURE-1 }
+    expect:
+      headers: [Job Plan Name/Job Name, Actions, Scheduled Time, Timezone, Fire Time, Status, Completion Time, Manually Submitted By]
+      # job name -> status, as the tree shows them under the child plan
+      jobs: { trigger: COMPLETE, failJob: ERROR, after: WAITING }
+
+  - name: visualisation and dag
+    input: { plan: E2E-FAILURE }
+    expect:
+      # the visualisation draws the plan and its child plans (each with a status figure); jobs show once a child is opened
+      figures: [E2E-FAILURE, E2E-FAILURE-1, E2E-FAILURE_status, E2E-FAILURE-1_status]
+      # the DAG view has a (collapsed) node per child plan, coloured by its state: red while a job is in error
+      dag: { id: E2E-FAILURE-1, parentId: E2E-FAILURE, data: "#ef5350" }
+      # the raw JSON has every job
+      jobs: [trigger, failJob, after]
+
+  - name: audit
+    input: { plan: E2E-FAILURE }
+    expect:
+      headers: [Source Event, Job Raise Event/s, Job Plan Instance Before, Job Plan Instance After, Created Date/Time]
+      # source event -> the jobs it raised (initiated)
+      raised: { trigger: failJob, failJob: "" }
+
+  - name: dead letter queue
+    input: { live: E2E-FAILURE, ended: E2E-CHAIN }
+    expect:
+      headers: [Message Id, Message Payload, Timestamp]
+      unavailable: "No Dead Letter Queue management available for context instances that have ended."
+
+  - name: job plan instances tab
+    input: { plan: E2E-CHAIN }
+    expect:
+      status: ENDED

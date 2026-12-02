@@ -198,7 +198,7 @@ class JobPlanEditorIT
         assertThat(dependencyOf(rawJson(page), OK_B)).as("okB's dependency").isEqualTo(Set.of(Set.of(OK_A, TRIGGER)));
     }
 
-    /** Deleting a connection (selecting it and pressing Delete) is an unsaved change, and Save drops the dependency. */
+    /** Deleting a connection (the canvas's own delete command, as the Delete key runs) is an unsaved change, and Save drops the dependency. */
     @Test
     void aDeletedConnectionIsRemovedFromThePlan(DesignerPage editor, HarnessSession session, SchedulerApi api, Page page)
     {

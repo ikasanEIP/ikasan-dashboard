@@ -78,6 +78,76 @@ public class ContextInstancePage
         return grid;
     }
 
+    /** Tab labels, in order. */
+    public List<String> tabLabels()
+    {
+        return page.locator("vaadin-tab[id^='instance']").allTextContents().stream().map(String::trim).toList();
+    }
+
+    /** The Job Plan Tree tab's tree grid, refreshed and fully expanded (child plans open). */
+    public Grid tree()
+    {
+        tab("instanceTreeTab");
+        page.locator("#instanceTreeRefreshButton").click();
+        Vaadin.waitForVaadin(page);
+        Grid grid = new Grid(page.locator("#instanceTreeGrid"));
+        grid.waitForLoaded();
+        Locator collapsed = grid.root().locator("vaadin-grid-tree-toggle:not([expanded]):not([leaf])");
+        for (int i = 0; i < 20 && collapsed.count() > 0; i++)
+        {
+            int toggles = grid.root().locator("vaadin-grid-tree-toggle").count();
+            collapsed.first().click();
+            Vaadin.waitForVaadin(page);
+            grid.waitForLoaded();
+            // the children are rendered a moment after the grid reports it has loaded: reading the rows before then
+            // finds the plan and its child plan but none of the jobs
+            try
+            {
+                page.waitForFunction("([grid, before]) => grid.querySelectorAll('vaadin-grid-tree-toggle').length > before",
+                    new Object[]{grid.root().elementHandle(), toggles},
+                    new Page.WaitForFunctionOptions().setTimeout(Timeouts.millis(5000)));
+            }
+            catch (com.microsoft.playwright.TimeoutError noChildren)
+            {
+                // an empty child plan has no rows to add
+            }
+        }
+        return grid;
+    }
+
+    /** The Audit tab's grid (one row per scheduled process event), refreshed. */
+    public Grid audit()
+    {
+        tab("instanceAuditTab");
+        page.locator("#instanceAuditRefreshButton").click();
+        Vaadin.waitForVaadin(page);
+        Grid grid = new Grid(page.locator("#instanceAuditGrid"));
+        grid.waitForLoaded();
+        return grid;
+    }
+
+    /**
+     * The Dead Letter Queue tab: its grid while the instance is live, or the "not available" message once it has
+     * ended (its context machine is gone).
+     */
+    public Locator deadLetterQueue()
+    {
+        tab("instanceDlqTab");
+        return page.locator("#instanceDlqGrid, #instanceDlqUnavailable").first();
+    }
+
+    /**
+     * The DAG View tab's nodes as the server handed them to the dag-chart element (its {@code dagNodes} JSON).
+     */
+    public String dagNodesJson()
+    {
+        tab("instanceDagTab");
+        Locator dag = page.locator("dag-chart").first();
+        dag.waitFor();
+        page.waitForFunction("() => { const d = document.querySelector('dag-chart'); return d && d.dagNodes; }");
+        return String.valueOf(dag.evaluate("d => typeof d.dagNodes === 'string' ? d.dagNodes : JSON.stringify(d.dagNodes)"));
+    }
+
     /** All rows of the Job Instances grid (refreshed first). */
     public List<Map<String, String>> jobRows()
     {
@@ -126,6 +196,73 @@ public class ContextInstancePage
         {
             // the action needed no confirmation
         }
+    }
+
+    /**
+     * End the instance by hand. The dashboard offers that only once the plan's duration is ignored ("run until
+     * manually ended"), so that is done first when it has not been. Does nothing to an instance that has ended.
+     */
+    public void end()
+    {
+        page.locator("#actionsButton").click();
+        Locator ignore = page.locator("#ignoreContextInstanceEndButton");
+        Locator end = page.locator("#contextInstanceEndButton");
+        assertThat(ignore.or(end).first()).isVisible();
+        if ((ignore.isVisible() ? ignore : end).isDisabled())
+        {
+            // the instance has ended by itself in the meantime: the dashboard then disables both
+            page.keyboard().press("Escape");
+            Vaadin.waitForVaadin(page);
+            return;
+        }
+        if (ignore.isVisible())
+        {
+            // close the popup again: instanceAction opens it itself
+            page.keyboard().press("Escape");
+            Vaadin.waitForVaadin(page);
+            instanceAction("ignoreContextInstanceEndButton");
+            Vaadin.expectNotification(page, "The job plan duration has been successfully ignored");
+        }
+        else
+        {
+            page.keyboard().press("Escape");
+            Vaadin.waitForVaadin(page);
+        }
+        instanceAction("contextInstanceEndButton");
+        Vaadin.expectNotification(page, "This job plan instance has ended successfully");
+    }
+
+    /**
+     * Reset Job Plan from the Actions popup: tick the dialog's options (hold all command jobs, initiate with the same
+     * parameters), confirm, and, when {@code parameters} is given, set them in the parameters dialog that follows.
+     * This instance ends and its replacement opens in a new tab, which is returned.
+     */
+    public ContextInstancePage reset(boolean hold, boolean sameParameters, Map<String, String> parameters)
+    {
+        page.locator("#actionsButton").click();
+        page.locator("#resetContextButton").click();
+        Locator confirm = page.locator("vaadin-confirm-dialog[opened]");
+        confirm.first().waitFor(new Locator.WaitForOptions().setState(
+            com.microsoft.playwright.options.WaitForSelectorState.ATTACHED));
+        Locator options = page.locator("vaadin-confirm-dialog[opened] vaadin-checkbox, vaadin-confirm-dialog-overlay[opened] vaadin-checkbox");
+        Vaadin.setChecked(options.nth(0), hold);
+        Vaadin.setChecked(options.nth(1), sameParameters);
+        Vaadin.setChecked(options.nth(2), parameters != null);
+        Page replacement;
+        if (parameters == null)
+        {
+            replacement = page.context().waitForPage(() -> Vaadin.confirm(page));
+        }
+        else
+        {
+            Vaadin.confirm(page);
+            ParametersDialog dialog = ParametersDialog.open(page);
+            parameters.forEach(dialog::setValue);
+            replacement = page.context().waitForPage(() -> dialog.submit("Save"));
+        }
+        replacement.waitForLoadState();
+        Vaadin.waitForVaadin(replacement);
+        return new ContextInstancePage(replacement, idFromUrl(replacement.url()));
     }
 
     /** Text of the instance header (status counters, dates). */

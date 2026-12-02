@@ -1,0 +1,24 @@
+{
+  "agentName": "scheduler-agent",
+  "jobName": "paramJob",
+  "contextName": "E2E-PARAMEDIT",
+  "childContextNames": [
+    "E2E-PARAMEDIT-1"
+  ],
+  "startupControlType": "AUTOMATIC",
+  "identifier": "scheduler-agent-paramJob",
+  "successfulReturnCodes": [
+    "0"
+  ],
+  "workingDirectory": "",
+  "commandLine": "echo $GREETING",
+  "minExecutionTime": 0,
+  "maxExecutionTime": 600000,
+  "contextParameters": [
+    {
+      "name": "GREETING",
+      "defaultValue": "hello"
+    }
+  ],
+  "jobDescription": "paramJob"
+}

@@ -1,0 +1,72 @@
+# The dashboard REST api (RestContractIT). For each endpoint:
+#  - the harness REST user (ALL/WebServiceAdmin) gets `status` (default 200) and a body containing each of `contains`;
+#  - a call without a token gets 401;
+#  - the persona named by `refusedAs` (here access-reader: dashboard, search and scheduler reads, no REST authority)
+#    gets 403. Leave `refusedAs` out and that check is not made.
+# {from} and {to} are epoch millis: 30 days ago and tomorrow (the baseline events are recent).
+# Only reads here: endpoints that change data have their own tests (IngestionIT, RestRoundTripIT).
+defaults:
+  input: { refusedAs: access-reader }
+
+scenarios:
+  - name: is authenticated
+    # answers any caller with a valid token, whatever their authorities, with that token; 401 without one
+    input: { method: GET, path: /isAuthenticated, refusesOtherUsers: false }
+    expect: { contains: ['"token":"'] }
+
+  - name: modules
+    input: { method: GET, path: /rest/modules }
+
+  - name: users
+    input: { method: GET, path: /rest/users }
+    expect: { contains: ['"admin"'] }
+
+  - name: one user
+    input: { method: GET, path: "/rest/user?username=admin" }
+    expect: { contains: ['"admin"'] }
+
+  - name: metrics
+    input: { method: GET, path: "/rest/metrics/{from}/{to}" }
+  - name: metrics count
+    input: { method: GET, path: "/rest/metrics/count/{from}/{to}" }
+  - name: metrics paged
+    input: { method: GET, path: "/rest/metrics/paged/{from}/{to}/0/10" }
+  - name: metrics of a module
+    input: { method: GET, path: "/rest/metrics/harness-module-a/{from}/{to}" }
+  - name: metrics of a flow
+    input: { method: GET, path: "/rest/metrics/harness-module-a/Order%20Flow/{from}/{to}" }
+
+  - name: shared wiretaps
+    input: { method: GET, path: "/rest/data-sharing/wiretap?fromTimestamp={from}&toTimestamp={to}&limit=50" }
+    expect: { contains: [harness-module-a] }
+  - name: shared wiretaps of a module
+    input: { method: GET, path: "/rest/data-sharing/wiretap?fromTimestamp={from}&toTimestamp={to}&moduleNames=harness-module-b" }
+    expect: { contains: [harness-module-b], excludes: [harness-module-a] }
+  - name: shared wiretap count
+    input: { method: GET, path: "/rest/data-sharing/wiretap/count?fromTimestamp={from}&toTimestamp={to}" }
+  - name: shared errors
+    input: { method: GET, path: "/rest/data-sharing/errors?fromTimestamp={from}&toTimestamp={to}" }
+    expect: { contains: [err-0001] }
+  - name: shared error count
+    input: { method: GET, path: "/rest/data-sharing/errors/count?fromTimestamp={from}&toTimestamp={to}" }
+  - name: shared exclusions
+    input: { method: GET, path: "/rest/data-sharing/exclusions?fromTimestamp={from}&toTimestamp={to}" }
+    # exclusions are shared by error uri, with the event as base64
+    expect: { contains: ['"errorUri":"err-0001"', harness-module-b] }
+  - name: shared exclusion count
+    input: { method: GET, path: "/rest/data-sharing/exclusions/count?fromTimestamp={from}&toTimestamp={to}" }
+  - name: shared replays
+    input: { method: GET, path: "/rest/data-sharing/replays?fromTimestamp={from}&toTimestamp={to}" }
+  - name: shared replay count
+    input: { method: GET, path: "/rest/data-sharing/replays/count?fromTimestamp={from}&toTimestamp={to}" }
+  - name: shared module metadata
+    input: { method: GET, path: "/rest/data-sharing/module-metadata?moduleNames=harness-module-a" }
+  - name: shared flow states
+    input: { method: GET, path: "/rest/data-sharing/flowstates" }
+
+  - name: job contexts of an agent
+    input: { method: GET, path: "/rest/jobContext/getByAgentName?agentName=scheduler-agent" }
+
+  - name: dashboard log download
+    # produces application/octet-stream only: a client asking for JSON gets 406
+    input: { method: GET, path: /rest/logs/dashboard/zip, accept: application/octet-stream }

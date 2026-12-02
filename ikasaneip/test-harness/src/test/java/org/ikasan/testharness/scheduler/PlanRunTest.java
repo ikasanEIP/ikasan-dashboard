@@ -1,0 +1,130 @@
+package org.ikasan.testharness.scheduler;
+
+import org.ikasan.testharness.config.ConfigLoader;
+import org.ikasan.testharness.support.Scenario;
+import org.junit.jupiter.api.Test;
+
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/** Reading job plan bundles and the run scenarios written for them. Nothing is started. */
+class PlanRunTest
+{
+    private static Scenario scenario(Map<String, Object> input, Map<String, Object> expect)
+    {
+        return new Scenario("a run", List.of(), null, List.of(), input, expect);
+    }
+
+    @Test
+    void aFolderBundleGivesEachJobItsAgentTypeAndChildPlans()
+    {
+        PlanBundle bundle = PlanBundle.read("E2E-AGENTS");
+
+        assertThat(bundle.agents()).containsExactly("scheduler-agent", "second-agent");
+        assertThat(bundle.job("okB").job().identifier()).isEqualTo("second-agent-okB");
+        assertThat(bundle.job("okB").child()).isEqualTo("E2E-AGENTS-1");
+        assertThat(bundle.job("trigger").job().agentFired()).isTrue();
+        assertThat(bundle.job("okA").job().type()).isEqualTo(PlanBundle.COMMAND);
+        assertThat(bundle.jobNames("scheduler-agent")).containsExactly("okA", "trigger");
+    }
+
+    @Test
+    void anExportedZipReadsTheSameAsAFolder() throws Exception
+    {
+        Path zip = ConfigLoader.harnessRoot().resolve("customer-template/data/jobplans/DAILY-ORDERS.zip");
+
+        PlanBundle bundle = PlanBundle.ofZip("DAILY-ORDERS", zip);
+
+        assertThat(bundle.agents()).containsExactly("orders-agent");
+        assertThat(bundle.jobs()).extracting(PlanBundle.Job::name).containsExactlyInAnyOrder("startOfDay", "loadOrders", "publishOrders");
+        assertThat(bundle.job("DAILY-ORDERS-1/loadOrders").toString()).isEqualTo("DAILY-ORDERS-1/loadOrders");
+    }
+
+    /** A real agent run: the stack has one agent, so a plan on two is uploaded with every job on that one. */
+    @Test
+    void aBundleIsRewrittenOntoOneAgent() throws Exception
+    {
+        Path zip = JobPlans.zip("E2E-AGENTS", "scheduler-agent");
+
+        PlanBundle rewritten = PlanBundle.ofZip("E2E-AGENTS", zip);
+        assertThat(rewritten.agents()).containsExactly("scheduler-agent");
+        assertThat(rewritten.job("okB").job().identifier()).isEqualTo("scheduler-agent-okB");
+        assertThat(rewritten.jobs()).isEqualTo(PlanBundle.read("E2E-AGENTS").onAgent("scheduler-agent").jobs());
+        String context = new String(PlanBundle.files("E2E-AGENTS").get("context/E2E-AGENTS.json"));
+        assertThat(JobPlans.onAgent(context, PlanBundle.read("E2E-AGENTS"), "scheduler-agent"))
+            .doesNotContain("second-agent").contains("\"scheduler-agent-okB\"");
+        assertThat(JobPlans.zip("E2E-CHAIN", "scheduler-agent")).as("already on that agent").isEqualTo(JobPlans.zip("E2E-CHAIN"));
+        try (java.util.zip.ZipFile file = new java.util.zip.ZipFile(zip.toFile()))
+        {
+            assertThat(file.entries().nextElement().getName()).as("the first entry").isEqualTo("E2E-AGENTS/");
+        }
+    }
+
+    @Test
+    void aJobThatIsNotInThePlanIsNamedWithThePlansJobs()
+    {
+        assertThatThrownBy(() -> PlanBundle.read("E2E-CHAIN").job("nope"))
+            .hasMessageContaining("plan E2E-CHAIN has no job 'nope'").hasMessageContaining("E2E-CHAIN-1/okA");
+    }
+
+    @Test
+    void aScenarioIsReadIntoStepsAndExpectations()
+    {
+        PlanRun run = PlanRun.parse(scenario(
+            Map.of("plan", "E2E-CHAIN", "parameters", Map.of("DAY", 1), "outcomes", Map.of("okA", Map.of("fail", 2), "okB", "running"),
+                "steps", List.of(Map.of("fire", "trigger"), Map.of("expect", Map.of("jobs", Map.of("okA", "ERROR"), "notRun", List.of("okB"))),
+                    Map.of("reset", "okA"), Map.of("outcome", Map.of("okA", "succeed")), Map.of("submit", "E2E-CHAIN-1/okA"),
+                    Map.of("complete", "okB"), Map.of("holdAll", true), Map.of("globalEvent", "go"))),
+            Map.of("instance", "ENDED", "otherJobs", "COMPLETE", "jobs", Map.of("okA", "ON HOLD"),
+                "before", List.of(List.of("okA", "okB")), "sent", Map.of("okA", Map.of("parameters", Map.of("DAY", 1))))),
+            PlanBundle.read("E2E-CHAIN"));
+
+        assertThat(run.problems()).isEmpty();
+        assertThat(run.plan()).isEqualTo("E2E-CHAIN");
+        assertThat(run.parameters()).containsEntry("DAY", "1");
+        assertThat(run.scriptsOutcomes()).isTrue();
+    }
+
+    @Test
+    void aScenarioWithoutOutcomesCanRunOnARealAgent()
+    {
+        PlanRun run = PlanRun.parse(scenario(Map.of("plan", "E2E-CHAIN", "steps", List.of(Map.of("fire", "trigger"))),
+            Map.of("instance", "ENDED")), PlanBundle.read("E2E-CHAIN"));
+
+        assertThat(run.problems()).isEmpty();
+        assertThat(run.scriptsOutcomes()).isFalse();
+    }
+
+    @Test
+    void everyMistakeIsReportedWithWhereItIs()
+    {
+        PlanRun run = PlanRun.parse(scenario(
+            Map.of("plan", "E2E-CHAIN", "outcome", Map.of(), "outcomes", Map.of("trigger", "succeed", "okA", "explode", "okB", Map.of("fail", "x")),
+                "steps", List.of(Map.of("fire", "okA"), Map.of("launch", "okA"), Map.of("hold", "missing"), "fire trigger",
+                    Map.of("expect", Map.of("jobs", Map.of("okA", "done"), "status", "x")))),
+            Map.of("before", List.of(List.of("okA"), List.of("trigger", "okA")), "sent", Map.of("okA", Map.of()), "notRun", List.of("ghost"))),
+            PlanBundle.read("E2E-CHAIN"));
+
+        assertThat(String.join("\n", run.problems()))
+            .contains("input.outcome is not known")
+            .contains("E2E-CHAIN-1/trigger is not a command job")
+            .contains("outcome of okA is 'explode'")
+            .contains("'x' is not a return code")
+            .contains("step 1 (fire): E2E-CHAIN-1/okA is not a job the agent fires")
+            .contains("step 2 (launch) is not a step")
+            .contains("step 3 (hold): plan E2E-CHAIN has no job 'missing'")
+            .contains("step 4 must be one action")
+            .contains("'done' is not a status")
+            .contains("step 5 (expect).status is not known")
+            .contains("expect.before: each entry is a list of two or more jobs")
+            .contains("expect.before: E2E-CHAIN-1/trigger is not a command job, so it is never sent to the agent")
+            .contains("expect.sent.okA needs parameters")
+            .contains("expect.notRun: plan E2E-CHAIN has no job 'ghost'");
+        assertThatThrownBy(() -> run.execute("id", null, null, null)).isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("scenario 'a run'");
+    }
+}

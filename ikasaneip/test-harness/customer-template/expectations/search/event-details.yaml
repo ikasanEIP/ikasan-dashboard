@@ -1,0 +1,21 @@
+# The event dialogs opened from search results, and the exports (EventDetailsIT). The scenario names are fixed; one
+# that is left out is skipped.
+scenarios:
+  - name: wiretap dialog
+    # a wiretap's event id cell is a link, so the row is found by its timestamp
+    input: { type: wiretap, row: "{{now-5m|table}}", title: "Wiretap ORD-0001" }
+    expect:
+      fields: { "Module Name": orders-module, "Flow Name": Inbound Orders, "Component Name": orderConsumer, "Date/Time": "{{now-5m|table}}" }
+      eventLifeIdLink: ORD-0001
+      payload: "<order><id>1001</id><priority>standard</priority></order>"
+      xml: true
+
+  - name: export
+    input: { from: "{{now-1d}}", to: "{{now+1h}}", types: [wiretap, error] }
+    expect:
+      eventIds: [ORD-0001, ORD-0002, ORD-0003]
+      csv:
+        - { eventId: ORD-0003, columns: [orders-module, Inbound Orders, orderProducer, error, order rejected] }
+
+  - name: nothing to export
+    input: { from: "{{now-3d}}", to: "{{now-2d}}", types: [wiretap, error] }

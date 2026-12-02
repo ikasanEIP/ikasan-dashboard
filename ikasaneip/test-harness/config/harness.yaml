@@ -1,0 +1,7 @@
+# This repository's own settings, over config/harness.default.yaml (which is also what the harness jar bundles for
+# other projects, so defaults that only suit this repository belong here).
+
+scheduler:
+  # the fixtures of data/jobplans are uploaded by the tests that use them, some of which need a plan absent or
+  # changed (E2E-CRON starts an instance every minute once it is uploaded)
+  checkEveryPlan: false

@@ -173,6 +173,7 @@ public class ContextInstanceGridWidget extends Div {
         ContextInstanceSearchFilter contextInstanceSearchFilter = new ContextInstanceSearchFilterImpl();
         contextInstanceSearchFilter.setContextInstanceNames(Collections.singletonList(contextTemplate.getName()));
         contextInstanceFilteringGrid = new ContextInstanceFilteringGrid(this.scheduledContextInstanceService, contextInstanceSearchFilter);
+        contextInstanceFilteringGrid.setId("jobPlanInstanceGrid");
         contextInstanceFilteringGrid.getElement().getStyle().set("margin-top", "40px");
         contextInstanceFilteringGrid.removeAllColumns();
         contextInstanceFilteringGrid.setVisible(true);

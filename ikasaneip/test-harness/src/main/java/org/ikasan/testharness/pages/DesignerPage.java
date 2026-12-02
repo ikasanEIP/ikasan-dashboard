@@ -56,6 +56,57 @@ public class DesignerPage
     }
 
     /**
+     * Read the draw2d canvas already on the page, such as a job plan instance's Job Plan Visualisation tab, which
+     * draws with the same designer canvas. Waits for the canvas without navigating.
+     */
+    public DesignerPage onCurrentPage()
+    {
+        // a view may hold several designer canvases (the instance view splits job plan and job), some hidden: pick the
+        // displayed one whose diagram has been drawn, by its id
+        Object id;
+        try
+        {
+            id = page.waitForFunction("sel => { const all = Array.from(document.querySelectorAll(sel))"
+                + ".filter(el => el.$connector && el.$connector.designer && el.$connector.designer.getFigures().getSize() > 0);"
+                + " const shown = all.find(el => el.offsetParent !== null) || all[0]; return shown ? shown.id : null; }",
+                DESIGNER_CANVAS).jsonValue();
+        }
+        catch (com.microsoft.playwright.TimeoutError e)
+        {
+            Object canvases = page.evaluate("sel => Array.from(document.querySelectorAll(sel)).map(el => ({ id: el.id,"
+                + " tag: el.tagName, shown: el.offsetParent !== null, connector: !!el.$connector,"
+                + " keys: el.$connector ? Object.keys(el.$connector).join(',') : '',"
+                + " figures: el.$connector && el.$connector.designer ? el.$connector.designer.getFigures().getSize() : -1 }))",
+                DESIGNER_CANVAS);
+            throw new AssertionError("no drawn designer canvas on " + page.url() + "; canvases: " + canvases, e);
+        }
+        canvas = "[id='" + id + "']";
+        return this;
+    }
+
+    /** Wait for a figure whose id or text contains {@code part}; on timeout, report the figures there are. */
+    public void awaitFigureContaining(String part)
+    {
+        try
+        {
+            page.waitForFunction("a => { const el = document.querySelector(a[0]); return el && el.$connector"
+                + " && el.$connector.designer.getFigures().asArray().some(f => String(f.getId()).includes(a[1])"
+                + " || (f.getText && String(f.getText()).includes(a[1]))); }", List.of(canvas, part));
+        }
+        catch (com.microsoft.playwright.TimeoutError e)
+        {
+            throw new AssertionError("no figure containing '" + part + "' on " + canvas + "; figures: " + figures(), e);
+        }
+    }
+
+    /** Wait until the canvas shows at least one figure (diagrams are imported asynchronously). */
+    public void awaitAnyFigure()
+    {
+        page.waitForFunction("sel => { const el = document.querySelector(sel); return el && el.$connector"
+            + " && el.$connector.designer && el.$connector.designer.getFigures().getSize() > 0; }", canvas);
+    }
+
+    /**
      * Open the visual job plan editor (route 'jobTemplateManagement/&lt;plan&gt;/&lt;child plan&gt;') and wait until the plan's
      * jobs are drawn (the diagram is imported asynchronously).
      */

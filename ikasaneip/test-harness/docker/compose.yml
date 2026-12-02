@@ -18,7 +18,7 @@
 name: ikasan-harness
 
 x-dashboard: &dashboard
-  image: eclipse-temurin:25-jre
+  image: ${HARNESS_IMAGE_JRE:-eclipse-temurin:25-jre}
   # an init process forwards signals and reaps children, so the container can always be stopped
   init: true
   # lets the dashboard reach the harness's fake scheduler agent on the host (built in on Docker Desktop)
@@ -50,11 +50,11 @@ services:
 
   mongo:
     profiles: [mongo]
-    image: mongodb/mongodb-atlas-local:7.0.14
+    image: ${HARNESS_IMAGE_MONGO:-mongodb/mongodb-atlas-local:7.0.14}
     ports:
       - "${HARNESS_MONGO_PORT:-27117}:27017"
     volumes:
-      - ../../persistence/mongo/src/main/resources/mongo/indexes:/indexes:ro
+      - ${HARNESS_MONGO_INDEXES:-../../persistence/mongo/src/main/resources/mongo/indexes}:/indexes:ro
     # Use the image's own health check: Atlas Local restarts mongod while it wires up mongot (search),
     # so a plain ping reports healthy too early. Only the timing is tightened here.
     healthcheck:
@@ -67,13 +67,13 @@ services:
 
   solr:
     profiles: [solr]
-    image: solr:9.10.1
+    image: ${HARNESS_IMAGE_SOLR:-solr:9.10.1}
     # precreate the 'ikasan' core from the distribution's configset
     command: ["solr-precreate", "ikasan", "/opt/ikasan-configset"]
     ports:
       - "${HARNESS_SOLR_PORT:-8993}:8983"
     volumes:
-      - ../../persistence/solr/solr-distribution/src/main/resources/ikasan/conf:/opt/ikasan-configset/conf:ro
+      - ${HARNESS_SOLR_CONF:-../../persistence/solr/solr-distribution/src/main/resources/ikasan/conf}:/opt/ikasan-configset/conf:ro
     healthcheck:
       test: ["CMD-SHELL", "curl -fs 'http://localhost:8983/solr/ikasan/admin/ping' | grep -q OK"]
       interval: 3s
@@ -85,7 +85,9 @@ services:
     profiles: [mongo-dashboard]
     environment:
       SPRING_CONFIG_ADDITIONAL_LOCATION: "file:/app/harness-config/application-harness.properties,file:/app/harness-config/application-harness-mongo.properties"
-      MONGODB_URI: "mongodb://mongo:27017/?directConnection=true"
+      # the datastore container, unless the datastore is one that is already running (compose.store: false)
+      MONGODB_URI: "${HARNESS_DASHBOARD_MONGODB_URI:-mongodb://mongo:27017/?directConnection=true}"
+      MONGODB_DATABASE: "${HARNESS_MONGO_DATABASE:-ikasan}"
       MONGODB_ATLAS_SEARCH_ENABLED: "${HARNESS_MONGO_ATLASSEARCH:-true}"
 
   dashboard-solr:
@@ -93,12 +95,14 @@ services:
     profiles: [solr-dashboard]
     environment:
       SPRING_CONFIG_ADDITIONAL_LOCATION: "file:/app/harness-config/application-harness.properties,file:/app/harness-config/application-harness-solr.properties"
-      SOLR_URL: "http://solr:8983/solr"
+      SOLR_URL: "${HARNESS_DASHBOARD_SOLR_URL:-http://solr:8983/solr}"
+      SOLR_USERNAME: "${HARNESS_SOLR_USERNAME:-ikasan}"
+      SOLR_PASSWORD: "${HARNESS_SOLR_PASSWORD:-1ka5an}"
 
   # The real Ikasan scheduler agent: runs the command jobs of job plan instances. The 5.x agent jar targets Java 26.
   scheduler-agent:
     profiles: [agent]
-    image: eclipse-temurin:26-jre
+    image: ${HARNESS_IMAGE_AGENT_JRE:-eclipse-temurin:26-jre}
     init: true
     working_dir: /tmp/agent
     command: ["java", "-Xmx512m", "--add-opens", "java.base/sun.nio.fs=ALL-UNNAMED", "-Dmodule.name=scheduler-agent",

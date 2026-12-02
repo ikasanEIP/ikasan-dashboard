@@ -23,6 +23,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @HarnessTest
 @Tag("search")
+@Tag(Scenarios.PORTABLE)
 class SearchIT
 {
     /**
@@ -36,7 +37,7 @@ class SearchIT
 
     static Stream<Scenario> scenarios()
     {
-        return Scenarios.load(List.of("search/wiretap", "search/error", "search/exclusion", "search/replay", "search/combined"), "search");
+        return Scenarios.load(List.of("search/wiretap", "search/error", "search/exclusion", "search/replay", "search/combined"), "search", Scenarios.PORTABLE);
     }
 
     @ParameterizedTest(name = "{0}", allowZeroInvocations = true)

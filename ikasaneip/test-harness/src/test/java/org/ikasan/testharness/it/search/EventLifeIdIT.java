@@ -19,6 +19,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /** The eventLifeId/{id} deep link view. Scenarios: expectations/search/event-life-id.yaml. */
 @HarnessTest
 @Tag("search")
+@Tag(Scenarios.PORTABLE)
 class EventLifeIdIT
 {
     record EventInput(String eventLifeId) {}
@@ -28,7 +29,7 @@ class EventLifeIdIT
 
     static Stream<Scenario> scenarios()
     {
-        return Scenarios.load("search/event-life-id", "search");
+        return Scenarios.load("search/event-life-id", "search", Scenarios.PORTABLE);
     }
 
     @ParameterizedTest(name = "{0}", allowZeroInvocations = true)

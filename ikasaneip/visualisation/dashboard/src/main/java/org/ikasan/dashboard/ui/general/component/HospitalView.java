@@ -23,7 +23,9 @@ import com.vaadin.flow.server.streams.DownloadHandler;
 import com.vaadin.flow.server.streams.DownloadResponse;
 import com.vaadin.flow.spring.annotation.UIScope;
 import org.ikasan.dashboard.ui.search.model.hospital.ExclusionEventActionImpl;
+import org.ikasan.dashboard.security.SecurityUtils;
 import org.ikasan.dashboard.ui.util.ComponentSecurityVisibility;
+import org.ikasan.dashboard.ui.util.DashboardContextNavigator;
 import org.ikasan.dashboard.ui.util.DateFormatter;
 import org.ikasan.dashboard.ui.util.SecurityConstants;
 import org.ikasan.security.service.authentication.IkasanAuthentication;
@@ -378,6 +380,12 @@ public class HospitalView extends AbstractEntityView<IkasanESBDocument> implemen
     public void setParameter(BeforeEvent beforeEvent, String parameter) {
         logger.info(parameter);
 
+        // the link shows the excluded event, payload included: only to users who may search exclusions
+        if(!mayViewExclusions()) {
+            DashboardContextNavigator.navigateToLandingPage(beforeEvent);
+            return;
+        }
+
         IkasanESBDocument solrDocument = this.esbSearchService.findById("exclusion", parameter);
 
         if(solrDocument == null) {
@@ -385,7 +393,37 @@ public class HospitalView extends AbstractEntityView<IkasanESBDocument> implemen
             return;
         }
 
+        // ... and of that module (search only returns the modules a user may see)
+        if(!mayViewModule(solrDocument.getModuleName())) {
+            DashboardContextNavigator.navigateToLandingPage(beforeEvent);
+            return;
+        }
+
         this.populate(solrDocument);
+    }
+
+    /** The authorities that open Search (SearchView) and that offer exclusions in it (SearchForm). */
+    private static boolean mayViewExclusions() {
+        return ComponentSecurityVisibility.hasAuthorisation(SecurityConstants.SEARCH_ADMIN, SecurityConstants.SEARCH_READ,
+                SecurityConstants.SEARCH_WRITE, SecurityConstants.SCHEDULER_WRITE, SecurityConstants.ALL_AUTHORITY)
+            && ComponentSecurityVisibility.hasAuthorisation(SecurityConstants.EXCLUSION_READ, SecurityConstants.EXCLUSION_WRITE,
+                SecurityConstants.EXCLUSION_ADMIN, SecurityConstants.EXCLUSION_ALL_MODULES_READ,
+                SecurityConstants.EXCLUSION_ALL_MODULES_WRITE, SecurityConstants.EXCLUSION_ALL_MODULES_ADMIN,
+                SecurityConstants.ALL_AUTHORITY);
+    }
+
+    private static boolean mayViewModule(String moduleName) {
+        IkasanAuthentication authentication = (IkasanAuthentication) SecurityContextHolder.getContext().getAuthentication();
+        if(authentication == null) {
+            return false;
+        }
+        if(authentication.hasGrantedAuthority(SecurityConstants.ALL_AUTHORITY)
+            || authentication.hasGrantedAuthority(SecurityConstants.EXCLUSION_ALL_MODULES_READ)
+            || authentication.hasGrantedAuthority(SecurityConstants.EXCLUSION_ALL_MODULES_WRITE)
+            || authentication.hasGrantedAuthority(SecurityConstants.EXCLUSION_ALL_MODULES_ADMIN)) {
+            return true;
+        }
+        return moduleName != null && SecurityUtils.getAccessibleModules(authentication).contains(moduleName);
     }
 
     private String getErrorUri(String id){

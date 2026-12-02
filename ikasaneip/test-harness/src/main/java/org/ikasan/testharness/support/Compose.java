@@ -8,10 +8,12 @@ import org.slf4j.LoggerFactory;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Thin wrapper around {@code docker compose} for the harness stack (docker/compose.yml).
@@ -22,6 +24,10 @@ import java.util.concurrent.CompletableFuture;
 public class Compose
 {
     private static final Logger logger = LoggerFactory.getLogger(Compose.class);
+
+    /** How long one docker compose command may take (datastore start with --wait included) before the run fails. */
+    static final String TIMEOUT_PROPERTY = "harness.compose.timeoutMinutes";
+    private static final Duration TIMEOUT = Duration.ofMinutes(Long.getLong(TIMEOUT_PROPERTY, 10));
 
     private final HarnessConfig config;
 
@@ -40,19 +46,62 @@ public class Compose
     {
         String agentJar = config.scheduler().realAgentJar() == null ? ""
             : config.scheduler().realAgentJar().replaceFirst("^~", java.util.regex.Matcher.quoteReplacement(System.getProperty("user.home")));
-        return Map.of(
+        Map<String, String> env = new java.util.HashMap<>(Map.of(
             "HARNESS_AGENT_JAR", agentJar.isEmpty() ? "" : ConfigLoader.resolve(agentJar).toString(),
             "HARNESS_DASHBOARD_PORT", port(config.dashboard().url(), "9190"),
             "HARNESS_DASHBOARD_JAR", ConfigLoader.resolve(config.compose().dashboardJar()).toString(),
             "HARNESS_MONGO_PORT", port(config.mongo().uri(), "27117"),
             "HARNESS_MONGO_ATLASSEARCH", String.valueOf(config.mongo().atlasSearch()),
-            "HARNESS_SOLR_PORT", port(config.solr().url(), "8993"));
+            "HARNESS_SOLR_PORT", port(config.solr().url(), "8993"),
+            // the datastore definitions: this repository's, else the copies bundled in the harness jar
+            "HARNESS_MONGO_INDEXES", ConfigLoader.resolveOrDefault(MONGO_INDEXES, "mongo-indexes").toString(),
+            "HARNESS_SOLR_CONF", ConfigLoader.resolveOrDefault(SOLR_CONF, "solr-conf").toString()));
+        // for the paths of a project's docker/compose.agent.yml: compose resolves relative ones against the stack's file
+        env.put("HARNESS_ROOT", ConfigLoader.harnessRoot().toString());
+        // what the dashboard container connects to: the datastore container, unless the datastore is somebody's own
+        env.put("HARNESS_MONGO_DATABASE", config.mongo().database());
+        env.put("HARNESS_SOLR_USERNAME", config.solr().username());
+        env.put("HARNESS_SOLR_PASSWORD", config.solr().password());
+        if (!config.storeInCompose())
+        {
+            env.put("HARNESS_DASHBOARD_MONGODB_URI", forContainer(config.mongo().uri()));
+            env.put("HARNESS_DASHBOARD_SOLR_URL", forContainer(config.solr().url()));
+        }
+        // compose.images: other images than the compose file's, e.g. from a private registry (HARNESS_IMAGE_<NAME>)
+        if (config.compose().images() != null)
+        {
+            config.compose().images().forEach((name, image) ->
+                env.put("HARNESS_IMAGE_" + name.replaceAll("([a-z])([A-Z])", "$1_$2").toUpperCase(java.util.Locale.ROOT), image));
+        }
+        return env;
     }
+
+    /**
+     * A datastore address as a container must write it: this machine is not {@code localhost} in there, but
+     * {@code host.docker.internal} (the compose file maps that name on Linux too).
+     */
+    public static String forContainer(String url)
+    {
+        return url.replaceAll("(://(?:[^/@]*@)?)(?:localhost|127\\.0\\.0\\.1)(?=[:/?,]|$)", "$1host.docker.internal");
+    }
+
+    /** Optional, in the project: a compose file merged over the stack's, for the {@code scheduler-agent} service. */
+    public static final String AGENT_OVERRIDE = "docker/compose.agent.yml";
+
+    /** The Mongo index definitions and the Solr configset, relative to the harness module in this repository. */
+    public static final String MONGO_INDEXES = "../persistence/mongo/src/main/resources/mongo/indexes";
+    public static final String SOLR_CONF = "../persistence/solr/solr-distribution/src/main/resources/ikasan/conf";
 
     private String run(List<String> args, boolean quiet)
     {
         List<String> cmd = new ArrayList<>(List.of("docker", "compose",
-            "-f", ConfigLoader.resolve(config.compose().file()).toString(), "-p", config.compose().project()));
+            "-f", ConfigLoader.resolveOrDefault(config.compose().file()).toString(), "-p", config.compose().project()));
+        // a project's own additions to the real scheduler agent's container (its scripts, as volumes; environment)
+        java.nio.file.Path agentOverride = ConfigLoader.resolve(AGENT_OVERRIDE);
+        if (java.nio.file.Files.isRegularFile(agentOverride))
+        {
+            cmd.addAll(List.of("-f", agentOverride.toString()));
+        }
         cmd.addAll(args);
         ProcessBuilder pb = new ProcessBuilder(cmd);
         pb.environment().putAll(environment());
@@ -61,7 +110,16 @@ public class Compose
             Process p = pb.start();
             CompletableFuture<String> out = CompletableFuture.supplyAsync(() -> read(p.getInputStream()));
             CompletableFuture<String> err = CompletableFuture.supplyAsync(() -> read(p.getErrorStream()));
-            int code = p.waitFor();
+            // docker compose can wait forever, e.g. on a container Docker creates but never starts: fail instead
+            if (!p.waitFor(TIMEOUT.toSeconds(), TimeUnit.SECONDS))
+            {
+                p.descendants().forEach(ProcessHandle::destroyForcibly);
+                p.destroyForcibly();
+                throw new IllegalStateException(String.join(" ", cmd) + " did not finish within " + TIMEOUT.toMinutes()
+                    + " minutes (-D" + TIMEOUT_PROPERTY + "). Docker may be stuck: check `docker ps -a` for a container"
+                    + " left in \"Created\", remove it, or restart Docker Desktop.");
+            }
+            int code = p.exitValue();
             if (!quiet && !err.join().isBlank())
             {
                 logger.info("{}", err.join().strip());
@@ -122,7 +180,32 @@ public class Compose
         String b = config.backend().name();
         String other = config.backend().other().name();
         run(concat(profiles(other, other + "-dashboard"), "rm", "-sf", other, "dashboard-" + other), true);
-        run(concat(profiles(b), "up", "-d", "--quiet-pull", "--wait", b), false);
+        try
+        {
+            run(concat(profiles(b), "up", "-d", "--quiet-pull", "--wait", b), false);
+        }
+        catch (IllegalStateException failed)
+        {
+            if (failed.getMessage().contains("did not finish within"))
+            {
+                // docker itself is stuck: a second attempt would only wait as long again
+                throw failed;
+            }
+            // A datastore container recreated over its old volume may not start: compose recreates it when the stack
+            // changed (another harness version, or another project using the bundled stack), and Atlas Local refuses
+            // the data of the container it replaced. The data is wiped by the baseline anyway: start it afresh, once.
+            logger.warn("the {} container did not start; removing it with its data and starting it again: {}", b,
+                failed.getMessage().lines().reduce((first, last) -> last).orElse(""));
+            run(concat(profiles(b, b + "-dashboard"), "rm", "-sfv", b, "dashboard-" + b), true);
+            run(concat(profiles(b), "up", "-d", "--quiet-pull", "--wait", b), false);
+        }
+    }
+
+    /** Remove the other backend's dashboard (both publish the same host port), when the datastore is not in docker. */
+    public void removeOtherDashboard()
+    {
+        String other = config.backend().other().name();
+        run(concat(profiles(other, other + "-dashboard"), "rm", "-sf", "dashboard-" + other), true);
     }
 
     /** (Re)start the dashboard so it boots against the freshly seeded store. */

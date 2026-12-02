@@ -1,6 +1,7 @@
 package org.ikasan.testharness.config;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * Typed view of the harness configuration (config/harness.default.yaml, layered by {@link ConfigLoader}).
@@ -57,7 +58,23 @@ public record HarnessConfig(
 
     public record Solr(String url, String core, String username, String password) {}
 
-    public record Compose(boolean enabled, String file, String project, boolean teardown, String dashboardJar) {}
+    /**
+     * @param store  start the datastore container too; false runs only the dashboard in docker, against a datastore
+     *               that is already running (mongo.uri / solr.url)
+     * @param images other docker images than the compose file's, by name: {@code jre} (dashboard), {@code agentJre},
+     *               {@code mongo}, {@code solr}; e.g. the same images in a private registry
+     */
+    public record Compose(boolean enabled, boolean store, String file, String project, boolean teardown, String dashboardJar,
+                          Map<String, String> images) {}
+
+    /**
+     * Whether the harness starts the datastore itself, in docker: a throwaway one. Otherwise the datastore is one
+     * somebody runs, and the harness wipes it only when it has claimed it (StoreGuard).
+     */
+    public boolean storeInCompose()
+    {
+        return compose.enabled() && compose.store();
+    }
 
     /**
      * The dashboard as a local java process, for machines without docker: the datastore (Solr, or MongoDB Atlas) is
@@ -82,8 +99,12 @@ public record HarnessConfig(
      * @param dataset       dataset name from data/baseline/manifest.yaml
      * @param clockAnchor   ISO-8601 instant time tokens resolve against; empty means the run start
      * @param preserveTypes document types (or ids) the wipe leaves alone
+     * @param allowWipe     datastores the harness may claim although they hold data: {@code host/database/collection}
+     *                      or {@code solrUrl/core}, exactly as StoreGuard names them
+     * @param productionPattern a datastore whose name matches this (case-insensitive regex) is never wiped
      */
-    public record Seed(boolean enabled, String dataset, String clockAnchor, List<String> preserveTypes) {}
+    public record Seed(boolean enabled, String dataset, String clockAnchor, List<String> preserveTypes,
+                       List<String> allowWipe, String productionPattern) {}
 
     /**
      * @param agent         fake | real | none - who runs the command jobs of job plan instances
@@ -92,10 +113,17 @@ public record HarnessConfig(
      * @param fakeAgentHost host name the dashboard container uses to reach the harness JVM
      * @param realAgentUrl  url the dashboard calls the real agent on (the compose service, in real mode)
      * @param realAgentJar  the scheduler-agent Spring Boot jar the real agent container runs
+     * @param fakeOutcomes  how the fake agent ends a job no test scripted: commandLine (exit N, sleep S) | succeed
+     * @param checkEveryPlan whether JobPlanRunIT uploads every plan of data/jobplans and checks its provisioning
      */
     public record Scheduler(String agent, String agentName, int fakeAgentPort, String fakeAgentHost,
-                            String realAgentUrl, String realAgentJar)
+                            String realAgentUrl, String realAgentJar, String fakeOutcomes, boolean checkEveryPlan)
     {
+        public boolean outcomesFromCommandLine()
+        {
+            return !"succeed".equalsIgnoreCase(fakeOutcomes);
+        }
+
         public boolean fake()
         {
             return "fake".equalsIgnoreCase(agent);

@@ -120,6 +120,14 @@ public class SchedulerJobInstanceServiceImpl implements SchedulerJobInstanceServ
             .findByContextIdJobNameChildContextName(schedulerJobInstance.getContextInstanceId(), schedulerJobInstance.getJobName(),
                 schedulerJobInstance.getChildContextName());
 
+        if(record == null) {
+            logger.info("Scheduler job instance record could not be found for contextInstanceId[{}], jobName[{}], childContextName[{}]. Will not update record.",
+                schedulerJobInstance.getContextInstanceId(), schedulerJobInstance.getJobName(),
+                schedulerJobInstance.getChildContextName());
+
+            return;    
+        }
+        
         record.setStatus(schedulerJobInstance.getStatus().name());
         SchedulerJobInstance persistedInstance = record.getSchedulerJobInstance();
         persistedInstance.setScheduledProcessEvent(schedulerJobInstance.getScheduledProcessEvent());

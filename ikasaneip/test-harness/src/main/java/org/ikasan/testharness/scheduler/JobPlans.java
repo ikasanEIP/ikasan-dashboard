@@ -34,9 +34,17 @@ public final class JobPlans
         return dir;
     }
 
-    /** Zip the fixture into target/jobplans/&lt;plan&gt;.zip and return its path. */
+    /**
+     * The plan's bundle as the zip the upload dialog takes: {@code data/jobplans/<plan>.zip} as it is (an export of
+     * a dashboard), or the folder {@code data/jobplans/<plan>} zipped into target/jobplans.
+     */
     public static Path zip(String plan)
     {
+        Path exported = ConfigLoader.resolve(FIXTURE_DIR).resolve(plan + ".zip");
+        if (!Files.isDirectory(ConfigLoader.resolve(FIXTURE_DIR).resolve(plan)) && Files.isRegularFile(exported))
+        {
+            return exported;
+        }
         Path source = fixture(plan);
         Path zip = ConfigLoader.resolve("target/jobplans").resolve(plan + ".zip");
         try
@@ -71,6 +79,76 @@ public final class JobPlans
         {
             throw new UncheckedIOException("Cannot zip job plan fixture " + plan, e);
         }
+    }
+
+    /**
+     * The plan's bundle with every job moved to one agent: for a run on a real agent, of which the stack has one,
+     * whatever agents the plan names. A bundle that is already on that agent is used as it is.
+     */
+    public static Path zip(String plan, String agent)
+    {
+        PlanBundle bundle = PlanBundle.read(plan);
+        if (agent == null || bundle.agents().stream().allMatch(agent::equals))
+        {
+            return zip(plan);
+        }
+        Path zip = ConfigLoader.resolve("target/jobplans").resolve(plan + "-on-" + agent + ".zip");
+        try
+        {
+            Files.createDirectories(zip.getParent());
+            java.util.Map<String, byte[]> files = PlanBundle.files(plan);
+            java.util.Set<String> written = new java.util.HashSet<>();
+            try (OutputStream out = Files.newOutputStream(zip); ZipOutputStream zos = new ZipOutputStream(out))
+            {
+                // the plan's root directory must be the first entry, and directories come before their files
+                zos.putNextEntry(new ZipEntry(plan + "/"));
+                zos.closeEntry();
+                for (java.util.Map.Entry<String, byte[]> file : files.entrySet())
+                {
+                    String[] parts = file.getKey().split("/");
+                    String dir = plan + "/";
+                    for (int i = 0; i < parts.length - 1; i++)
+                    {
+                        dir += parts[i] + "/";
+                        if (written.add(dir))
+                        {
+                            zos.putNextEntry(new ZipEntry(dir));
+                            zos.closeEntry();
+                        }
+                    }
+                    byte[] content = file.getValue();
+                    if (file.getKey().endsWith(".json"))
+                    {
+                        content = onAgent(new String(content, java.nio.charset.StandardCharsets.UTF_8), bundle, agent)
+                            .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                    }
+                    zos.putNextEntry(new ZipEntry(plan + "/" + file.getKey()));
+                    zos.write(content);
+                    zos.closeEntry();
+                }
+            }
+            return zip;
+        }
+        catch (IOException e)
+        {
+            throw new UncheckedIOException("Cannot write job plan " + plan + " for agent " + agent, e);
+        }
+    }
+
+    /** A bundle file with each job's agent, and its identifier (agentName-jobName), changed to the one agent. */
+    static String onAgent(String json, PlanBundle bundle, String agent)
+    {
+        for (PlanBundle.Job job : bundle.jobs())
+        {
+            if (PlanBundle.GLOBAL.equals(job.type()) || job.agent().equals(agent))
+            {
+                continue;
+            }
+            json = json.replace("\"" + job.identifier() + "\"", "\"" + agent + "-" + job.name() + "\"")
+                .replaceAll("(\"agentName\"\\s*:\\s*)\"" + java.util.regex.Pattern.quote(job.agent()) + "\"",
+                    "$1\"" + java.util.regex.Matcher.quoteReplacement(agent) + "\"");
+        }
+        return json;
     }
 
     /** The agent names of the jobs in an exported job plan bundle (each {@code jobs/**.json} entry's agentName). */

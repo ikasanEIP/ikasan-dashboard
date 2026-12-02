@@ -1,8 +1,16 @@
-# The event dialogs opened from search results (EventDetailsIT), against the 'core' dataset.
-# input:  type (searched alone), row (text of a cell of the row to open: a wiretap's event id cell is a link, so its
-#         timestamp is used), title (the dialog's title)
+# The event dialogs opened from search results, and the exports of search results (EventDetailsIT), against the 'core'
+# dataset. A scenario that is left out is skipped; the names are fixed.
+#
+# The dialogs (wiretap dialog, error dialog, exclusion dialog):
+# input:  type (searched alone, over the last day), row (text of a cell of the row to open: a wiretap's event id cell
+#         is a link, so its timestamp is used), title (the dialog's title)
 # expect: fields (label -> value of the read-only fields), eventLifeIdLink (wiretaps: the event id links to its event
-#         life), payload (the event as stored), errorDetail (errors: shown first, the payload is on its own tab)
+#         life), payload (the event as stored), errorDetail (errors and exclusions: the error's details),
+#         xml (true when the payload is XML: the format selector is then checked too)
+#
+# export: input is a search (as in search/*.yaml); expect.eventIds is every event it finds, csv the leading columns of
+#         some events' rows, zip some events' files (the start of the name, and values the JSON holds).
+# nothing to export: a search that finds nothing.
 scenarios:
   - name: wiretap dialog
     tags: [smoke, wiretap]
@@ -11,6 +19,7 @@ scenarios:
       fields: { "Module Name": harness-module-a, "Flow Name": Order Flow, "Component Name": orderConsumer, "Date/Time": "{{now-5m|table}}" }
       eventLifeIdLink: EVT-A-001
       payload: "<order><id>ORDER-1001</id><module>harness-module-a</module></order>"
+      xml: true
 
   - name: error dialog
     tags: [smoke, error]
@@ -21,3 +30,30 @@ scenarios:
                 "Date/Time": "{{now-7m|table}}" }
       errorDetail: "java.lang.IllegalStateException: harness failure 1\n\tat org.ikasan.Harness.run(Harness.java:1)"
       payload: "<order><id>ORDER-901</id></order>"
+      xml: true
+
+  - name: exclusion dialog
+    tags: [exclusion]
+    input: { type: exclusion, row: "EVT-ERR-001 / err-0001", title: "Exclusion EVT-ERR-001" }
+    expect:
+      payload: "<order><id>ORDER-901</id></order>"
+      errorDetail: "java.lang.IllegalStateException: harness failure 1\n\tat org.ikasan.Harness.run(Harness.java:1)"
+      xml: true
+
+  - name: export
+    input: { from: "{{now-1d}}", to: "{{now+1h}}", types: [wiretap, error] }
+    expect:
+      # the baseline's wiretaps and errors
+      eventIds: [EVT-A-001, EVT-A-002, EVT-A-003, EVT-A-004, EVT-A-005, EVT-A-006, EVT-A-007, EVT-A-008,
+                 EVT-B-001, EVT-B-002, EVT-B-003, EVT-B-004,
+                 EVT-ERR-001, EVT-ERR-002, EVT-ERR-003, EVT-ERR-004, EVT-ERR-005]
+      csv:
+        - { eventId: EVT-ERR-001, columns: [harness-module-a, Order Flow, orderProducer, error, harness failure 1,
+                                             "<order><id>ORDER-901</id></order>", EVT-ERR-001] }
+        - { eventId: EVT-B-001, columns: [harness-module-b, Payment Flow, paymentConsumer, wiretap, ""] }
+      zip:
+        - { eventId: EVT-ERR-001, fileStartsWith: "harness-module-a_Order Flow_orderProducer_error_EVT-ERR-001_",
+            contains: [harness-module-a, Order Flow, orderProducer, "<order><id>ORDER-901</id></order>", err-0001] }
+
+  - name: nothing to export
+    input: { from: "{{now-3d}}", to: "{{now-2d}}", types: [wiretap, error] }

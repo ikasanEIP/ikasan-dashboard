@@ -1,0 +1,19 @@
+# Wiretap searches (SearchIT) against data/baseline/sample/wiretap.ndjson.
+# input:  from/to (use time tokens), types, term, negate, filters (grid column -> text)
+# expect: total; rows (each with a value for every column) and rowsExact (the grid holds exactly these rows).
+#         {{...|table}} writes a time the way the grids show it.
+scenarios:
+  - name: all wiretaps in the last day
+    input: { from: "{{now-1d}}", to: "{{now+1h}}", types: [wiretap], term: "" }
+    expect:
+      total: 2
+      rowsExact: true
+      rows:
+        - { "Entity Type": wiretap, "Module Name": orders-module, "Flow Name": Inbound Orders, "Component Name": orderConsumer, "Event Id / Error URI": ORD-0001, "Timestamp": "{{now-5m|table}}" }
+        - { "Entity Type": wiretap, "Module Name": orders-module, "Flow Name": Inbound Orders, "Component Name": orderProducer, "Event Id / Error URI": ORD-0002, "Timestamp": "{{now-10m|table}}" }
+
+  - name: wiretaps by a word of the payload
+    input: { from: "{{now-1d}}", to: "{{now+1h}}", types: [wiretap], term: "urgent" }
+    expect:
+      total: 1
+      visibleText: [ORD-0002]

@@ -1,0 +1,36 @@
+# What each persona (data/personas.yaml) may search and do in the search view (AccessSearchIT), over the last day.
+# The scenario's persona is input.persona. Every expectation is optional:
+#   types        the entity types it may search (wiretap, error, exclusion, replay), in that order
+#   total        events found searching every type it may; onlyTypes / onlyModules: what those events are
+#   exclusions   searching exclusions alone: total found; actions (are bulk resubmit/ignore, and the Resubmit and
+#                Ignore buttons of the dialog opened from `row` (titled `title`), offered?)
+#   replays      likewise for replay events: bulk replay and the dialog's Replay button
+scenarios:
+  - name: a reader searches everything but cannot action exclusions or replay
+    tags: [smoke]
+    input: { persona: access-reader }
+    expect:
+      types: [wiretap, error, exclusion, replay]
+      exclusions: { total: 3, actions: false, row: "EVT-ERR-001 / err-0001", title: "Exclusion EVT-ERR-001" }
+      replays: { total: 4, actions: false, row: EVT-RPL-001, title: "Replay EVT-RPL-001" }
+
+  - name: an operator may action exclusions and replay
+    input: { persona: access-operator }
+    expect:
+      types: [wiretap, error, exclusion, replay]
+      exclusions: { actions: true, row: "EVT-ERR-001 / err-0001", title: "Exclusion EVT-ERR-001" }
+      replays: { actions: true, row: EVT-RPL-001, title: "Replay EVT-RPL-001" }
+
+  - name: a wiretap searcher sees only wiretaps
+    input: { persona: access-wiretaps }
+    # the baseline's 12 wiretaps
+    expect: { types: [wiretap], total: 12, onlyTypes: [wiretap] }
+
+  - name: a module scoped searcher sees only its module
+    input: { persona: access-module-a }
+    # harness-module-a: 8 wiretaps, 3 errors
+    expect: { types: [wiretap, error], total: 11, onlyModules: [harness-module-a] }
+
+  - name: a searcher without modules finds nothing
+    input: { persona: access-no-modules }
+    expect: { total: 0 }

@@ -223,8 +223,6 @@ public class SchedulerJobInstanceServiceImplTest {
 
         SchedulerJobInstance persistedInstance = mock(SchedulerJobInstance.class);
         when(mockJobInstanceRecord.getSchedulerJobInstance()).thenReturn(persistedInstance);
-        when(mockJobInstanceRecord.getJobName()).thenReturn("test-job");
-        when(mockJobInstanceRecord.getChildContextName()).thenReturn("child-ctx");
 
         when(mockJobInstanceDao.findByContextIdJobNameChildContextName(anyString(), anyString(), anyString()))
             .thenReturn(mockJobInstanceRecord);
@@ -259,11 +257,9 @@ public class SchedulerJobInstanceServiceImplTest {
         when(mockJobInstance.getStatus()).thenReturn(InstanceStatus.COMPLETE);
         when(mockJobInstance.getScheduledProcessEvent()).thenReturn(event);
         when(mockJobInstanceRecord.getSchedulerJobInstance()).thenReturn(mock(SchedulerJobInstance.class));
-        when(mockJobInstanceRecord.getJobName()).thenReturn("test-job");
-        when(mockJobInstanceRecord.getChildContextName()).thenReturn("child-ctx");
-        when(mockJobInstanceDao.getScheduledContextInstancesByFilter(
-            any(SchedulerJobInstanceSearchFilter.class), eq(-1), eq(-1), isNull(), isNull()))
-            .thenReturn(new SearchResultsImpl<>(Arrays.asList(mockJobInstanceRecord), 1L, 1L));
+        when(mockJobInstanceDao.findByContextIdJobNameChildContextName(
+            anyString(), anyString(), anyString()))
+            .thenReturn(mockJobInstanceRecord);
 
         // When
         service.update(mockJobInstance);
@@ -281,10 +277,9 @@ public class SchedulerJobInstanceServiceImplTest {
         when(mockJobInstance.getContextInstanceId()).thenReturn("ctx-instance-1");
         when(mockJobInstance.getJobName()).thenReturn("test-job");
         when(mockJobInstance.getChildContextName()).thenReturn("child-ctx");
-        when(mockJobInstance.getStatus()).thenReturn(InstanceStatus.COMPLETE);
-        when(mockJobInstanceDao.getScheduledContextInstancesByFilter(
-            any(SchedulerJobInstanceSearchFilter.class), eq(-1), eq(-1), isNull(), isNull()))
-            .thenReturn(new SearchResultsImpl<>(new ArrayList<>(), 0L, 1L));
+        when(mockJobInstanceDao.findByContextIdJobNameChildContextName(
+            anyString(), anyString(), anyString()))
+            .thenReturn(null);
 
         // When
         service.update(mockJobInstance);

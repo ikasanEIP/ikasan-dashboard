@@ -41,6 +41,7 @@ public final class HarnessSession implements AutoCloseable
     private final String authenticatedState;
     private final SchedulerApi schedulerApi;
     private final FakeSchedulerAgent fakeAgent;
+    private String storeVersion;
     private final Map<String, String> personaStates = new java.util.HashMap<>();
     private org.ikasan.testharness.support.Personas.Definitions personas;
 
@@ -69,6 +70,7 @@ public final class HarnessSession implements AutoCloseable
             }
             // reuse the anchor the running data was seeded with, so exact timestamps in expectations still match
             this.clock = Baseline.seededClock(config);
+            this.storeVersion = Baseline.storeVersion(config);
             logger.info("time tokens anchored at {}", java.time.Instant.ofEpochMilli(clock.anchor()));
             this.seeded = Map.of();
         }
@@ -77,6 +79,7 @@ public final class HarnessSession implements AutoCloseable
             Baseline.Result result = Baseline.establish(config);
             this.clock = result.clock();
             this.seeded = result.seeded();
+            this.storeVersion = result.storeVersion();
         }
 
         // Scheduler agent: it must be registered before any job plan instance exists, because an instance captures
@@ -91,8 +94,14 @@ public final class HarnessSession implements AutoCloseable
         {
             this.fakeAgent = new FakeSchedulerAgent(scheduler.agentName(), scheduler.fakeAgentPort(),
                 config.dashboard().restUsername(), config.dashboard().restPassword(), new DashboardApi(config)).start();
-            schedulerApi.registerAgent(scheduler.agentName(), scheduler.fakeAgentUrl(), "Test harness fake scheduler agent");
-            logger.info("fake scheduler agent '{}' registered at {}", scheduler.agentName(), scheduler.fakeAgentUrl());
+            this.fakeAgent.outcomesFromCommandLine(scheduler.outcomesFromCommandLine());
+            // the fake agent stands in for every agent the project's job plans name (data/jobplans)
+            java.util.Set<String> agents = new java.util.TreeSet<>(java.util.Set.of(scheduler.agentName()));
+            org.ikasan.testharness.scheduler.PlanBundle.plans().forEach(plan ->
+                agents.addAll(org.ikasan.testharness.scheduler.PlanBundle.read(plan).agents()));
+            agents.forEach(agent ->
+                schedulerApi.registerAgent(agent, scheduler.fakeAgentUrl(), "Test harness fake scheduler agent"));
+            logger.info("fake scheduler agent registered as {} at {}", agents, scheduler.fakeAgentUrl());
         }
         else
         {
@@ -176,6 +185,37 @@ public final class HarnessSession implements AutoCloseable
     }
 
     /**
+     * Make a test's browser context the persona's, before its first navigation: for tests that take the persona from
+     * a scenario, which {@link LoginAs} (an annotation) cannot name. The persona's session cookies replace the
+     * context's.
+     */
+    public void loginAs(BrowserContext context, String persona)
+    {
+        tools.jackson.databind.JsonNode state = tools.jackson.databind.json.JsonMapper.builder().build()
+            .readTree(authenticatedState(persona));
+        java.util.List<com.microsoft.playwright.options.Cookie> cookies = new java.util.ArrayList<>();
+        for (tools.jackson.databind.JsonNode c : state.path("cookies"))
+        {
+            com.microsoft.playwright.options.Cookie cookie = new com.microsoft.playwright.options.Cookie(
+                c.path("name").asString(), c.path("value").asString())
+                .setDomain(c.path("domain").asString()).setPath(c.path("path").asString())
+                .setHttpOnly(c.path("httpOnly").asBoolean(false)).setSecure(c.path("secure").asBoolean(false));
+            if (c.path("expires").asDouble(-1) > 0)
+            {
+                cookie.setExpires(c.path("expires").asDouble());
+            }
+            String sameSite = c.path("sameSite").asString("");
+            if (!sameSite.isEmpty())
+            {
+                cookie.setSameSite(com.microsoft.playwright.options.SameSiteAttribute.valueOf(sameSite.toUpperCase(java.util.Locale.ROOT)));
+            }
+            cookies.add(cookie);
+        }
+        context.clearCookies();
+        context.addCookies(cookies);
+    }
+
+    /**
      * A new browser context with the harness settings (base url, viewport, timeouts). Pass null for a context
      * that is not logged in. The caller closes it.
      */
@@ -226,6 +266,12 @@ public final class HarnessSession implements AutoCloseable
     }
 
     /** The in-JVM fake scheduler agent, when {@code scheduler.agent} is {@code fake}. */
+    /** The datastore server's version (for the report), or null when it could not be asked. */
+    public String storeVersion()
+    {
+        return storeVersion;
+    }
+
     public java.util.Optional<FakeSchedulerAgent> fakeAgent()
     {
         return java.util.Optional.ofNullable(fakeAgent);

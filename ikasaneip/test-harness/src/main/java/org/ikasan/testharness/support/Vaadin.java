@@ -79,7 +79,12 @@ public final class Vaadin
     {
         if (!Boolean.valueOf(checked).equals(checkbox.evaluate("c => !!c.checked")))
         {
-            checkbox.click();
+            // click the box itself: the host can be wider than its label, and its centre is then empty space
+            Locator box = checkbox.locator("input[type='checkbox']");
+            (box.count() > 0 ? box.first() : checkbox).click();
+            // the change must reach the server before anything that reads it (a confirm button straight after)
+            checkbox.page().waitForFunction("a => !!a[0].checked === a[1]", java.util.List.of(checkbox.elementHandle(), checked));
+            waitForVaadin(checkbox.page());
         }
     }
 

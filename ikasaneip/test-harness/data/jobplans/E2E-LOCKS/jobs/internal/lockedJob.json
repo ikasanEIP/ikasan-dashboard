@@ -1,0 +1,18 @@
+{
+  "agentName": "scheduler-agent",
+  "jobName": "lockedJob",
+  "contextName": "E2E-LOCKS",
+  "childContextNames": [
+    "E2E-LOCKS-1"
+  ],
+  "startupControlType": "AUTOMATIC",
+  "identifier": "scheduler-agent-lockedJob",
+  "successfulReturnCodes": [
+    "0"
+  ],
+  "workingDirectory": "",
+  "commandLine": "echo locked",
+  "minExecutionTime": 0,
+  "maxExecutionTime": 600000,
+  "jobDescription": "lockedJob"
+}

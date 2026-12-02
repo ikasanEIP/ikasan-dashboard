@@ -259,6 +259,7 @@ public class ContextInstanceTreeViewWidget extends AbstractGridSchedulerJobInsta
 
         Button refreshTreeButton = new Button(getTranslation("button.refresh", UI.getCurrent().getLocale()), VaadinIcon.REFRESH.create());
         refreshTreeButton.setIconAfterText(true);
+        refreshTreeButton.setId("instanceTreeRefreshButton");
         refreshTreeButton.addClickListener(event -> {
             ContextMachine machine = ContextMachineCache.instance().getByContextInstanceId(this.contextInstance.getId());
             if(machine != null) {
@@ -290,6 +291,7 @@ public class ContextInstanceTreeViewWidget extends AbstractGridSchedulerJobInsta
      */
     private void buildGrid() {
         grid = new TreeGrid<>();
+        grid.setId("instanceTreeGrid");
 
         Map<String, InternalEventDrivenJob> internalEventDrivenJobInstanceMap
             = this.getCommandExecutionJobsForContextInstance(contextInstance.getId());
