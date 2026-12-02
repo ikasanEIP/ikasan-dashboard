@@ -53,7 +53,6 @@
 
     <properties>
         <archive.file>${project.build.directory}/ikasan-solr-cloud-${project.version}.zip</archive.file>
-        <version.org.apache.zookeeper>3.9.3</version.org.apache.zookeeper>
     </properties>
 
     <build>
@@ -76,7 +75,7 @@
                             <goal>wget</goal>
                         </goals>
                         <configuration>
-                            <url>https://archive.apache.org/dist/solr/solr/${version.org.apache.solr}/solr-${version.org.apache.solr}.tgz</url>
+                            <url>https://downloads.apache.org/solr/solr/${version.org.apache.solr}/solr-${version.org.apache.solr}.tgz</url>
                             <unpack>true</unpack>
                             <outputDirectory>${project.build.directory}</outputDirectory>
                         </configuration>
@@ -88,7 +87,7 @@
                             <goal>wget</goal>
                         </goals>
                         <configuration>
-                            <url>https://archive.apache.org/dist/zookeeper/zookeeper-${version.org.apache.zookeeper}/apache-zookeeper-${version.org.apache.zookeeper}-bin.tar.gz</url>
+                            <url>https://downloads.apache.org/zookeeper/zookeeper-${version.apache.zookeeper}/apache-zookeeper-${version.apache.zookeeper}-bin.tar.gz</url>
                             <unpack>true</unpack>
                             <outputDirectory>${project.build.directory}</outputDirectory>
                         </configuration>
@@ -143,7 +142,7 @@
                                 <echo message="Adding ZooKeeper to distribution..." />
                                 <mkdir dir="${base.dir}/zookeeper" />
                                 <copy todir="${base.dir}/zookeeper">
-                                    <fileset dir="${project.build.directory}/apache-zookeeper-${version.org.apache.zookeeper}-bin" includes="**" />
+                                    <fileset dir="${project.build.directory}/apache-zookeeper-${version.apache.zookeeper}-bin" includes="**" />
                                 </copy>
 
                                 <!-- Copy zkServer.sh directly to zookeeper/bin (not packaged in distribution) -->
