@@ -53,7 +53,8 @@ jobs:
       # Ubuntu 24.04, which Playwright supports; the other jobs stay on focal
       dist: noble
       name: "End-to-end tests on MongoDB"
-      env: HARNESS_BACKEND=compose-mongo
+      # not HARNESS_...: the harness reads every HARNESS_<SECTION>_<KEY> variable as a setting of its own
+      env: E2E_ENVIRONMENT=compose-mongo
       before_script:
         # the harness runs `docker compose` (Compose v2): install it if the image does not have it
         - |
@@ -70,11 +71,11 @@ jobs:
         # the browser the harness drives, and the system libraries it needs
         - $MVN -q dependency:build-classpath -Pall,e2e -pl test-harness -Dmdep.outputFile=$HOME/harness-classpath.txt
         - java -cp "$(cat $HOME/harness-classpath.txt)" com.microsoft.playwright.CLI install --with-deps chromium
-        - $MVN verify -Pall,e2e -pl test-harness -Dharness.env=$HARNESS_BACKEND
+        - $MVN verify -Pall,e2e -pl test-harness -Dharness.env=$E2E_ENVIRONMENT
 
     - <<: *integration-tests
       name: "End-to-end tests on Solr"
-      env: HARNESS_BACKEND=compose-solr
+      env: E2E_ENVIRONMENT=compose-solr
 
     # publish to OSS: snapshots from the maintained branches, signed releases from tags
     - &deploy
