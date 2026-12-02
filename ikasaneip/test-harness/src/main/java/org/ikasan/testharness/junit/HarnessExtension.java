@@ -176,6 +176,10 @@ public class HarnessExtension implements BeforeAllCallback, BeforeEachCallback, 
         }
         try
         {
+            if (context.getExecutionException().isPresent() && "true".equalsIgnoreCase(System.getenv("CI")))
+            {
+                printForCi(context, page, session(context).config());
+            }
             // with Reporting Labs the screenshot and trace were taken when the test finished (before this callback)
             boolean trace = !reportingLabs && session(context).config().run().traceOnFailure();
             if (trace && context.getExecutionException().isPresent())
@@ -211,6 +215,42 @@ public class HarnessExtension implements BeforeAllCallback, BeforeEachCallback, 
         {
             browserContext.close();
         }
+    }
+
+    /** Lines of the dashboard's log printed for a failed test on CI. */
+    private static final int CI_LOG_LINES = 200;
+
+    /**
+     * On CI the report, screenshots and traces stay on the build machine, so a failed test prints what it can into the
+     * build log instead: the dialogs open in its browser page, the end of the dashboard's log, and the dashboard's
+     * threads that are in Ikasan code (what its background work, such as provisioning, is doing or waiting for).
+     */
+    private static void printForCi(ExtensionContext context, Page page, HarnessConfig config)
+    {
+        String test = context.getRequiredTestClass().getSimpleName() + "." + context.getDisplayName();
+        StringBuilder out = new StringBuilder("[harness] ").append(test).append(" failed\n");
+        try
+        {
+            if (page != null && !page.isClosed())
+            {
+                out.append("[harness] page: ").append(page.url()).append('\n');
+                // the selectors Vaadin.dialog and Vaadin.confirm use; a locator sees into shadow roots
+                List<String> dialogs = page.locator("vaadin-dialog[opened], vaadin-confirm-dialog[opened]").allInnerTexts()
+                    .stream().map(t -> t.replaceAll("\\s+", " ").trim())
+                    .map(t -> t.length() > 300 ? t.substring(0, 300) + "..." : t).toList();
+                out.append("[harness] dialogs open: ").append(dialogs).append('\n');
+            }
+        }
+        catch (RuntimeException e)
+        {
+            out.append("[harness] (could not read the page: ").append(e.getMessage()).append(")\n");
+        }
+        // the log first: the thread dump is written into it
+        out.append("[harness] dashboard log, last ").append(CI_LOG_LINES).append(" lines:\n")
+            .append(org.ikasan.testharness.support.Baseline.dashboardLogTail(config, CI_LOG_LINES)).append('\n');
+        out.append("[harness] dashboard threads in Ikasan code:\n")
+            .append(org.ikasan.testharness.support.Baseline.dashboardIkasanThreads(config));
+        System.err.println(out);
     }
 
     @Override

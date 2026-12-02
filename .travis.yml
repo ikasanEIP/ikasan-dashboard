@@ -71,7 +71,9 @@ jobs:
         # the browser the harness drives, and the system libraries it needs
         - $MVN -q dependency:build-classpath -Pall,e2e -pl test-harness -Dmdep.outputFile=$HOME/harness-classpath.txt
         - java -cp "$(cat $HOME/harness-classpath.txt)" com.microsoft.playwright.CLI install --with-deps chromium
-        - $MVN verify -Pall,e2e -pl test-harness -Dharness.env=$E2E_ENVIRONMENT
+        # without the variable, Playwright would install every browser on start (Firefox and WebKit too), and stop
+        # because their system libraries are missing: Chromium, the only one the harness uses, is installed above
+        - PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 $MVN verify -Pall,e2e -pl test-harness -Dharness.env=$E2E_ENVIRONMENT
 
     - <<: *integration-tests
       name: "End-to-end tests on Solr"

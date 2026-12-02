@@ -20,7 +20,7 @@ The details of another session, and ending it. Each test makes a second, separat
 
 #### `endAnotherUserSession`
 
-A second browser logs in and its session id (the `JSESSIONID` cookie) is noted. The admin opens the view, filters the grid by that session id, clicks `End Session` in its row and confirms. The notification `The users session has been successfully ended!` must be shown, and the second browser, once reloaded, must show the login form.
+A second browser logs in and its session id (the `JSESSIONID` cookie) is noted. The admin opens the view, filters the grid by that session id, clicks `End Session` in its row and confirms. The notification `The users session has been successfully ended!` must be shown, and the second browser, once reloaded, must show the login form. The dashboard may already be reloading that browser itself, because it is told through server push that its session has ended; the test then lets that reload stand instead of starting its own.
 
 - **Tags:** `admin`, `sessions`, `mutating`
 - **Expectations:** `expectations/admin/sessions.yaml`, scenario `end another user session`
