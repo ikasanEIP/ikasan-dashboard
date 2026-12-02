@@ -70,6 +70,35 @@ public record Dataset(String name, List<Map<String, Object>> documents)
         return o == null ? List.of() : (List<String>) o;
     }
 
+    /**
+     * The dataset's documents as they are written, time tokens unresolved ({@code "{{now-5m}}"}): for describing
+     * a dataset in the terms its expectations are written in.
+     */
+    public static List<Map<String, Object>> raw(String name)
+    {
+        List<Map<String, Object>> docs = new ArrayList<>();
+        raw(name, manifest(), new HashSet<>(), docs);
+        Map<Object, Map<String, Object>> byId = new LinkedHashMap<>();
+        docs.forEach(d -> byId.put(d.get("id"), d));
+        return List.copyOf(byId.values());
+    }
+
+    private static void raw(String name, Manifest manifest, Set<String> seen, List<Map<String, Object>> out)
+    {
+        Definition def = manifest.datasets().get(name);
+        if (def == null)
+        {
+            throw new IllegalArgumentException("Dataset '" + name + "' is not defined in " + BASELINE_DIR + "/manifest.yaml");
+        }
+        if (!seen.add(name))
+        {
+            return;
+        }
+        def.extends_().forEach(parent -> raw(parent, manifest, seen, out));
+        Path dir = ConfigLoader.resolve(BASELINE_DIR).resolve(name);
+        def.documents().forEach(rel -> out.addAll(readNdjson(dir.resolve(rel))));
+    }
+
     public static Dataset load(String name, Clock clock)
     {
         List<Map<String, Object>> docs = new ArrayList<>();

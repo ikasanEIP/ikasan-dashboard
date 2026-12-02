@@ -1,0 +1,12 @@
+# Your own MongoDB (Atlas, or a server you run), with the dashboard in docker. Only the dashboard container is started.
+#
+# Point it at the deployment, in a database of its own: seeding WIPES it, and the harness only does so to a database
+# it has claimed (see seed.allowWipe in harness.default.yaml), e.g.
+#   HARNESS_MONGO_URI='mongodb+srv://user:password@cluster.example.com/' HARNESS_MONGO_DATABASE=ikasan_harness \
+#   mvn verify -Dharness.env=hybrid-mongo
+#
+# The harness applies the Ikasan indexes and Atlas Search index to it and waits until the search index is queryable.
+backend: mongo
+compose:
+  enabled: true
+  store: false

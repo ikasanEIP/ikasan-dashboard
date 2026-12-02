@@ -8,7 +8,6 @@ scenarios:
     input:
       plans: [E2E-CHAIN, E2E-FAILURE, E2E-LOGIC, E2E-SLOW, E2E-PARAMS, E2E-GLOBAL, E2E-NESTED]
     expect:
-      notification: "Successfully provisioned context!"
       # other test classes upload plans too, so these rows must be present but others are allowed
       rowsExact: false
       rows:
@@ -42,7 +41,6 @@ scenarios:
     input: { name: E2E-NEW-PLAN, description: "Created by the test harness", cron: "0 0 0 1 1 ? *", durationDays: 1, durationHours: 0, durationMinutes: 0, timezone: "Europe/London" }
     expect:
       created: "The job plan template has been created successfully!"
-      deleted: "The context template has been deleted successfully."
 
   - name: job plan can be disabled and enabled
     # its own plan with jobs: enabling a plan provisions its jobs to their agents

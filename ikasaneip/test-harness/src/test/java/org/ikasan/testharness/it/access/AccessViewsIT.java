@@ -8,7 +8,14 @@ import org.ikasan.testharness.junit.LoginAs;
 import org.ikasan.testharness.junit.Scenarios;
 import org.ikasan.testharness.support.Vaadin;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.ikasan.testharness.junit.HarnessSession;
+import org.ikasan.testharness.support.Scenario;
+import com.microsoft.playwright.BrowserContext;
+import java.util.stream.Stream;
 import org.opentest4j.AssertionFailedError;
 import tools.jackson.dataformat.yaml.YAMLMapper;
 
@@ -43,62 +50,42 @@ class AccessViewsIT
 
     record Spec(List<View> views) {}
 
-    private static final Spec SPEC = load();
+    private static Spec spec;
 
-    private static Spec load()
+    /** The views every persona is checked against: the {@code views:} list of expectations/access/views.yaml. */
+    private static synchronized Spec spec()
     {
-        try
+        if (spec == null)
         {
-            return YAMLMapper.builder().configure(tools.jackson.databind.DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false)
-                .build().readValue(Files.readString(ConfigLoader.resolve("expectations/access/views.yaml")), Spec.class);
+            try
+            {
+                spec = YAMLMapper.builder().configure(tools.jackson.databind.DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false)
+                    .build().readValue(Files.readString(ConfigLoader.resolve("expectations/access/views.yaml")), Spec.class);
+            }
+            catch (IOException e)
+            {
+                throw new UncheckedIOException(e);
+            }
         }
-        catch (IOException e)
-        {
-            throw new UncheckedIOException(e);
-        }
+        return spec;
     }
 
-    @Test
-    @Tag("smoke")
-    @LoginAs("access-reader")
-    void aReaderOpensSearchAndTheSchedulerButNoAdministration(Page page)
+    static Stream<Scenario> personas()
     {
-        check(page, "access-reader");
+        return Scenarios.load("access/views", "access", "mutating", Scenarios.PORTABLE);
     }
 
-    @Test
-    @LoginAs("access-operator")
-    void anOperatorOpensSearchAndTheSchedulerButNoAdministration(Page page)
+    /** One scenario per persona: its name, or {@code input.persona}, is the persona; {@code expect.views} its views. */
+    @ParameterizedTest(name = "{0}", allowZeroInvocations = true)
+    @MethodSource("personas")
+    void aPersonaIsOfferedExactlyTheViewsItMayOpen(Scenario scenario, Page page, BrowserContext context, HarnessSession session)
     {
-        check(page, "access-operator");
-    }
-
-    @Test
-    @LoginAs("access-wiretaps")
-    void aWiretapSearcherOpensOnlyTheDashboardAndSearch(Page page)
-    {
-        check(page, "access-wiretaps");
-    }
-
-    @Test
-    @LoginAs("access-module-a")
-    void aModuleScopedSearcherOpensOnlyTheDashboardAndSearch(Page page)
-    {
-        check(page, "access-module-a");
-    }
-
-    @Test
-    @LoginAs("access-admin-reader")
-    void anAdministrationReaderOpensTheAdministrationViewsButNotSearchOrTheScheduler(Page page)
-    {
-        check(page, "access-admin-reader");
-    }
-
-    @Test
-    @LoginAs("access-search-writer")
-    void aSearchWriterIsOfferedSearchAndMayOpenIt(Page page)
-    {
-        check(page, "access-search-writer");
+        Assumptions.assumeTrue(scenario.skip() == null, scenario.skip());
+        String persona = String.valueOf(scenario.input().getOrDefault("persona", scenario.name()));
+        session.loginAs(context, persona);
+        @SuppressWarnings("unchecked")
+        List<String> allowed = (List<String>) scenario.expect().get("views");
+        check(page, persona, allowed);
     }
 
     /** A user with neither the dashboard nor the scheduler to land on is told so and may log out. */
@@ -112,14 +99,12 @@ class AccessViewsIT
         assertThat(new org.ikasan.testharness.pages.LoginPage(page).form()).isVisible();
     }
 
-    private static void check(Page page, String persona)
+    private static void check(Page page, String persona, List<String> allowed)
     {
-        @SuppressWarnings("unchecked")
-        List<String> allowed = (List<String>) Scenarios.one("access/views", persona).expect().get("views");
         List<String> faults = new ArrayList<>();
 
         Vaadin.gotoRoute(page, "");
-        for (View view : SPEC.views())
+        for (View view : spec().views())
         {
             if (view.menuItem() == null)
             {
@@ -134,7 +119,7 @@ class AccessViewsIT
             }
         }
 
-        for (View view : SPEC.views())
+        for (View view : spec().views())
         {
             Vaadin.gotoRoute(page, view.route());
             boolean mayOpen = allowed.contains(view.route());

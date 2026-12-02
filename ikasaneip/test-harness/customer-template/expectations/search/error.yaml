@@ -1,0 +1,9 @@
+# Error searches (SearchIT) against data/baseline/sample/error.ndjson.
+scenarios:
+  - name: all errors in the last day
+    input: { from: "{{now-1d}}", to: "{{now+1h}}", types: [error], term: "" }
+    expect:
+      total: 1
+      rowsExact: true
+      rows:
+        - { "Entity Type": error, "Module Name": orders-module, "Flow Name": Inbound Orders, "Component Name": orderProducer, "Event Id / Error URI": "ORD-0003 / fault-0001", "Timestamp": "{{now-7m|table}}" }

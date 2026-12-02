@@ -22,7 +22,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.IntStream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
@@ -37,39 +36,41 @@ import static org.assertj.core.api.Assertions.assertThat;
  *     <li>exporting the results as CSV (one row per event) and as a ZIP (one JSON file per event), and the message
  *     when there is nothing to export</li>
  * </ul>
- * Read-only, against the baseline (scenarios: expectations/search/event-details.yaml).
+ * Read-only. Every event, field and payload comes from expectations/search/event-details.yaml.
  */
 @HarnessTest
 @Tag("search")
+@Tag(Scenarios.PORTABLE)
 class EventDetailsIT
 {
+    private static final String FILE = "search/event-details";
     private static final JsonMapper JSON = JsonMapper.builder().build();
-    /** The baseline's wiretaps (EVT-A-001..008, EVT-B-001..004) and errors (EVT-ERR-001..005). */
-    private static final List<String> WIRETAP_AND_ERROR_EVENT_IDS = new ArrayList<>();
 
-    static
-    {
-        IntStream.rangeClosed(1, 8).forEach(i -> WIRETAP_AND_ERROR_EVENT_IDS.add(String.format("EVT-A-%03d", i)));
-        IntStream.rangeClosed(1, 4).forEach(i -> WIRETAP_AND_ERROR_EVENT_IDS.add(String.format("EVT-B-%03d", i)));
-        IntStream.rangeClosed(1, 5).forEach(i -> WIRETAP_AND_ERROR_EVENT_IDS.add(String.format("EVT-ERR-%03d", i)));
-    }
+    /** @param columns the leading columns of the event's CSV row */
+    record CsvRow(String eventId, List<String> columns) {}
+
+    /** @param contains values the event's JSON file holds */
+    record ZipFile(String eventId, String fileStartsWith, List<String> contains) {}
+
+    /** @param eventIds every event the search finds, and so exports */
+    record ExportExpect(List<String> eventIds, List<CsvRow> csv, List<ZipFile> zip) {}
 
     @Test
     @Tag("smoke")
     @SuppressWarnings("unchecked")
     void aWiretapShowsItsDetailsAndEvent(SearchPage search, Page page)
     {
-        Scenario s = Scenarios.one("search/event-details", "wiretap dialog");
+        Scenario s = Scenarios.portable(FILE, "wiretap dialog");
         Locator dialog = open(search, s);
         assertThat(dialog.getByText("Wiretap Event Details")).isVisible();
         assertFields(dialog, (Map<String, Object>) s.expect().get("fields"));
         String eventId = String.valueOf(s.expect().get("eventLifeIdLink"));
         assertThat(dialog.locator("vaadin-text-field a").filter(new Locator.FilterOptions().setHasText(eventId)).first())
-            .hasAttribute("href", java.util.regex.Pattern.compile(".*eventLifeId/" + eventId + "$"));
+            .hasAttribute("href", java.util.regex.Pattern.compile(".*eventLifeId/" + eventId.replaceAll("[.*+?^${}()|\\[\\]\\\\]", "\\\\$0") + "$"));
 
         String payload = String.valueOf(s.expect().get("payload"));
         assertThat(Vaadin.editorText(dialog)).as("the wiretap event").isEqualTo(payload);
-        assertFormatting(dialog, payload);
+        assertFormatting(dialog, s, payload);
         assertThat(download(page, dialog, "download the wiretap event", "wiretap.txt")).as("downloaded event").isEqualTo(payload);
         assertOpensInItsOwnWindow(page, dialog, "Wiretap " + eventId, payload);
     }
@@ -79,7 +80,7 @@ class EventDetailsIT
     @SuppressWarnings("unchecked")
     void anErrorShowsItsDetailsAndEvent(SearchPage search, Page page)
     {
-        Scenario s = Scenarios.one("search/event-details", "error dialog");
+        Scenario s = Scenarios.portable(FILE, "error dialog");
         Locator dialog = open(search, s);
         assertThat(dialog.getByText("Error Event Details")).isVisible();
         assertFields(dialog, (Map<String, Object>) s.expect().get("fields"));
@@ -91,7 +92,7 @@ class EventDetailsIT
 
         tab(dialog, "Error Event Payload");
         assertThat(Vaadin.editorText(dialog)).as("the event that failed").isEqualTo(payload);
-        assertFormatting(dialog, payload);
+        assertFormatting(dialog, s, payload);
         tab(dialog, "Error Details");
         assertThat(Vaadin.editorText(dialog)).as("the error's details again").isEqualTo(detail);
     }
@@ -103,12 +104,10 @@ class EventDetailsIT
     @Test
     void anExclusionShowsItsEventAndTheErrorItWasMadeFor(SearchPage search)
     {
-        long now = System.currentTimeMillis();
-        search.open().search(new SearchInput(now - Duration.ofDays(1).toMillis(), now + Duration.ofHours(1).toMillis(),
-            List.of("exclusion"), "", null, null));
-        Locator dialog = search.openRow("EVT-ERR-001 / err-0001", "Exclusion EVT-ERR-001");
-        String payload = "<order><id>ORDER-901</id></order>";
-        String detail = "java.lang.IllegalStateException: harness failure 1\n\tat org.ikasan.Harness.run(Harness.java:1)";
+        Scenario s = Scenarios.portable(FILE, "exclusion dialog");
+        Locator dialog = open(search, s);
+        String payload = String.valueOf(s.expect().get("payload"));
+        String detail = String.valueOf(s.expect().get("errorDetail"));
         assertThat(Vaadin.editorText(dialog)).as("the excluded event, shown first").isEqualTo(payload);
 
         tab(dialog, "Error Details");
@@ -120,52 +119,58 @@ class EventDetailsIT
 
         tab(dialog, "Exclusion");
         assertThat(Vaadin.editorText(dialog)).as("the excluded event again").isEqualTo(payload);
-        assertFormatting(dialog, payload);
+        assertFormatting(dialog, s, payload);
     }
 
     @Test
     void searchResultsExportAsCsv(SearchPage search, Page page)
     {
-        search.open().search(wiretapsAndErrors());
+        Scenario s = Scenarios.portable(FILE, "export");
+        ExportExpect expect = s.expect(ExportExpect.class);
+        search.open().search(s.input(SearchInput.class));
         String csv = download(page, page.locator("body"), "export to csv file", null);
         List<List<String>> rows = parseCsv(csv);
 
         assertThat(rows.getFirst()).as("CSV header").containsExactly("ModuleName", "FlowName", "ComponentName", "Type",
             "ErrorMessage", "Payload", "Event Id", "Timestamp");
         List<List<String>> records = rows.subList(1, rows.size());
-        assertThat(records).extracting(r -> r.get(6)).as("event ids exported").containsExactlyInAnyOrderElementsOf(WIRETAP_AND_ERROR_EVENT_IDS);
-        assertThat(records).filteredOn(r -> r.get(6).equals("EVT-ERR-001")).singleElement().satisfies(r -> assertThat(r.subList(0, 7))
-            .containsExactly("harness-module-a", "Order Flow", "orderProducer", "error", "harness failure 1",
-                "<order><id>ORDER-901</id></order>", "EVT-ERR-001"));
-        assertThat(records).filteredOn(r -> r.get(6).equals("EVT-B-001")).singleElement().satisfies(r -> assertThat(r.subList(0, 5))
-            .containsExactly("harness-module-b", "Payment Flow", "paymentConsumer", "wiretap", ""));
+        assertThat(records).extracting(r -> r.get(6)).as("event ids exported").containsExactlyInAnyOrderElementsOf(expect.eventIds());
+        for (CsvRow row : expect.csv() == null ? List.<CsvRow>of() : expect.csv())
+        {
+            assertThat(records).filteredOn(r -> r.get(6).equals(row.eventId())).as("CSV row of " + row.eventId()).singleElement()
+                .satisfies(r -> assertThat(r.subList(0, row.columns().size())).containsExactlyElementsOf(row.columns()));
+        }
     }
 
     @Test
     void searchResultsExportAsAZipOfOneJsonFilePerEvent(SearchPage search, Page page)
     {
-        search.open().search(wiretapsAndErrors());
+        Scenario s = Scenarios.portable(FILE, "export");
+        ExportExpect expect = s.expect(ExportExpect.class);
+        search.open().search(s.input(SearchInput.class));
         Map<String, String> files = unzip(downloadBytes(page, page.locator("body"), "download grid items as zip file", null));
 
-        assertThat(files).as("files in the ZIP").hasSize(WIRETAP_AND_ERROR_EVENT_IDS.size());
-        for (String eventId : WIRETAP_AND_ERROR_EVENT_IDS)
+        assertThat(files).as("files in the ZIP").hasSize(expect.eventIds().size());
+        for (String eventId : expect.eventIds())
         {
             assertThat(files.keySet()).as("a file named after " + eventId)
-                .anyMatch(name -> name.matches(".*_(wiretap|error)_" + eventId + "_\\d+\\.json"));
+                .anyMatch(name -> name.matches(".*_(wiretap|error|exclusion|replay)_" + java.util.regex.Pattern.quote(eventId) + "_\\d+\\.json"));
         }
-        String name = files.keySet().stream().filter(n -> n.contains("_error_EVT-ERR-001_")).findFirst().orElseThrow();
-        assertThat(name).startsWith("harness-module-a_Order Flow_orderProducer_error_EVT-ERR-001_");
-        Map<?, ?> json = JSON.readValue(files.get(name), Map.class);
-        assertThat(json.values().stream().map(String::valueOf).toList()).as("the exported error").contains("harness-module-a", "Order Flow", "orderProducer",
-            "<order><id>ORDER-901</id></order>", "err-0001");
+        for (ZipFile file : expect.zip() == null ? List.<ZipFile>of() : expect.zip())
+        {
+            String name = files.keySet().stream().filter(n -> n.startsWith(file.fileStartsWith())).findFirst()
+                .orElseThrow(() -> new AssertionError("no file starting with " + file.fileStartsWith() + " in " + files.keySet()));
+            Map<?, ?> json = JSON.readValue(files.get(name), Map.class);
+            assertThat(json.values().stream().map(String::valueOf).toList()).as("the exported " + file.eventId())
+                .containsAll(file.contains());
+        }
     }
 
     @Test
     void anEmptySearchHasNothingToExport(SearchPage search, Page page)
     {
-        long now = System.currentTimeMillis();
-        search.open().search(new SearchInput(now - Duration.ofDays(3).toMillis(), now - Duration.ofDays(2).toMillis(),
-            List.of("wiretap", "error"), "", null, null));
+        Scenario s = Scenarios.portable(FILE, "nothing to export");
+        search.open().search(s.input(SearchInput.class));
         assertThat(search.totalResults()).isZero();
         page.locator("[title='download grid items as zip file']").first().click();
         Vaadin.expectNotification(page, "There are no records to download!");
@@ -181,21 +186,21 @@ class EventDetailsIT
         return search.openRow(String.valueOf(s.input().get("row")), String.valueOf(s.input().get("title")));
     }
 
-    private static SearchInput wiretapsAndErrors()
-    {
-        long now = System.currentTimeMillis();
-        return new SearchInput(now - Duration.ofDays(1).toMillis(), now + Duration.ofHours(1).toMillis(),
-            List.of("wiretap", "error"), "", null, null);
-    }
-
     private static void assertFields(Locator dialog, Map<String, Object> fields)
     {
         fields.forEach((label, value) -> assertThat(Vaadin.field(dialog, label)).hasValue(String.valueOf(value)));
     }
 
-    /** XML formats the event; JSON leaves a non-JSON event as it is; None shows it as stored again. */
-    private static void assertFormatting(Locator dialog, String payload)
+    /**
+     * XML formats the event; JSON leaves a non-JSON event as it is; None shows it as stored again. Only for events
+     * the scenario says are XML ({@code expect.xml: true}).
+     */
+    private static void assertFormatting(Locator dialog, Scenario s, String payload)
     {
+        if (!Boolean.TRUE.equals(s.expect().get("xml")))
+        {
+            return;
+        }
         Locator format = dialog.locator("vaadin-select").first();
         Vaadin.selectOption(format, "XML");
         String xml = Vaadin.editorText(dialog);

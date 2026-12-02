@@ -178,11 +178,12 @@ scenarios:
       - { "Job Name": "persistenceHousekeepingJob", "Job Group": "housekeeping", "Next Fire Time": "@timestamp", "Previous Fire Time": "@optionalTimestamp" }
       - { "Job Name": "duplicateFilterHousekeepingJob", "Job Group": "housekeeping", "Next Fire Time": "@timestamp", "Previous Fire Time": "@optionalTimestamp" }
 
-  # job locks only exist when job plans with locks run; the baseline has none
-  - name: job lock view is empty without job plans
+  # the job locks of uploaded plans (JobLocksIT uploads E2E-LOCKS, whose lock stays once the plan exists), so only
+  # the columns are fixed here; JobLocksIT checks the rows
+  - name: job lock view columns
     tags: [joblocks]
     input: { route: jobLockView }
-    expect: { size: 0, headers: [Environment, Lock Name, Lock Count, Current Lock holders, Queued Jobs Waiting For Lock], rowsExact: true, rows: [] }
+    expect: { headers: [Environment, Lock Name, Lock Count, Current Lock holders, Queued Jobs Waiting For Lock], rowsExact: false, rows: [] }
 
   # every login (the harness, LoginIT) has a session, so only the harness admin's session shape is required
   - name: sessions view lists the harness session

@@ -58,11 +58,17 @@ public final class DashboardProcess
         Map<String, String> environment = environment(config);
         HarnessConfig.DashboardProcess settings = config.dashboardProcess();
         log = ConfigLoader.resolve(settings.log().replaceFirst("(\\.log)?$", "-" + config.backend() + ".log"));
-        Path workDir = ConfigLoader.resolve("target/dashboard-" + config.backend());
+        Path workDir = workDir(config);
         try
         {
             Files.createDirectories(log.getParent());
             Files.createDirectories(workDir);
+            // Like a new container: nothing left of the last run. The queues hold events of instances the baseline
+            // has since wiped, and the dashboard would process them again.
+            for (String state : STATE_DIRECTORIES)
+            {
+                deleteRecursively(workDir.resolve(state));
+            }
             ProcessBuilder builder = new ProcessBuilder(command).directory(workDir.toFile())
                 .redirectErrorStream(true).redirectOutput(log.toFile());
             builder.environment().putAll(environment);
@@ -141,6 +147,33 @@ public final class DashboardProcess
         }
     }
 
+    /** Where the dashboard process runs, and keeps everything it writes: under the project's target directory. */
+    static Path workDir(HarnessConfig config)
+    {
+        return ConfigLoader.resolve("target/dashboard-" + config.backend());
+    }
+
+    /** The dashboard's scheduler queues, in its work directory. */
+    static final String QUEUES = "bigqueue";
+
+    /** What a dashboard leaves in its work directory that the next one must not find: its queues and transaction store. */
+    private static final List<String> STATE_DIRECTORIES = List.of(QUEUES, "ObjectStore");
+
+    private static void deleteRecursively(Path directory) throws IOException
+    {
+        if (!Files.exists(directory))
+        {
+            return;
+        }
+        try (java.util.stream.Stream<Path> files = Files.walk(directory))
+        {
+            for (Path file : files.sorted(java.util.Comparator.reverseOrder()).toList())
+            {
+                Files.delete(file);
+            }
+        }
+    }
+
     static List<String> command(HarnessConfig config, int port)
     {
         HarnessConfig.DashboardProcess settings = config.dashboardProcess();
@@ -150,7 +183,7 @@ public final class DashboardProcess
             throw new IllegalStateException("dashboard jar " + jar + " not found: build it first "
                 + "(mvn -Pall package -pl visualisation/dashboard -DskipTests) or set dashboardProcess.dashboardJar");
         }
-        Path harnessConfig = ConfigLoader.resolve("docker/dashboard");
+        Path harnessConfig = ConfigLoader.resolveOrDefault("docker/dashboard");
         List<String> command = new ArrayList<>();
         command.add(java(settings));
         command.addAll(settings.jvmArgs());
@@ -162,26 +195,29 @@ public final class DashboardProcess
             + "file:" + harnessConfig.resolve("application-harness.properties") + ","
             + "file:" + harnessConfig.resolve("application-harness-" + config.backend() + ".properties"));
         command.add("--server.port=" + port);
+        // The dashboard reports to itself over http (its system events, its flows' states), at an address that
+        // defaults to port 9090: right in the container, wrong here, where nothing it reported would ever arrive.
+        command.add("--ikasan.dashboard.extract.base.url=http://localhost:" + port);
         command.add("--integrated.systems.image.path=" + harnessConfig.resolve("images"));
-        if (config.backend() == HarnessConfig.Backend.mongo)
-        {
-            command.add("--mongodb.database=" + config.mongo().database());
-        }
-        else
-        {
-            command.add("--solr.username=" + config.solr().username());
-            command.add("--solr.password=" + config.solr().password());
-        }
+        // The dashboard's own default is a fixed path on the machine (/opt/data/bigqueue), which a dashboard that is
+        // really installed here uses too: the test dashboard would read and write that one's queues.
+        command.add("--scheduled.job.context.queue.directory=" + workDir(config).resolve(QUEUES));
+        // the datastore, its database and its credentials go in the environment (below): a command line is visible
+        // to every user of the machine
         return command;
     }
 
     /** The datastore, as the compose stack passes it to the dashboard container (application.properties reads these). */
     static Map<String, String> environment(HarnessConfig config)
     {
+        // Spring reads these over the properties of the same name (mongodb.database, solr.password, ...)
         return config.backend() == HarnessConfig.Backend.mongo
             ? Map.of("MONGODB_URI", config.mongo().uri(),
+                     "MONGODB_DATABASE", config.mongo().database(),
                      "MONGODB_ATLAS_SEARCH_ENABLED", String.valueOf(config.mongo().atlasSearch()))
-            : Map.of("SOLR_URL", config.solr().url());
+            : Map.of("SOLR_URL", config.solr().url(),
+                     "SOLR_USERNAME", config.solr().username(),
+                     "SOLR_PASSWORD", config.solr().password());
     }
 
     private static String java(HarnessConfig.DashboardProcess settings)

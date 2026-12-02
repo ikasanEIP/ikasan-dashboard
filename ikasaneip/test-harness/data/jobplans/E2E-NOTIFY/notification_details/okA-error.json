@@ -1,0 +1,14 @@
+{
+  "jobName": "okA",
+  "contextName": "E2E-NOTIFY",
+  "childContextName": "E2E-NOTIFY-1",
+  "monitorType": "ERROR",
+  "emailNotificationTemplateParameters": {
+    "EMAIL_SUBJECT_TEXT": "okA failed"
+  },
+  "emailSendTo": ["okA-owner@harness.invalid"],
+  "emailSubject": "",
+  "emailBody": "",
+  "emailBodyTemplate": "",
+  "html": false
+}

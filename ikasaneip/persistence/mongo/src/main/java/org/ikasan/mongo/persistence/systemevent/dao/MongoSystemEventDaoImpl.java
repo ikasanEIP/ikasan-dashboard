@@ -143,14 +143,20 @@ public class MongoSystemEventDaoImpl implements SystemEventSearchDao, EntityDao<
     /**
      * Build the search filter. The actor/subject/action filters and the free text search term are case-insensitive
      * substring matches; everything is evaluated inside the Atlas {@code $search} stage when available.
+     * As in the Solr implementation, each word of the search term must match (anywhere in the event), so a term
+     * such as "jobName contextInstanceId" finds the events that mention both.
      */
     private AtlasSearchFilter buildSearchFilter(SystemEventSearchFilter filter) {
         AtlasSearchFilter.Builder builder = AtlasSearchFilter.builder()
             .equals(TYPE, SYSTEM_EVENT_TYPE)
             .contains(EntityFields.ACTOR, filter.getActor())
             .contains(EntityFields.SYSTEM_EVENT_SUBJECT, filter.getSubject())
-            .contains(EntityFields.SYSTEM_EVENT_ACTION, filter.getAction())
-            .containsAny(SEARCH_FIELDS, filter.getSearchTerm());
+            .contains(EntityFields.SYSTEM_EVENT_ACTION, filter.getAction());
+        if (filter.getSearchTerm() != null) {
+            for (String word : filter.getSearchTerm().trim().split("\\s+")) {
+                builder.containsAny(SEARCH_FIELDS, word);
+            }
+        }
 
         // System events store the timestamp as a BSON date
         if (filter.getEndTime() > 0) {

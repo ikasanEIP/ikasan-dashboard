@@ -1184,14 +1184,19 @@ public class ContextTemplateManagementWidget extends VerticalLayout
                     catch (Exception e) {
                         logger.error(String.format("An error has occurred synchronising jobs for job plan[%s]!", this.contextTemplate.getName()), e);
                         success = false;
-                        dialog.close();
+                        // closed inside access: this is a background thread, and a change made outside access may
+                        // never reach the browser
                         if (e instanceof JobProvisionLockException) {
-                            current.access(() -> NotificationHelper
-                                .showErrorNotification(getTranslation("error.synchronising-context-due-to-lock", UI.getCurrent().getLocale())));
+                            current.access(() -> {
+                                dialog.close();
+                                NotificationHelper.showErrorNotification(getTranslation("error.synchronising-context-due-to-lock", UI.getCurrent().getLocale()));
+                            });
                         }
                         else {
-                            current.access(() -> NotificationHelper
-                                .showErrorNotification(getTranslation("error.provisioning-jobs", UI.getCurrent().getLocale())));
+                            current.access(() -> {
+                                dialog.close();
+                                NotificationHelper.showErrorNotification(getTranslation("error.provisioning-jobs", UI.getCurrent().getLocale()));
+                            });
                         }
                     }
 
@@ -1547,6 +1552,13 @@ public class ContextTemplateManagementWidget extends VerticalLayout
     protected void onAttach(AttachEvent attachEvent) {
         super.onAttach(attachEvent);
         this.ui = attachEvent.getUI();
+        // the view is preserved on refresh, so this widget is attached again: rebuild it from the stored plan rather
+        // than adding a second copy of every component next to the first (and showing the plan as first opened)
+        this.removeAll();
+        ScheduledContextRecord storedRecord = this.scheduledContextService.findByName(this.contextTemplate.getName());
+        if(storedRecord != null && storedRecord.getContext() != null) {
+            this.contextTemplate = storedRecord.getContext();
+        }
         this.init("", moduleMetaDataService,
             configurationRestService, moduleControlRestService, metaDataRestService, systemEventLogger
             , schedulerJobService, logStreamingService, jobInitiationService);

@@ -20,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /** Administration list views: content and columns. Scenarios: expectations/admin/grids.yaml. */
 @HarnessTest
 @Tag("admin")
+@Tag(Scenarios.PORTABLE)
 class AdminGridsIT
 {
     record GridInput(String route) {}
@@ -29,7 +30,7 @@ class AdminGridsIT
 
     static Stream<Scenario> scenarios()
     {
-        return Scenarios.load("admin/grids", "admin");
+        return Scenarios.load("admin/grids", "admin", Scenarios.PORTABLE);
     }
 
     @ParameterizedTest(name = "{0}", allowZeroInvocations = true)

@@ -5,3 +5,5 @@ scenarios:
       rowsExact: true
       rows:
         - { "Module Name": "scheduler-agent", "Description": "Test harness fake scheduler agent" }
+        # the fake agent stands in for every agent the fixtures name (E2E-AGENTS has a job on this one)
+        - { "Module Name": "second-agent", "Description": "Test harness fake scheduler agent" }

@@ -64,6 +64,7 @@ public final class Personas
         definitions.personas().values().forEach(p -> documents.addAll(documents(p, definitions.password())));
         try (Seeder seeder = Seeder.create(config))
         {
+            org.ikasan.testharness.seed.StoreGuard.requireClaimed(config, seeder);
             seeder.load(documents);
         }
     }

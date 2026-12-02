@@ -1,0 +1,11 @@
+# The datasets of this project. Each lives in data/baseline/<name>/ as NDJSON files: one document per line, with the
+# Ikasan field names and the primary key in 'id'. Time values may use tokens such as "{{now-5m}}", so the data is
+# always recent, whatever day the run is. A dataset can build on others with 'extends: [name]'.
+#
+# config/harness.yaml (seed.dataset) names the one that is loaded.
+datasets:
+  sample:
+    description: Two wiretaps and an error of one module. Replace it with your own data.
+    documents:
+      - wiretap.ndjson
+      - error.ndjson

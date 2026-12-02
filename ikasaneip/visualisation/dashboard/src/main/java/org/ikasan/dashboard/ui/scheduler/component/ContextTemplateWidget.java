@@ -875,7 +875,8 @@ public class ContextTemplateWidget extends VerticalLayout implements ContextInst
                                 this.systemEventLogger.logEvent(SystemEventConstants.JOB_PLAN_ENABLED, action, authentication.getName());
 
                                 ContextTemplateEnableDisableEventBroadcaster.instance().broadcast(record.getContext());
-                                progressIndicatorDialog.close();
+                                // the dialog is closed in the finally block, inside ui.access: closing it here, on this
+                                // background thread, changed it without telling the browser, which then kept showing it
                             } catch (Exception e) {
                                 logger.error(String.format("An error has occurred enabling job plans [%s]", scheduledContextRecord.getContextName()), e);
                                 exception = e;
@@ -963,7 +964,8 @@ public class ContextTemplateWidget extends VerticalLayout implements ContextInst
                                 this.systemEventLogger.logEvent(SystemEventConstants.JOB_PLAN_DISABLED, action, authentication.getName());
 
                                 ContextTemplateEnableDisableEventBroadcaster.instance().broadcast(record.getContext());
-                                progressIndicatorDialog.close();
+                                // the dialog is closed in the finally block, inside ui.access: closing it here, on this
+                                // background thread, changed it without telling the browser, which then kept showing it
                             } catch (Exception e) {
                                 logger.error(String.format("An error has occurred disabling job plans [%s]", scheduledContextRecord.getContextName()), e);
                                 exception = e;

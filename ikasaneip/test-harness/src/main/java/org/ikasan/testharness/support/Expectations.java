@@ -33,6 +33,8 @@ import java.util.stream.Stream;
  * The directories in {@code expectations.paths} are read in order. A later file's scenario with the same name is
  * deep-merged over the earlier one, so an environment can change individual values
  * (expectations/env/&lt;env&gt;/...). Time tokens are resolved with the clock the dataset was seeded with.
+ * <p>
+ * A top-level {@code defaults: { input: {...}, expect: {...} }} map is what every scenario of that file starts from.
  */
 public final class Expectations
 {
@@ -66,9 +68,43 @@ public final class Expectations
             .map(s -> toScenario(s, clock));
     }
 
+    /** Whether any of the expectation directories has the file. */
+    public static boolean exists(HarnessConfig config, String name)
+    {
+        return config.expectations().paths().stream()
+            .anyMatch(dir -> Files.exists(ConfigLoader.resolve(dir).resolve(name + ".yaml")));
+    }
+
+    /**
+     * The expectation files of a directory, as names for {@link #scenarios}: {@code scheduler/plan-runs} gives
+     * {@code scheduler/plan-runs/<file>} for each {@code <file>.yaml} in any of the expectation directories.
+     */
+    public static List<String> names(HarnessConfig config, String directory)
+    {
+        java.util.Set<String> names = new java.util.TreeSet<>();
+        for (String dir : config.expectations().paths())
+        {
+            Path folder = ConfigLoader.resolve(dir).resolve(directory);
+            if (!Files.isDirectory(folder))
+            {
+                continue;
+            }
+            try (Stream<Path> files = Files.list(folder))
+            {
+                files.map(f -> f.getFileName().toString()).filter(f -> f.endsWith(".yaml"))
+                    .forEach(f -> names.add(directory + "/" + f.substring(0, f.length() - ".yaml".length())));
+            }
+            catch (IOException e)
+            {
+                throw new UncheckedIOException("Cannot list " + folder, e);
+            }
+        }
+        return List.copyOf(names);
+    }
+
     /** Raw scenarios after layering, tokens not resolved. */
     @SuppressWarnings("unchecked")
-    static List<Map<String, Object>> load(HarnessConfig config, String name)
+    public static List<Map<String, Object>> load(HarnessConfig config, String name)
     {
         Map<String, Map<String, Object>> byName = new LinkedHashMap<>();
         Map<String, Object> patterns = new LinkedHashMap<>();
@@ -88,9 +124,12 @@ public final class Expectations
                 {
                     named.forEach((k, v) -> patterns.put(String.valueOf(k), v));
                 }
-                for (Object o : (List<Object>) doc.getOrDefault("scenarios", List.of()))
+                // defaults: { input: {...}, expect: {...} } is what every scenario of this file starts from
+                Object defaults = doc.get("defaults");
+                Object scenarios = doc.get("scenarios");
+                for (Object o : scenarios == null ? List.of() : (List<Object>) scenarios)
                 {
-                    Map<String, Object> s = (Map<String, Object>) o;
+                    Map<String, Object> s = (Map<String, Object>) (defaults instanceof Map<?, ?> ? merge(defaults, o) : o);
                     String scenarioName = String.valueOf(s.get("name"));
                     byName.put(scenarioName, (Map<String, Object>) merge(byName.get(scenarioName), s));
                 }

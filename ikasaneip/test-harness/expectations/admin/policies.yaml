@@ -16,4 +16,7 @@ scenarios:
 
   - name: open a policy profile
     input: { policy: wiretap-read }
-    expect: { title: "Policy Profile - wiretap-read" }
+    expect:
+      title: "Policy Profile - wiretap-read"
+      # the profile's read-only fields, by label (baseline-security/policies.json)
+      fields: { Name: wiretap-read, Description: "Wiretap read only policy." }

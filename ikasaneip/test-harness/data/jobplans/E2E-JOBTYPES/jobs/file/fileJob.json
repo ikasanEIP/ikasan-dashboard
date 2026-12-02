@@ -1,0 +1,29 @@
+{
+  "agentName": "scheduler-agent",
+  "jobName": "fileJob",
+  "contextName": "E2E-JOBTYPES",
+  "childContextNames": [
+    "E2E-JOBTYPES-FILE"
+  ],
+  "startupControlType": "AUTOMATIC",
+  "identifier": "scheduler-agent-fileJob",
+  "cronExpression": "0 0/1 * ? * * *",
+  "ignoreMisfire": true,
+  "eager": false,
+  "maxEagerCallbacks": 0,
+  "persistentRecovery": true,
+  "recoveryTolerance": 1800000,
+  "filePath": "/tmp/harness/inbound",
+  "filenames": [
+    "/tmp/harness/inbound/e2e-.*\\.csv"
+  ],
+  "includeHeader": false,
+  "includeTrailer": false,
+  "sortByModifiedDateTime": false,
+  "sortAscending": true,
+  "directoryDepth": 1,
+  "logMatchedFilenames": false,
+  "ignoreFileRenameWhilstScanning": true,
+  "minFileAgeSeconds": 15,
+  "jobDescription": "fileJob"
+}

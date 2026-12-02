@@ -1,0 +1,10 @@
+# Links opened before logging in (LoginIT): the user is sent to the login page, and lands on the link after it.
+# input: route (without the leading slash)
+scenarios:
+  - name: a parameterised route
+    tags: [smoke]
+    input: { route: eventLifeId/EVT-A-001 }
+
+  - name: a plain route
+    tags: [smoke]
+    input: { route: Search }

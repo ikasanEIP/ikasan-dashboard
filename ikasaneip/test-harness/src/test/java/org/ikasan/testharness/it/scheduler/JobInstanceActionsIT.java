@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.ikasan.testharness.it.scheduler.Instances.WAIT;
@@ -34,10 +35,11 @@ class JobInstanceActionsIT
     private static final String CHAIN = "E2E-CHAIN";
     private static final String CHAIN_1 = "E2E-CHAIN-1";
 
+    /** With a real agent (or none) there is no fake agent to tidy, and the tests that need none still run. */
     @AfterEach
-    void clearScripts(FakeSchedulerAgent agent)
+    void clearScripts(org.ikasan.testharness.junit.HarnessSession session)
     {
-        agent.clearScripts();
+        session.fakeAgent().ifPresent(FakeSchedulerAgent::clearScripts);
     }
 
     private static void fireTrigger(FakeSchedulerAgent agent, ContextInstancePage instance, String plan, String child)
@@ -166,7 +168,9 @@ class JobInstanceActionsIT
 
         fireTrigger(agent, instance, plan, child);
         waitForJob(api, instance, child, "slowJob", "RUNNING");
-        assertThat(row(instance, "slowJob")).containsEntry("Status", "RUNNING").containsEntry("End Time", "N/A");
+        Map<String, String> running = Instances.rowWhen(instance, "slowJob", "Status", "RUNNING");
+        assertThat(running).containsEntry("Status", "RUNNING").containsEntry("End Time", "N/A");
+        assertThat(running.get("Start Time")).as("start time of the running job").isNotEqualTo("N/A").isNotBlank();
         assertThat(agent.runningJobs()).contains(instance.id() + "/slowJob");
 
         agent.complete(instance.id(), "slowJob", Outcome.succeed());

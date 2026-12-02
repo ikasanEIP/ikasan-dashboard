@@ -356,6 +356,12 @@ public class ContextParameterDialog extends AbstractCloseableResizableDialog {
             if(contextParameter.getDefaultValue()!= null)this.defaultValue.setValue(contextParameter.getDefaultValue());
             this.defaultValue.setWidthFull();
 
+            // test hooks: which field of which parameter row (the name follows edits)
+            this.paramName.getElement().setAttribute("data-param-field", "name");
+            this.defaultValue.getElement().setAttribute("data-param-field", "value");
+            this.tagRow();
+            this.paramName.addValueChangeListener(event -> this.tagRow());
+
             this.paramName.setEnabled(editable &&
                 ComponentSecurityVisibility.hasAuthorisation(SecurityConstants.ALL_AUTHORITY,
                     SecurityConstants.SCHEDULER_WRITE, SecurityConstants.SCHEDULER_ADMIN,
@@ -368,6 +374,12 @@ public class ContextParameterDialog extends AbstractCloseableResizableDialog {
                 ComponentSecurityVisibility.hasAuthorisation(SecurityConstants.ALL_AUTHORITY,
                     SecurityConstants.SCHEDULER_WRITE, SecurityConstants.SCHEDULER_ADMIN,
                     SecurityConstants.SCHEDULER_ALL_ADMIN, SecurityConstants.SCHEDULER_ALL_WRITE));
+        }
+
+        private void tagRow() {
+            String name = this.paramName.getValue() != null ? this.paramName.getValue() : "";
+            this.paramName.getElement().setAttribute("data-param", name);
+            this.defaultValue.getElement().setAttribute("data-param", name);
         }
 
         public TextField getParamName() {

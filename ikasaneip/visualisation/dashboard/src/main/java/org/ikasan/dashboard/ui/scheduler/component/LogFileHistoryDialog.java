@@ -174,6 +174,7 @@ public class LogFileHistoryDialog extends AbstractCloseableResizableDialog imple
     }
 
     private void initialiseGrid() {
+        this.logFileGrid.setId("jobExecutionHistoryGrid");
         this.logFileGrid.addColumn(new ComponentRenderer<>(logFile -> {
                 VerticalLayout verticalLayout = new VerticalLayout();
                 Div label = new Div();

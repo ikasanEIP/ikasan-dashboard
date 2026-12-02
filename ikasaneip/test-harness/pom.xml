@@ -47,8 +47,6 @@
         <harness.it.includes>**/*IT.java</harness.it.includes>
         <harness.report.title>Ikasan Dashboard end-to-end (${harness.env})</harness.report.title>
         <harness.report.env>${harness.env}</harness.report.env>
-        <!-- nothing to deploy: the harness is only ever run from source -->
-        <maven.deploy.skip>true</maven.deploy.skip>
     </properties>
 
     <dependencies>
@@ -174,7 +172,47 @@
     </dependencyManagement>
 
     <build>
+        <!--
+            The harness jar carries what a project that runs it need not supply (harness-defaults/, see
+            ConfigLoader#resolveOrDefault): the configuration, the docker stack, and the datastore definitions of this
+            repository. Baseline data and expectations are never bundled: they are each project's own.
+        -->
+        <resources>
+            <resource>
+                <directory>src/main/resources</directory>
+            </resource>
+            <resource>
+                <directory>${project.basedir}</directory>
+                <targetPath>harness-defaults</targetPath>
+                <includes>
+                    <include>config/harness.default.yaml</include>
+                    <include>config/environments/**</include>
+                    <include>docker/**</include>
+                </includes>
+            </resource>
+            <resource>
+                <directory>${project.basedir}/../persistence/mongo/src/main/resources/mongo/indexes</directory>
+                <targetPath>harness-defaults/mongo-indexes</targetPath>
+            </resource>
+            <resource>
+                <directory>${project.basedir}/../persistence/solr/solr-distribution/src/main/resources/ikasan/conf</directory>
+                <targetPath>harness-defaults/solr-conf</targetPath>
+            </resource>
+        </resources>
         <plugins>
+            <!-- the end-to-end tests as a jar (classifier tests): a project on its own data runs them from it with
+                 failsafe's dependenciesToScan (customer-template/pom.xml) -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>test-jar</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
             <!-- command line tools: mvn -q exec:java -Dexec.args="seed | stack up|down | capture <dataset>" -->
             <plugin>
                 <groupId>org.codehaus.mojo</groupId>

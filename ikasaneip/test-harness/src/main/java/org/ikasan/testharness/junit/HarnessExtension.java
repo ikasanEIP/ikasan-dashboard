@@ -147,6 +147,11 @@ public class HarnessExtension implements BeforeAllCallback, BeforeEachCallback, 
             dev.reportinglabs.playwright.RlPlaywright.attach(browserContext);
             // which backend the test ran on: a chip and a filter in the report (reporting-labs.dimensions)
             dev.reportinglabs.core.Rl.meta("backend", session.config().backend().name());
+            if (session.storeVersion() != null)
+            {
+                // the server the run really tested: a project's own MongoDB or Solr, or the docker one
+                dev.reportinglabs.core.Rl.meta(session.config().backend().name() + " version", session.storeVersion());
+            }
         }
         else if (session.config().run().traceOnFailure())
         {

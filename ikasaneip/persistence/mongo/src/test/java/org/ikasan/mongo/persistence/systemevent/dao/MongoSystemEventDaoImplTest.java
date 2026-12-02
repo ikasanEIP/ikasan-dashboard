@@ -248,6 +248,33 @@ public class MongoSystemEventDaoImplTest {
         Assert.assertEquals(2, results.getTotalNumberOfResults());
     }
 
+    /**
+     * Each word of a search term must match, wherever it appears (as the Solr implementation does): the scheduler
+     * looks up a job's events with "jobName contextInstanceId", which never appear side by side.
+     */
+    @Test
+    public void test_findByFilter_by_searchTerm_matches_every_word() {
+        MongoSystemEventRecordImpl both = createSystemEvent(40L, "Module5", "user1", "HELD", "Job", new Date());
+        both.setPayload("Scheduled Job Name[wordsJobA], Held[true], Job Plan Instance Id[words-instance-1]");
+        dao.save(both);
+
+        MongoSystemEventRecordImpl otherInstance = createSystemEvent(41L, "Module5", "user1", "HELD", "Job", new Date());
+        otherInstance.setPayload("Scheduled Job Name[wordsJobA], Held[true], Job Plan Instance Id[words-instance-2]");
+        dao.save(otherInstance);
+
+        MongoSystemEventRecordImpl otherJob = createSystemEvent(42L, "Module5", "user1", "HELD", "Job", new Date());
+        otherJob.setPayload("Scheduled Job Name[wordsJobB], Held[true], Job Plan Instance Id[words-instance-1]");
+        dao.save(otherJob);
+
+        MongoSystemEventSearchFilter filter = new MongoSystemEventSearchFilter();
+        filter.setSearchTerm("wordsJobA words-instance-1");
+
+        SearchResults<SystemEvent> results = dao.findByFilter(filter, 10, 0, null, null);
+
+        // only the event mentioning both words; before, the term had to appear as one substring, which none do
+        Assert.assertEquals(1, results.getTotalNumberOfResults());
+    }
+
     @Test
     public void test_findByFilter_by_dateRange() {
         // Create test data with different timestamps

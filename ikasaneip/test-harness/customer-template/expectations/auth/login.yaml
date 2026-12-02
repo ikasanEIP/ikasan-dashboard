@@ -1,0 +1,9 @@
+# Login (LoginIT). 'configured' means dashboard.username / dashboard.password of the harness configuration.
+scenarios:
+  - name: valid credentials land on the dashboard
+    input: { username: configured, password: configured }
+    expect: { success: true, landingRoute: "" }
+
+  - name: wrong password is rejected
+    input: { username: configured, password: not-the-password }
+    expect: { success: false }

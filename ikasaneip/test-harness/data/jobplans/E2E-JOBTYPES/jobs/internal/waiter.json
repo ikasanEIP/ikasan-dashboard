@@ -1,0 +1,20 @@
+{
+  "agentName": "scheduler-agent",
+  "jobName": "waiter",
+  "contextName": "E2E-JOBTYPES",
+  "childContextNames": [
+    "E2E-JOBTYPES-WAIT"
+  ],
+  "startupControlType": "AUTOMATIC",
+  "identifier": "scheduler-agent-waiter",
+  "successfulReturnCodes": [
+    "0",
+    "3"
+  ],
+  "daysOfWeekToRun": [1, 2, 3, 4, 5],
+  "workingDirectory": "",
+  "commandLine": "echo waited",
+  "minExecutionTime": 0,
+  "maxExecutionTime": 600000,
+  "jobDescription": "waiter"
+}

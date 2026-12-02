@@ -34,6 +34,7 @@ mvn -Pall,e2e verify -pl test-harness -Dharness.run.headless=false -Dharness.run
 mvn -Pall,e2e verify -pl test-harness -Dharness.include=scheduler        # the scheduler tests (fake agent)
 mvn -Pall,e2e verify -pl test-harness -Dharness.include=scheduler -Dharness.scheduler.agent=real   # on the real agent
 mvn -Pall,e2e verify -pl test-harness -Dharness.include=slow             # slow tests (CronStartIT, ~3 minutes)
+mvn -Pall,e2e verify -pl test-harness -Dharness.include=rest             # the REST api tests (no browser)
 ```
 
 - Every Maven `-P` flag disables the `activeByDefault` profile `all`, so always pass `all` explicitly.
@@ -74,7 +75,7 @@ mvn -q exec:java -Dexec.args="stack down"    # remove the stack (and its volumes
    4. Waits for `/actuator/health`.
 2. **One browser and one UI login.** Each test then gets a fresh browser context that starts already logged in, unless it is marked `@Unauthenticated`.
 3. **Who is logged in:** admin, unless the test or class says `@Unauthenticated` or `@LoginAs("<persona>")`.
-4. **Parameters injected into test methods:** `Page`, `BrowserContext`, `HarnessConfig`, `Clock`, `DashboardApi`, `HarnessSession`, `SchedulerApi`, `FakeSchedulerAgent`, and any page object with a `(Page)` constructor.
+4. **Parameters injected into test methods:** `Page`, `BrowserContext`, `HarnessConfig`, `Clock`, `DashboardApi`, `HarnessSession`, `SchedulerApi`, `FakeSchedulerAgent`, and the page objects registered in `HarnessExtension.PAGE_OBJECTS` (a new page object must be added there).
 5. **Report and failures:** each run writes an HTML report, `target/reporting-labs/index.html` (see [Reports](#reports)), with every test's Playwright steps, and a failed test's screenshot and trace.
    With the report switched off, or when running from an IDE, a failed test instead leaves a Playwright trace and a screenshot of every open tab in `target/playwright/`.
    Open a trace with `mvn exec:java -Dexec.mainClass=com.microsoft.playwright.CLI -Dexec.args="show-trace <zip>"`, or drop it onto https://trace.playwright.dev.
@@ -83,6 +84,8 @@ mvn -q exec:java -Dexec.args="stack down"    # remove the stack (and its volumes
 8. **Conditional tests:** tests tagged `slow` run only when included by name (`-Dharness.include=slow`), and tests tagged `real-agent` only with the real agent.
 
 The stack uses host ports 27117 (Mongo), 8993 (Solr), 9190 (dashboard), 18080 (real scheduler agent) and 18090 (the fake scheduler agent, in the harness JVM) and 18091 (the fake Ikasan module used by the exclusion and replay tests, also in the harness JVM; `-Dharness.fakeModulePort`). They are deliberately not the defaults, so a local development Mongo or Solr is never touched.
+
+Each `docker compose` command the harness runs may take at most 10 minutes (`-Dharness.compose.timeoutMinutes`). Past that the run fails instead of hanging. Docker has been seen to create a container and never start it. If that happens, `docker ps -a` shows it as `Created`: remove it with `docker rm -f <name>`, or restart Docker Desktop.
 
 ## Reports
 
@@ -102,38 +105,69 @@ End-to-end runs write a [Reporting Labs](https://reportinglabs.dev) report: **`t
 
 Settings are layered; later layers win (`config/ConfigLoader`):
 
-1. `config/harness.default.yaml`. Every setting is documented here.
-2. `config/environments/<env>.yaml`, where the env comes from `-Dharness.env` or `HARNESS_ENV`: `compose-mongo` (default), `compose-solr` or `external`.
-3. `config/local.yaml`. Optional and git-ignored.
+1. `config/harness.default.yaml`. Every setting is documented here. (A project without one gets the copy bundled in the harness jar; likewise the environment files.)
+2. `config/environments/<env>.yaml`, where the env comes from `-Dharness.env` or `HARNESS_ENV`: `compose-mongo` (default), `compose-solr`, `hybrid-*` and `local-*` (see [Your own MongoDB and Solr](#your-own-mongodb-and-solr)), or `external`.
+3. `config/harness.yaml`. Optional: the project's own settings, for every environment (see [Running on your own data](#running-on-your-own-data)).
+   Then `config/local.yaml`. Optional and git-ignored: one person's settings.
 4. `-Dharness.<section>.<key>=value`, for example `-Dharness.dashboard.url=http://host:9090`.
 5. `HARNESS_<SECTION>_<KEY>` environment variables, for example `HARNESS_RUN_INCLUDE=smoke,search` or `HARNESS_MONGO_URI=...`.
 
-### Machines without Docker (`local-solr`, `local-mongo`)
+### Your own MongoDB and Solr
 
-The `local-solr` and `local-mongo` environments create no containers. The datastore must already be running: a Solr server with an `ikasan` core built from the Ikasan configset, or a MongoDB Atlas deployment. The harness then:
-- seeds the datastore;
-- applies the Mongo indexes and Atlas Search index with the Java driver, then waits until the search index can be queried;
-- runs the dashboard jar as a local Java process with the same harness properties as the container (`dashboardProcess`), on the port of `dashboard.url`;
-- restarts the dashboard after seeding, and stops it when the run ends.
+The harness can run against datastores you already run, instead of the docker ones it starts: a MongoDB Atlas deployment or your own MongoDB, and your Solr server. It uses **a database and a core set aside for testing** on those servers, because it deletes everything in them before each run.
 
-Seeding wipes the datastore, so point the harness at a Solr core or Mongo database used only for tests.
+| Environment | Datastore | Dashboard |
+|---|---|---|
+| `compose-mongo`, `compose-solr` (default) | docker, started by the harness, throwaway | docker |
+| `hybrid-mongo`, `hybrid-solr` | yours | docker (only the dashboard container is started) |
+| `local-mongo`, `local-solr` | yours | a local Java process (no docker at all) |
 
 ```bash
-# Solr
-HARNESS_SOLR_URL=http://solrhost:8983/solr HARNESS_SOLR_USERNAME=... HARNESS_SOLR_PASSWORD=... \
-  mvn -Pall,e2e verify -pl test-harness -Dharness.env=local-solr
+# MongoDB: a database of its own
+HARNESS_MONGO_URI='mongodb+srv://user:password@cluster.example.com/' HARNESS_MONGO_DATABASE=ikasan_harness \
+  mvn -Pall,e2e verify -pl test-harness -Dharness.env=hybrid-mongo        # or local-mongo
 
-# MongoDB Atlas (a database of its own)
-HARNESS_MONGO_URI='mongodb+srv://user:password@cluster/' HARNESS_MONGO_DATABASE=ikasan_harness \
-  mvn -Pall,e2e verify -pl test-harness -Dharness.env=local-mongo
+# Solr: a core of its own
+HARNESS_SOLR_URL=http://solrhost:8983/solr HARNESS_SOLR_CORE=ikasan_harness HARNESS_SOLR_USERNAME=... HARNESS_SOLR_PASSWORD=... \
+  mvn -Pall,e2e verify -pl test-harness -Dharness.env=hybrid-solr         # or local-solr
 
 # both backends in one run, as -Dharness.env=all does with docker
-... mvn -Pall,e2e verify -pl test-harness -Dharness.env=all -Dharness.stack=local
+... mvn -Pall,e2e verify -pl test-harness -Dharness.env=all -Dharness.stack=hybrid     # or -Dharness.stack=local
+
+mvn -q exec:java -Dexec.args="check" -Dharness.env=local-mongo           # can it be used, and would it be wiped? Changes nothing
 ```
 
-Build the dashboard jar first (`mvn -Pall package -pl visualisation/dashboard -DskipTests`), or point `dashboardProcess.dashboardJar` at one. The dashboard runs on the harness's JVM unless `dashboardProcess.java` names another `java`. Its console output goes to `target/dashboard-<backend>.log`, and its last lines are logged if it fails to start.
+**What to prepare**
+- *MongoDB:* a database for the tests, and a user who may read and write it, create indexes, and list and create Atlas Search indexes. The dashboard's searches need Atlas Search, so the deployment must have it. The harness applies the Ikasan indexes and search index itself, and waits until the search index can be queried.
+- *Solr:* a standalone Solr with a core created from the Ikasan configset, and a user who may read and update it. `mvn -q exec:java -Dexec.args="export solr-configset <dir>"` writes the configset the harness carries; create the core from it (for example `bin/solr create -c ikasan_harness -d <dir>`).
+- SolrCloud, and MongoDB without Atlas Search, are not supported.
 
-The fake scheduler agent and fake modules run in the test JVM, and the dashboard reaches them on `localhost`. The real agent (`scheduler.agent: real`) needs one already running: set `scheduler.realAgentUrl` to its URL.
+**The harness only wipes a datastore it has claimed** (`seed/StoreGuard`). The baseline deletes every document of the collection or core, so before its first write to a datastore it did not start, the harness decides:
+
+1. A host, database, collection or core whose name looks like production (`seed.productionPattern`: `prod`, `production`, `prd` or `live` as a word) is **refused**, whatever else is set.
+2. One that holds the harness's marker (a document of type `harnessClaim`, written on an earlier run) is wiped.
+3. An empty one is claimed: the marker is written, and it is wiped from then on.
+4. One that holds data is **refused**. The message gives the number of documents and the exact line to add to `config/harness.yaml` if this really is the test datastore:
+   ```yaml
+   seed:
+     allowWipe: ["mongo.example.com:27017/ikasan_harness/ikasan"]
+   ```
+   With that line the harness claims it and wipes it.
+
+The wipe keeps the marker, and `capture` leaves it out. Personas (users and roles for the access tests) are only written to a claimed datastore too. The docker datastores the harness starts are not guarded: they are throwaway by construction, on ports of their own.
+
+**Before a run**, the harness checks the datastore and says in words what is wrong: it cannot connect or log in, there is no Atlas Search, the core does not exist or was not made from the Ikasan configset. The server's version is logged, and shown on every test in the report (`mongo version`, `solr version`), so a report says what it was run against.
+
+**Credentials** come from the environment (`HARNESS_MONGO_URI`, `HARNESS_SOLR_USERNAME`, `HARNESS_SOLR_PASSWORD`), not from files in the repository. The harness passes them to the dashboard in its environment, never on a command line, and leaves them out of its messages.
+- *TLS:* for MongoDB, in the connection string (`tls=true&tlsCAFile=...`). For Solr over HTTPS with a private certificate authority, the JVMs need a trust store: `-Djavax.net.ssl.trustStore=...` for the harness (failsafe's `argLine`) and in `dashboardProcess.jvmArgs` for the dashboard.
+
+**The dashboard**
+- *`hybrid-*`:* the dashboard container is started against your datastore. An address on this machine (`localhost`) is passed to the container as `host.docker.internal`.
+- *`local-*`:* the dashboard jar runs as a local Java process with the same harness properties as the container (`dashboardProcess`), on the port of `dashboard.url`. Build the jar first (`mvn -Pall package -pl visualisation/dashboard -DskipTests`), or point `dashboardProcess.dashboardJar` at one. It runs on the harness's JVM unless `dashboardProcess.java` names another `java`. Its console output goes to `target/dashboard-<backend>.log`, and its last lines are logged if it fails to start.
+  It is told to report to itself on that port (`ikasan.dashboard.extract.base.url`), or its own system events and flow states never arrive.
+  Everything it writes stays in `target/dashboard-<backend>/` (its scheduler queues and transaction store, emptied at each start, and its logs). The dashboard's own default for the queues is a fixed path, `/opt/data/bigqueue`, which a dashboard really installed on the machine uses too; the harness overrides it (`DashboardProcessTest`).
+- Either way the harness restarts the dashboard after seeding, and stops it when the run ends.
+- The fake scheduler agent and fake modules run in the test JVM; a local dashboard reaches them on `localhost`. With `local-*`, the real agent (`scheduler.agent: real`) needs one already running: set `scheduler.realAgentUrl` to its URL.
 
 ### Slow machines and CI
 
@@ -143,6 +177,8 @@ Every timeout and wait is multiplied by `run.timeoutScale` (`support/Timeouts`).
 - the dashboard start-up timeout and HTTP timeouts.
 
 The default of `0` means automatic: `3` when the environment variable `CI` is `true` (Travis sets it), otherwise `1`. Raise it if a CI machine is slower still, with `HARNESS_RUN_TIMEOUT_SCALE=5` or `-Dharness.run.timeoutScale=5`. Locally, a failing wait still fails at the usual speed.
+
+On Travis (`.travis.yml` at the repository root), the `integration-tests` stage runs the whole harness in two jobs side by side, one on MongoDB and one on Solr. Each job builds the dashboard and the harness, installs Chromium and its system libraries with the Playwright CLI, and runs `verify`. A failure in either job stops the `deploy` stage.
 
 Only waits are scaled, never data. Seeded events and expectations resolve their time tokens against one anchor taken at seeding, so a long run doesn't move them out of their search windows.
 
@@ -160,7 +196,143 @@ Use this to test a dashboard you started yourself:
 mvn -Pall,e2e verify -pl test-harness -Dharness.env=external -Dharness.dashboard.url=http://host:9090 -Dharness.backend=solr
 ```
 
-Seeding is off by default for `external` because it wipes the datastore. If you enable it, the security documents are preserved, and you must restart the dashboard after seeding.
+Seeding is off by default for `external` because it wipes the datastore. If you enable it, the security documents are preserved, and you must restart the dashboard after seeding. The harness only wipes, or writes personas to, a datastore it has claimed (see [Your own MongoDB and Solr](#your-own-mongodb-and-solr)).
+
+## Running on your own data
+
+The harness is also a binary. A project of its own, with **no Java**, can run it on its own baseline data and expectations: for example a customer checking a dashboard release against data shaped like theirs. `customer-template/` is such a project; copy it out of this repository to start one.
+
+```
+my-dashboard-tests/
+  pom.xml                       # the harness jars, the dashboard jar, failsafe: from the template
+  config/harness.yaml           # the project's settings (the dataset to load, image registry, ports)
+  data/baseline/manifest.yaml   # its datasets (NDJSON, time tokens), see Datasets
+  data/personas.yaml            # optional: users with narrower access, for the access tests
+  expectations/**.yaml          # its scenarios
+```
+
+```bash
+mvn -q exec:java -Dexec.args="validate"     # read every file of the project and report problems; starts nothing
+mvn verify                                  # stack up, data loaded, portable tests run, report written
+mvn verify -Dharness.env=compose-solr
+```
+
+- **What the project gets from the harness.** Two artifacts: `org.ikasan:ikasan-test-harness` (page objects, seeders, the JUnit extension) and its `tests` jar (the `*IT` classes, which failsafe runs with `dependenciesToScan`).
+  The main jar also carries, under `harness-defaults/`, what a project need not supply: `config/harness.default.yaml` and the environments, the docker stack (`docker/**`), the Mongo index definitions and the Solr configset.
+  A file of the same path in the project wins (`ConfigLoader#resolveOrDefault`). Otherwise the bundled copy is used, unpacked to `target/harness-defaults/` because docker mounts real files.
+- **What is never bundled.** Baseline data, personas, job plans and expectations are read from the project only. This repository's baseline cannot leak into another project's run.
+- **The dashboard under test.** The template fetches `org.ikasan:ikasan-dashboard` at `ikasan.version` from the Maven repository. To use a jar on disk: `-Ddashboard.jar=/path/to.jar -Ddashboard.copy.skip=true`.
+  Keep the harness and the dashboard at the same version: the harness finds elements by that dashboard's ids.
+- **Which tests run.** Only the **portable** tests (`harness.include=portable`, set in the template): those that take every input and expected value from the project's expectation files. A test whose file the project does not have is skipped, so a project writes only the files it wants checked.
+
+  | Test | Expectations file | Checks |
+  |---|---|---|
+  | `search/SearchIT` | `search/wiretap.yaml`, `error.yaml`, `exclusion.yaml`, `replay.yaml`, `combined.yaml` | searches: totals and complete grid rows |
+  | `search/EventLifeIdIT` | `search/event-life-id.yaml` | the `eventLifeId/{id}` view |
+  | `search/EventDetailsIT` | `search/event-details.yaml` | the wiretap, error and exclusion dialogs; CSV and ZIP exports |
+  | `access/AccessViewsIT` | `access/views.yaml` | per persona: the views offered and refused |
+  | `access/AccessSearchIT` | `access/search.yaml` | per persona: types, modules and actions offered in search |
+  | `rest/RestContractIT` | `rest/endpoints.yaml` | REST reads: content, 401 without a token, 403 for a persona without REST access |
+  | `admin/AdminGridsIT`, `admin/AdminNavigationIT` | `admin/grids.yaml`, `admin/navigation.yaml` | the administration views |
+  | `auth/LoginIT` | `auth/login.yaml`, `auth/deep-links.yaml` | login, logout, links restored after login |
+  | `scheduler/JobPlanRunIT` | `scheduler/plan-runs/*.yaml`, with `data/jobplans` | the project's job plans upload and run as stated (see [Your own job plans](#your-own-job-plans)) |
+
+  The files in this repository's `expectations/` are worked examples of each. Every other test (the scheduler, the exclusion and replay lifecycles, ingestion, business streams, the admin changes) needs this repository's fixtures and fake modules, and is not run by other projects.
+  `PortableTestsTest` fails this module's build when a portable test names a value of our baseline in Java.
+- **Getting data.** Write NDJSON by hand, or capture it from an environment that has it: `mvn -q exec:java -Dexec.args="capture my-dataset wiretap,error"` (see Datasets). Captured data is the project's to review before it is committed.
+- **Where the data goes.** Nowhere: the stack, the report (`target/reporting-labs/index.html`), its screenshots and traces are all local, and they do contain the project's data.
+- **Your own MongoDB and Solr.** The `hybrid-*` and `local-*` environments run against datastores you already run, in a database and a core set aside for testing: see [Your own MongoDB and Solr](#your-own-mongodb-and-solr).
+- **Without docker hub.** `compose.images` (in `config/harness.yaml`) names the same images in another registry. Without docker at all, use the `local-mongo` / `local-solr` environments.
+- **Without internet.** Playwright downloads its browser on first use. Install it once where there is access and set `PLAYWRIGHT_BROWSERS_PATH` to that directory, with `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1`.
+- **Publishing the harness.** `mvn -Pall,e2e install -pl test-harness -Dharness.skip=true` installs both jars locally; `deploy` publishes them (the module is no longer skipped).
+
+### Writing expectations with an AI agent
+
+The template carries skills an AI agent can follow to write expectations for a project's data and job plans: `customer-template/AGENTS.md` (the entry point) and `customer-template/skills/`.
+
+- **Model agnostic.** They are plain Markdown with numbered steps, and assume only that the agent can read and write files and run a shell command. They name no vendor, model or agent tool (`SkillsTest` fails the build if one appears). `AGENTS.md` is the only entry point: there is no file named for one vendor's agent, so an agent that does not read `AGENTS.md` by itself is told to once.
+- **`describe` gives the agent facts, so it does not interpret raw files** (`cli/Describe`). Nothing is started.
+  ```bash
+  mvn -q exec:java -Dexec.args="describe"               # datasets, job plans, personas, and gaps: data with no expectations yet
+  mvn -q exec:java -Dexec.args="describe dataset"       # each event as its search grid row (time tokens in |table form) and its dialog
+  mvn -q exec:java -Dexec.args="describe plan <NAME>"   # each job, and what it waits for: AND(a, b), OR(b, c); how a run starts
+  mvn -q exec:java -Dexec.args="describe personas"      # each persona's policies
+  ```
+  The output is YAML, so a grid row can be copied into an expectations file as it is; `--json` gives JSON.
+- **`validate` is the agent's check after every file.** Besides the formats, it now reports a search row that is not an event of the dataset (a made-up value, or a dataset that changed), and it checks each run scenario against its plan.
+- **The skills:** `write-search-expectations` (a dataset), `write-job-plan-runs` (a job plan: happy path, failure and recovery, AND and OR, parameters, derived from what each job waits for), `write-access-expectations` (personas) and `check-and-run`.
+  - They tell the agent to **ask the person** where the data cannot say what is intended: which failures matter, who may see what.
+  - `check-and-run` forbids editing an expectation to make a test pass. A failure is first classified: the expectation was wrong about the data, or the dashboard did something else (a finding, left failing), or it cannot be told (ask).
+- **Kept true by `SkillsTest`:** the commands and expectation files the skills name exist; their job plan examples parse against the template's sample plan with the real parser; their search examples only use events of the sample dataset; the list of dashboard views they carry is this repository's own.
+
+### Your own job plans
+
+A project can bring its own scheduler job plans and say what must happen when they run (`scheduler/JobPlanRunIT`, portable).
+
+```
+data/jobplans/NIGHTLY-SETTLEMENT.zip        # a plan as a dashboard exports it (plain, not "with tokens"), or unpacked
+expectations/scheduler/plan-runs/*.yaml     # the runs: any number of files, e.g. one per plan
+```
+
+- **Every plan is uploaded** through the Job Plans grid, and its jobs must be provisioned to their agents. This needs no expectations (`scheduler.checkEveryPlan`).
+- **Each scenario is one run** of an instance of its plan:
+
+  ```yaml
+  scenarios:
+    - name: settlement recovers after the extract fails
+      input:
+        plan: NIGHTLY-SETTLEMENT
+        parameters: { BUSINESS_DATE: "2026-01-02" }   # optional: the instance is created with these values
+        outcomes:                                     # how these jobs end; a job not listed succeeds
+          extractTrades: { fail: 2 }                  # with return code 2
+          reconcile: running                          # stays RUNNING until a 'complete' step
+        steps:
+          - fire: startOfDay                          # a job the agent itself triggers (a scheduled or file job)
+          - expect: { jobs: { loadTrades: COMPLETE, extractTrades: ERROR }, notRun: [publish] }
+          - reset: extractTrades
+          - outcome: { extractTrades: succeed }
+          - submit: extractTrades
+          - complete: reconcile
+      expect:
+        instance: ENDED
+        jobs: { publish: COMPLETE }
+        otherJobs: COMPLETE                           # every job not named above
+        before: [[loadTrades, extractTrades], [reconcile, publish]]   # sent to the agent in this order
+        notRun: []
+        sent: { publish: { parameters: { BUSINESS_DATE: "2026-01-02" } } }   # what the agent received with the job
+  ```
+
+  | Step | What it does |
+  |---|---|
+  | `fire: job` | the agent fires a scheduled or file job, as it would when its time or file comes |
+  | `submit: job` | an operator submits the job by hand (through the instance's page) |
+  | `hold`, `release`, `skip`, `disable`, `reinstate`, `reset: job` | that operator action on the job |
+  | `holdAll`, `releaseAll: CHILD-PLAN` (or `true` for every child plan) | hold or release every job |
+  | `globalEvent: name` | raise a global event |
+  | `outcome: { job: succeed \| running \| { fail: N } }` | change how a job ends from now on |
+  | `complete: job` (or `{ job: x, fail: N }`) | end a job that is `running` |
+  | `expect: { instance, jobs, notRun }` | wait until these are so (up to a minute), then go on |
+
+- **Naming a job:** by its name, or `CHILD-PLAN/name` when several child plans use the name. The agent, the child plan and the job's type are read from the bundle.
+- **Statuses** are written as the REST api gives them: `WAITING`, `RUNNING`, `COMPLETE`, `ERROR`, `ON_HOLD`, `SKIPPED`, `DISABLED`, ... (`ON HOLD` is read as `ON_HOLD`). An instance that has ended is `ENDED`.
+- **A failure says where the run stands:** every job with its status, and the jobs sent to the agent in order.
+- **`validate` checks the scenarios against the bundles** without starting anything: a plan with no bundle, an unknown job, a name that is more than one job, an unknown step or key, an outcome for a job the agent never runs.
+- **What runs the jobs.**
+  - *The fake agent* (default). No command is run. The harness registers itself as **every agent the plans name**, and a job ends as the scenario says. Set `scheduler.fakeOutcomes: succeed` (the template does), so that a job no scenario mentions succeeds: the default reads `exit 3` and `sleep 300` in command lines, which only suits this repository's fixtures.
+    This tests the **plan**: dependencies, order, parameters, recovery. It does not test the scripts.
+  - *A real agent* (`-Dharness.scheduler.agent=real`). The commands really run, on the stack's one agent container (see [Agent modes](#agent-modes-scheduleragent) for what it needs).
+    - A plan that names several agents is uploaded with every job moved to that one agent (`JobPlans.zip(plan, agent)`).
+    - Scenarios that decide outcomes (`outcomes`, `outcome`, `complete`) are skipped, `fire` submits the job by hand, and `before` and `sent` are not checked (the harness cannot see what a real agent was sent).
+    - The commands need their scripts. A project adds them to the container with a `docker/compose.agent.yml`, which is merged over the stack's compose file. Write its paths with `${HARNESS_ROOT}` (the project's folder), because compose resolves relative paths against the stack's own file:
+      ```yaml
+      services:
+        scheduler-agent:
+          volumes:
+            - ${HARNESS_ROOT}/scripts:/opt/orders/bin:ro
+          environment:
+            ORDERS_ENV: test
+      ```
+- This repository's `expectations/scheduler/plan-runs/` uses every step on its own fixtures, on both backends.
 
 ## Datasets (`data/baseline`)
 
@@ -186,6 +358,7 @@ Users with narrower access than admin, for the role-based access tests (`it/acce
 
 - `support/Personas` writes their `securityRole`, `securityPrincipal` and `securityUser` documents straight into the store (the same fields in Mongo and Solr) the first time a test asks for a persona, after the dashboard has created its baseline policies. The password is `{noop}` + `password` from the file.
 - A test (or class) logs in as one with `@LoginAs("access-reader")`; each persona logs in once per session.
+- A test that takes the persona from a scenario calls `session.loginAs(context, persona)` before its first navigation (`AccessViewsIT`, `AccessSearchIT`).
 - Seeding personas adds users and roles, so classes that use them are tagged `mutating` and run after the read-only classes (e.g. `AdminGridsIT`, which lists every user and role).
 - `Vaadin.isShown(locator)` answers "is this offered to the user": rendered and not hidden by `setVisible(false)`, regardless of a collapsed menu.
 
@@ -211,6 +384,8 @@ void search(Scenario s, SearchPage page) { page.open().search(s.input(SearchInpu
 ```
 
 - `Scenario.input(Type.class)` and `expect(Type.class)` bind the YAML to records.
+- A top-level `defaults: { input: {...}, expect: {...} }` is what every scenario of that file starts from (`rest/endpoints.yaml` names the refused persona once that way).
+- A test tagged `portable` is skipped when its file, or its named scenario, is missing (`Scenarios.load(..., Scenarios.PORTABLE)`, `Scenarios.portable(file, name)`). Any other test fails.
 
 ### Grid rows
 
@@ -254,7 +429,9 @@ The scheduler tests run job plan instances end to end: upload a plan, create an 
 **Fake agent.** `HarnessSession` starts it after the baseline and registers it with the dashboard as a `SCHEDULER_AGENT` module at `http://host.docker.internal:18090/scheduler-agent` (an agent must be registered before an instance is created: the instance keeps the agents' urls).
 - It answers every call the dashboard makes to an agent (job provisioning, context instances, initiations, kill, ...) and records them: `calls()`, `initiations(instanceId)`, `awaitInitiation(...)`, `awaitFireNow(...)`.
 - An initiated job "runs" and reports back to `PUT /rest/event/scheduled`: a starting event, then the outcome. The outcome comes from the job's command line, the way a real agent would end it: `exit N` (N &ne; 0) fails with return code N, `sleep S` runs for S seconds, anything else succeeds (`echo X` is its output). A job initiated as skipped is reported as skipped without running, as the real agent does.
-- Tests can override that: `script(job, Outcome.fail(3) | succeed() | runUntilCompleted())`, then `complete(instanceId, job, outcome)`.
+- Tests can override that: `script(job, Outcome.fail(3) | succeed() | runUntilCompleted())`, then `complete(instanceId, job, outcome)`. `script(instanceId, job, outcome)` does so for one instance only.
+- It stands in for every agent named by the plans of `data/jobplans`: each is registered at the fake agent's url when the session starts.
+- `scheduler.fakeOutcomes: succeed` makes every unscripted job succeed, whatever its command (for a project's own plans).
 - Scheduled (quartz) and file jobs are fired by the agent itself, so tests fire them with `fireJob(plan, instanceId, job, childContexts, outcome)`.
 - Tests that take a `FakeSchedulerAgent` parameter are skipped in the other modes.
 
@@ -268,7 +445,7 @@ The scheduler tests run job plan instances end to end: upload a plan, create an 
 
 ### Job plan fixtures (`data/jobplans/<PLAN>`)
 
-Each fixture is an unpacked job plan bundle (`context/<PLAN>.json`, `jobs/{internal,quartz,global}/*.json`); `scheduler/JobPlans.zip(plan)` zips it for the upload dialog. All use agent `scheduler-agent`, a yearly time window (`0 0 0 1 1 ? *`, so instances start only when a test creates them), a one day duration, and may run concurrently.
+Each fixture is an unpacked job plan bundle, or a `<PLAN>.zip` as a dashboard exports it. Here they are unpacked: (`context/<PLAN>.json`, `jobs/{internal,quartz,global,file}/*.json`, and optionally `notification/` and `notification_details/`); `scheduler/JobPlans.zip(plan)` zips it for the upload dialog. All use agent `scheduler-agent`, a yearly time window (`0 0 0 1 1 ? *`, so instances start only when a test creates them), a one day duration, and may run concurrently.
 
 | Plan | Shape | Used for |
 |---|---|---|
@@ -281,14 +458,24 @@ Each fixture is an unpacked job plan bundle (`context/<PLAN>.json`, `jobs/{inter
 | `E2E-NESTED` | child plans `STEP-1` and `STEP-2` joined by a terminal and a start job | nested plans |
 | `E2E-CRON` | time window every minute, 90 second duration, not concurrent | automatic start and end (`CronStartIT`) |
 | `E2E-TOGGLE`, `E2E-SCHEDULED` | copies of `E2E-CHAIN` | tests that change a plan's state, so other expectations are unaffected |
+| `E2E-LOCKS` | `trigger` &rarr; `lockedJob`, under job lock `E2E-LOCK` (one holder) | job locks (`JobLocksIT`) |
+| `E2E-NOTIFY` | copy of `E2E-CHAIN` with `notification/` and `notification_details/` (okA errors) | email notification settings (`EmailNotificationIT`), which deletes it |
+| `E2E-JOBTYPES` | child `FILE`: file watcher `fileJob` &rarr; `afterFile`, and local event `fileSeen`; child `WAIT`: `trigger` and `fileSeen` &rarr; `waiter` (days of week, return codes 0 and 3) | job types (`JobTypesIT`) |
+| `E2E-CHILDREN` | copy of `E2E-CHAIN` | `JobPlanChildIT`, which adds child plans to it (it deletes and uploads it again first) |
+| `E2E-PREPARED` | copy of `E2E-CHAIN` | `PreparedInstancesIT`, which disables and enables it |
+| `E2E-EDITOR` | child `E2E-EDITOR-1`: `trigger` &rarr; `okA` &rarr; `okB` | the visual job plan editor (`JobPlanEditorIT`), which changes it |
+| `E2E-AGENTS` | `E2E-CHAIN` with `okB` on a second agent, `second-agent` | a plan whose jobs are on two agents (`JobPlanRunIT`) |
+| `E2E-PARAMEDIT` | copy of `E2E-PARAMS` | `JobPlanParametersIT`, which changes the plan's parameters (it deletes and uploads it again first) |
 
 Fixture rules learnt the hard way:
 - Jobs reference their plan with `contextName` and `childContextNames` (not the older `contextId`/`childContextIds`), and every root job needs its own entry in `jobDependencies`; otherwise nothing downstream is ever initiated.
 - A job only receives the plan parameters it declares in its own `contextParameters`.
 - The zip's first entry must be the root directory.
+- A plan's description must not contain another plan's name (e.g. "a copy of E2E-CHAIN"): grid rows are found by their text. `JobPlansPage` now matches the name cell exactly, but other helpers still match any cell.
 
 ### Helpers
 
+- `scheduler/PlanBundle` reads a plan's jobs (agent, type, child plans) from its folder or zip; `scheduler/PlanRun` reads and runs a run scenario.
 - `scheduler/SchedulerApi`: register an agent, `planExists`, live `instances()`, `instanceStatus`/`jobStatus` (from the context machine, `ENDED` once it has left), `waitForInstance`/`waitForJob` (poll, never sleep), `raiseGlobalEvent`. Operator actions under test go through the UI.
 - Page objects in `pages/scheduler`: `SchedulerPage`, `JobPlansPage` (upload, new plan, enable/disable, export, create instance), `ContextInstancePage` (job grid, job and instance actions, submit/acknowledge dialogs, log viewer), `MonitoringPage`.
 - An instance opens in a new browser tab; use `instance.page()` for its notifications and dialogs. Failure screenshots include every open tab (`<test>-tab2.png`, ...).
@@ -298,78 +485,78 @@ Fixture rules learnt the hard way:
 - **Atlas Search lags behind writes** (about a second). The dashboard's free-text grid filters use it on Mongo, so filtering a grid straight after creating a row can find nothing: the page objects wait for the row's text instead of filtering.
 - Job statuses are shown with spaces in the grids (`ON HOLD`), and with underscores over REST (`ON_HOLD`).
 - Reset Job puts a job back to `WAITING`; it does not run it again (submit it).
+- **The Job Plans grid outgrows the screen.** Its rows are virtualised, so `JobPlansPage` finds a plan's row with `Grid#inRowWithCell`, which scrolls until a row whose cell is exactly the plan's name is rendered.
+- **Uploading asks "provision?" a moment after Save**, sometimes over a second on a loaded machine. `JobPlansPage#upload` waits for that question, or for a notification, before answering it. Looking only once leaves the plan unprovisioned and the dialogs open over the page.
+- **Dialogs:** the hosts of `vaadin-dialog` and `vaadin-confirm-dialog` have no box of their own. Wait for them to be attached, not visible, and read a confirm dialog's header from its `aria-label`.
+- **Tests share one login per persona** (the saved storage state), so they share one HTTP session and one Vaadin session on the dashboard. The pages of earlier tests are closed, but their server-side UIs live on until they expire.
 
 ## Layout
 
 | Path | Contents |
 |---|---|
 | `src/main/java/.../config` | `HarnessConfig` (typed config) and `ConfigLoader` |
-| `src/main/java/.../seed` | `Clock` (time tokens), `Dataset`, the `Seeder` interface, `MongoSeeder`, `SolrSeeder` |
+| `src/main/java/.../seed` | `Clock` (time tokens), `Dataset`, the `Seeder` interface, `MongoSeeder`, `SolrSeeder`, `StoreGuard` (which datastores may be wiped) |
 | `src/main/java/.../support` | `Baseline`, `Compose`, `DashboardApi` (JWT REST client), `Expectations`/`Scenario`, `TagFilter`, `Vaadin` and `Grid` helpers |
 | `src/main/java/.../pages` | page objects, one per view (`DesignerPage` reads the draw2d diagram of the business stream designer and viewer in the browser) |
 | `src/main/java/.../junit` | `@HarnessTest`, `HarnessExtension`, `HarnessSession`, `Scenarios`, `@Unauthenticated` |
 | `src/main/java/.../scheduler` | `FakeSchedulerAgent`, `SchedulerApi`, `JobPlans` |
 | `src/main/java/.../module` | `FakeIkasanModule`: stands in for integration modules (exclusion resubmit/ignore, replay targets, flows and their states) |
 | `data/jobplans/` | job plan fixtures |
-| `src/main/java/.../cli` | `HarnessCli`: `seed`, `stack up`/`down`, `capture` |
+| `src/main/java/.../cli` | `HarnessCli`: `validate`, `describe`, `check`, `seed`, `stack up`/`down`, `capture`, `export solr-configset`; `Describe` |
+| `docs/views/` | what is tested, view by view: one README per dashboard view and area (see [Coverage](#coverage)) |
+| `customer-template/` | a project that runs the harness binary on its own data (see [Running on your own data](#running-on-your-own-data)), with `AGENTS.md` and `skills/` for AI agents |
 | `src/test/java/.../it` | the end-to-end tests (`*IT`, run by failsafe) |
 | `docker/` | the compose stack (the dashboards mount `docker/dashboard/images` as the designer's integrated system images), the dashboard's harness property overrides, and the real scheduler agent's configuration (`docker/agent`) |
 
 ## Coverage
 
-| Test | What it covers | Expectations |
-|---|---|---|
-| `auth/LoginIT` | login (valid, wrong password, unknown user), logout, deep links to plain and parameterised routes | `auth/login.yaml` |
-| `search/SearchIT` | event search of wiretaps, errors, exclusions and replay events: date window, entity types, payload term, grid column filters | `search/*.yaml` |
-| `search/ExclusionLifecycleIT` *(mutating)* | open an exclusion (fields, error details), resubmit or ignore it from its dialog or in bulk, a module that rejects the resubmission, an exclusion whose error has gone, a module the dashboard has no metadata for (dialog and bulk), bulk action without a selection; checks the module request, the recorded `exclusionEventAction` and that the exclusion leaves the results | (in the test) |
-| `search/ReplayLifecycleIT` *(mutating)* | open a replay event, replay it from its dialog (form validation) or in bulk (the replay manifest), a target that rejects the credentials, bulk replay without a selection; checks the target request (base64 raw payload) and the `replay_audit` written to the store | (in the test) |
-| `search/EventDetailsIT` | the wiretap and error dialogs (fields, event life link, event and error details, XML/JSON/None formatting, download, own window), exporting results as CSV and as a ZIP of JSON files, nothing to export | `search/event-details.yaml` |
-| `search/JsonEventDetailsIT` *(mutating)* | a JSON event is laid out by the JSON format and shown as stored by None | (in the test) |
-| `search/EventLifeIdIT` | the `eventLifeId/{id}` deep link view | `search/event-life-id.yaml` |
-| `access/AccessViewsIT` | per persona: the side menu offers exactly the views the persona may open, and deep links to other views are refused; a user with no landing page is told so and may log out | `access/views.yaml` |
-| `access/AccessSearchIT` | per persona: the entity types it may search, the modules whose events it sees (all, one, none), and whether exclusion resubmit/ignore and replay are offered (bulk and in the dialogs) | (in the test) |
-| `access/AccessAdminIT` | an administration reader cannot add users or add/delete roles | (in the test) |
-| `access/AccessSchedulerIT` *(mutating)* | a scheduler reader may only look at plans and start instances; a writer may also upload, create and enable/disable plans, but not delete them; only a writer may synchronise an agent or download its log; links to the job plan and instance pages turn away users without scheduler access | (in the test) |
-| `home/HomeDashboardIT` *(mutating)* | the home dashboard: flow status counts by state (states asked of fake modules, then a state reported by a module), the modules and business stream grids and filters, the exclusions-per-day and errors-per-minute charts against the store | (in the test) |
-| `ingest/IngestionIT` *(mutating)* | data sent as modules send it (`PUT /rest/harvest/...`): wiretaps, an error and its exclusion, a replay event (replaying the exact bytes sent) and system events arrive in search, the dialogs and the audit view; the audit actor filter finds hyphenated names; malformed data, no token and users without REST access are refused | (in the test) |
-| `stream/BusinessStreamIT` *(mutating)* | business streams: drawn in the designer from a module's flows, a message channel and a connection, saved (stored diagram checked), saved again without a new name, and opened again; Save as validation; deleting from Manage (after confirming); an integrated system added by double-click; the designer refused to users without business stream access; the stream view framing each flow in its state's colour and following state reports; the home dashboard's list, name filter and view link | (in the test) |
-| `admin/AdminNavigationIT` | every Administration menu item opens its view | `admin/navigation.yaml` |
-| `admin/AdminGridsIT` | users, roles, policies, groups, quartz, job locks and sessions grids: content and columns | `admin/grids.yaml` |
-| `admin/UsersIT` *(mutating)* | create user, required-field validation, duplicate usernames, default role, add/remove a role, filter by full username | `admin/users.yaml` |
-| `admin/RolesIT` *(mutating)* | create/delete a role, duplicate names, add/remove policies and users | `admin/roles.yaml` |
-| `admin/PoliciesIT` | filter policies, open a policy profile | `admin/policies.yaml` |
-| `admin/UserDirectoriesIT` *(mutating)* | add, disable/enable and delete an LDAP directory, and form validation | `admin/directories.yaml` |
-| `admin/SessionsIT` *(mutating)* | a second, separate login is listed and ended by the admin, and that browser is then logged out; another session's details | `admin/sessions.yaml` |
-| `admin/AuditIT` | system event search, actor filter, event details, CSV export | `admin/audit.yaml` |
-| `admin/SupportIT` | support downloads, or the precondition message where a download isn't possible | `admin/support.yaml` |
-| `scheduler/SchedulerNavigationIT` | the Scheduler view, the agents grid, the agent management dialog | `scheduler/navigation.yaml` |
-| `scheduler/JobPlanProvisioningIT` *(mutating)* | upload every fixture (complete grid rows), jobs provisioned to the agent, upload errors, both export bundles contain the plan and its jobs | `scheduler/job-plans.yaml` |
-| `scheduler/JobPlanLifecycleIT` *(mutating)* | New Job Plan validation (required fields, an empty duration), a new plan is created disabled, can be enabled without jobs and deleted, a new plan cannot reuse an existing name, disable/enable a plan, disable/enable its scheduled jobs | `scheduler/job-plans.yaml` |
-| `scheduler/JobPlanManagementIT` | the management view: heading, tabs, validation, the job templates grid, the raw JSON; exports with and without tokens (agent names replaced by `[[agent.name]]`), from the management view and the Job Plans grid | `scheduler/management.yaml` |
-| `scheduler/JobPlanInstanceRunIT` *(mutating)* | an instance runs to completion (complete job rows before and after, initiation order), AND/OR dependencies, plan parameters reach the agent, nested plans, a global event starts every waiting instance | `scheduler/instance-run.yaml` |
-| `scheduler/JobInstanceActionsIT` *(mutating)* | hold/release, skip, disable/reinstate, error &rarr; acknowledge &rarr; reset &rarr; resubmit, submit a command job by hand, submit the scheduled trigger, a running job, hold/release all, disable/enable an instance's scheduled jobs, ignore the duration and end an instance by hand | |
-| `scheduler/ContextInstanceMonitoringIT` *(mutating)* | the active instances grid with every status count, the ERROR filter, ended instances move to the completed grid | |
-| `scheduler/JobPlanEditorIT` *(mutating)* | the visual job plan editor on its own plan (E2E-EDITOR): the child plan's jobs and dependencies drawn; a new command job (form validation, saved, drawn); dependencies drawn between jobs, alone or in an AND box, saved into the plan and shown again; a connection drawn or deleted on the canvas is an unsaved change and is saved; a global event job and a scheduled job (no timezone; its save reported as a success) added; overlapping figures refused; leaving with unsaved changes asks first; bad links show page-not-found; a scheduler reader can look but not change | (in the test) |
-| `scheduler/RealAgentIT` *(real-agent)* | on the real agent: the trigger fired by the agent, command output in the job log (`alpha`, `boom`, `hello` from `$GREETING`), `exit 3` &rarr; ERROR, ending an instance kills a running `sleep` | |
-| `scheduler/CronStartIT` *(slow)* | an instance started and ended by the plan's own time window, then listed as completed | |
+**What is tested is described view by view in [`docs/views/`](docs/views/README.md):** one README for each of the dashboard's 28 views, and for the four areas that are not a view (access by persona, the REST api, ingestion, job plan runs). Each says what every test does and what must be true afterwards, which tests of other views pass through it, and what it does not cover. The index there shows the views that have no tests.
 
-These are not covered, because they need systems the harness doesn't run:
+- The harness has 178 test methods in 50 classes. 12 are data-driven and run 87 YAML scenarios between them.
+- **These READMEs are written by hand. Keep them true:** when a test is added, changed or removed, update the README of the view it is about, and the counts in the index. A new view of the dashboard gets a folder and a row in the index. The steps are in the project skill [`document-the-tests`](../../skills/document-the-tests/SKILL.md).
+- **`audit` says what is out of date.** It reads the sources and changes nothing. It is run by hand, not by the build, so a lagging README never fails a build:
+  ```bash
+  mvn -q exec:java -Dexec.args="audit"      # from test-harness
+  ```
+  - *Out of date:* a view with no README, a test or scenario not described, a description of a test that is gone, a wrong count, a broken link; a text missing from the English or Japanese translations; a project skill that names a file or command that does not exist.
+  - *Out of date, continued:* the totals stated here and in the index (views, test methods, test classes, scenarios).
+  - *To look at* (prompts, not verdicts): an element id a test uses that nothing under `visualisation/` sets; a view with a route and no check of the user's authorities that it can find. A view that is meant to be open says `Open to every logged in user on purpose` in its class comment, and is then not listed.
+- **Working on the dashboard with an AI agent:** the repository's [`AGENTS.md`](../../AGENTS.md) and [`skills/`](../../skills) say how to change the dashboard and then bring these tests and READMEs in line. They are for work on this repository; `customer-template/` has its own, for customers.
 
-- LDAP *Test*/*Synchronise* and LDAP groups (they need an LDAP server).
-- Module log downloads, and adding modules to roles (they need a running module).
-- Job lock release/reset (it needs job plans holding locks).
-- Scheduler: file watcher jobs, job locks, the Prepared instances tab, Reset Job Plan, the visualisation and DAG views, statistics and the dead letter queue.
+What is not covered is listed under each view. Across the harness, most gaps have one of three causes:
+- they need a system the harness does not run: an LDAP server (LDAP Test and Synchronise, LDAP groups), a mail server (sending notification emails), a running module (module log downloads);
+- the dashboard does not offer the action: users, groups and policies cannot be edited or deleted, cloning a job plan is switched off, and the instance Statistics tab is left out;
+- the harness cannot set the state up yet: a message on an instance's dead letter queue, a reset that fails.
 
-Admin users, groups and policies can't be edited or deleted in the dashboard, so there are no such tests. Each run creates uniquely named users and roles, and the next baseline removes them.
+Each run creates uniquely named users and roles, and the next baseline removes them.
+
+Access questions seen but not decided (no test asserts either way):
+- The `visualisation` (module graph) and `map` views check no authorities, and the Swagger view (`csrf`) admits the user directory authorities rather than an administration or REST one.
+- The `eventLifeId/<id>` deep link checks no authorities on entry, and shows the wiretaps, errors and exclusions of that event. The `exclusion/<id>` link was restricted for the same reason (see the bugs below); this one has not been, and no test opens it as a persona.
+- The `visualisationTab/<type>:<name>` deep link checks no authorities either: it only turns away a link with no name.
 
 Scheduler bugs seen but not covered by a failing test:
+- When a config server is configured but refuses to encrypt, `SpringCloudConfigRefreshServiceImpl#encrypt` returns its error text as the result, so the Encrypt dialog shows "Issue encrypting the value ..." in the Encrypted Value box as if it were a cipher (the harness has no config server, so it only covers the "not configured" path).
 - Intermittent (seen once in about ten runs, on Mongo): after a job was skipped, every job of the instance finished (`SKIPPED_COMPLETE`, `COMPLETE`) but its child plan stayed `RUNNING` in the context machine, so the instance never ended (`JobInstanceActionsIT#skippedJobIsNotRunAndTheChainContinues`).
+
+Found by `audit` and by reading the code for the view READMEs, and not fixed:
+- A policy's profile has a grid for the roles that hold the policy, which is never filled: `PolicyManagementDialog#updateRolesGrid` is commented out ("todo reinstate this feature after rebase").
+- An unknown address shows the not-found page outside the dashboard's layout: there is no menu and no way back.
 
 Smaller inconsistencies the tests show:
 - The Quartz Scheduler and Session Management grids display times in the server's zone (`Etc/UTC`), while every other grid uses the user's zone.
 - In the baseline security data, the `AdminUser` and `WriteUser` roles have the same description as `RESTAccess`.
 
 Bugs these tests found that are now fixed:
+- **Enabling or disabling a job plan could leave "Enabling Context Template…" on screen for good** (`PreparedInstancesIT`, intermittently, on a busy run): the background thread closed the progress dialog itself, outside `ui.access`, which changed it on the server without telling the browser, and made the `finally` block, which closes it correctly, skip it. Whether the browser ever heard depended on timing. The stray close is removed from both paths in `ContextTemplateWidget`. The same mistake, on the failure path only, is fixed in `SchedulerAgentManagementDialog` (synchronise all jobs), `ContextTemplateManagementWidget` (synchronise a plan's jobs) and `ContextInstanceWidget` (end an instance by hand): there the dialog is now closed in the same `access` call that shows the error.
+- **In English, the name field of a policy's profile was labelled with a raw key**, `text-field.policy-name` (found by `audit`; now checked by `PoliciesIT#openAPolicyProfile`, which finds the profile's fields by their labels): `ikasanapp_en.properties` had the key misspelt as `test-field.policy-name`. The key is corrected, and the stray copy of the misspelt key is removed from the Japanese file.
+- **Two texts had no Japanese translation**, so a Japanese user was shown their keys (found by `audit`): `error.not-active-context-disable` and `error.disable-general-error`, shown when a job cannot be disabled. Both are added. They were written to match their neighbours and have not been checked by a Japanese speaker.
+- **`GET /isAuthenticated` could not work** (`RestContractIT`, scenario "is authenticated"): the path is outside `/rest`, where `JwtRequestFilter` reads tokens, so a caller with a valid token was redirected to the login page; and `JwtAuthenticationController#isAuthenticated` built its ok response without returning it (always 400), and required a body on a GET. The path is now open in `SecurityConfiguration` and the controller checks the token: 200 with the token, 401 without a valid one; the body is optional (when it names a user, the token must be theirs).
+- **On Solr, an instance's Audit tab only showed command jobs' events** (`ContextInstanceTabsIT#auditRecordsEachEventAndTheJobsItRaised`): `SolrScheduledContextInstanceAuditAggregateDaoImpl` always queried `status:*`, and only command jobs' audit records have a status, so a scheduled job firing, a global event and so on were saved but never shown. The status clause is now only added when a status is asked for, as on Mongo.
+- **Anyone logged in could open an exclusion by its link** (`RoutingIT#exclusionLinkIsRefusedToUsersWhoMayNotSearchExclusions`): `HospitalView` (`exclusion/<id>`) checked no authorities, so a user without search access was shown the excluded event and its payload. It now sends users who may not search exclusions, or not of that module, to their landing page, as Search would hide it from them.
+- **An unknown route showed Vaadin's bare "Could not navigate to ..." text** (`RoutingIT#unknownRouteIsNotFound`), with no layout or way back; `RouteNotFoundView` now shows the dashboard's page-not-found page: its image and message. (It is not inside the dashboard's layout, so there is still no menu or way back from it. The http status stays 200: Vaadin answers every address with its application shell and resolves the route afterwards.)
+- **A job's System Events were never found on Mongo** (`JobHistoryIT#operatorActionsAreListedForTheInstanceAndTheJob`): the dialog searches for "&lt;job name&gt; &lt;instance id&gt;", which Solr treats as two words that must both match, but `MongoSystemEventDaoImpl` matched as one substring, which no event contains. Each word must now match, as on Solr.
+- **Refreshing a job plan's management page doubled it** (`JobPlanChildIT`): the view is preserved on refresh, and `ContextTemplateManagementWidget#onAttach` built and added every component again next to the first copy, which still showed the plan as first opened. It now clears itself and rebuilds from the stored plan when attached.
 - **Duplicate role names** (`RolesIT#duplicateRoleNameIsRejected`): role ids are derived from the name, so a duplicate used to overwrite the existing role. `NewRoleDialog` now checks the name first.
 - **Duplicate usernames** (`UsersIT#duplicateUsernameIsRejected`): user ids are derived from the username, so creating an existing username used to overwrite that user (for example `admin`). `NewUserDialog` now checks the username first.
 - **Solr user filters** (`UsersIT#filterUsersByFullUsername`): values containing `-`, `@` or spaces never matched. `SolrUserDaoImpl.containsClause` now splits them the way the index tokenizer does.
@@ -401,5 +588,5 @@ Hooks added for the harness so far:
 - Search form fields (`searchForm*`) and the `aria-pressed` state on the type toggles.
 - `searchResultsGrid`, and `searchResultsCountLabel[data-result-count]`.
 - `data-entity-type` on result rows.
-- Scheduler: `jobPlanGrid`, `newJobPlanButton`, `uploadJobPlanButton`, `refreshJobPlanGridButton`, `refreshJobParametersButton`; `jobPlanUpload`, `jobPlanUploadSaveButton`, `jobPlanUploadCancelButton`; `validateJobPlanButton`, `synchroniseJobsButton`, `jobTemplateGrid`, `jobTemplateGridRefreshButton`; `jobInstanceGrid`, `jobInstanceGridRefreshButton`; and ids on the management (`jobPlan*Tab`) and instance (`instance*Tab`) tabs.
+- Scheduler: `jobPlanGrid`, `newJobPlanButton`, `uploadJobPlanButton`, `refreshJobPlanGridButton`, `refreshJobParametersButton`; `jobPlanUpload`, `jobPlanUploadSaveButton`, `jobPlanUploadCancelButton`; `validateJobPlanButton`, `synchroniseJobsButton`, `jobTemplateGrid`, `jobTemplateGridRefreshButton`; `jobInstanceGrid`, `jobInstanceGridRefreshButton`; `instanceTreeGrid`, `instanceTreeRefreshButton`, `instanceAuditGrid`, `instanceAuditRefreshButton`, `instanceDlqGrid`, `instanceDlqRefreshButton`, `instanceDlqUnavailable`; `jobPlanInstanceGrid` (the management view's Job Plan Instances tab); `contextInstanceParametersButton`, `contextInstanceSystemEventsButton`, `systemEventHistoryGrid`, `jobExecutionHistoryGrid`; `jobSearchField`, `jobSearchButton`, `jobSearchGrid`; `data-param-field` (name/value) and `data-param` (the parameter's name) on the fields of both parameters dialogs; and ids on the management (`jobPlan*Tab`) and instance (`instance*Tab`) tabs.
 - Row actions in the scheduler grids are found by their icon's `title` (the tooltip text), which every action icon already has.

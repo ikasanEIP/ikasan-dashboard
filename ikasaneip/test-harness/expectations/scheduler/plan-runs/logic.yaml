@@ -1,0 +1,14 @@
+scenarios:
+  # d = AND(a, b), e = OR(b, c)
+  - name: AND waits for a running job while OR goes ahead
+    input:
+      plan: E2E-LOGIC
+      outcomes:
+        b: running
+      steps:
+        - fire: trigger
+        - expect: { jobs: { a: COMPLETE, e: COMPLETE, b: RUNNING }, notRun: [d] }
+        - complete: b
+    expect:
+      jobs: { d: COMPLETE }
+      before: [[a, d], [b, d]]

@@ -33,6 +33,18 @@ public interface Seeder extends AutoCloseable
     @Override
     void close();
 
+    /** Every document in the collection or core. */
+    long total();
+
+    /** The server's version, as it reports it. */
+    String serverVersion();
+
+    /**
+     * What is wrong with the datastore for a run, found without changing it: each entry is one problem with what to
+     * do about it. Empty when it can be used.
+     */
+    List<String> problems();
+
     static Seeder create(HarnessConfig config)
     {
         return config.backend() == HarnessConfig.Backend.mongo ? new MongoSeeder(config) : new SolrSeeder(config);

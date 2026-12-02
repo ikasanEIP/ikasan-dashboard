@@ -1,0 +1,100 @@
+{
+  "name": "E2E-JOBTYPES",
+  "description": "Harness job plan: a file watcher job whose local event releases a job in a sibling child plan",
+  "timezone": "Europe/London",
+  "timeWindowStart": "0 0 0 1 1 ? *",
+  "contextTtlMilliseconds": 86400000,
+  "ableToRunConcurrently": true,
+  "endJobPlanUponCompletion": true,
+  "contexts": [
+    {
+      "name": "E2E-JOBTYPES-FILE",
+      "scheduledJobs": [
+        {
+          "agentName": "scheduler-agent",
+          "jobName": "fileJob",
+          "startupControlType": "AUTOMATIC",
+          "identifier": "scheduler-agent-fileJob"
+        },
+        {
+          "agentName": "scheduler-agent",
+          "jobName": "afterFile",
+          "startupControlType": "AUTOMATIC",
+          "identifier": "scheduler-agent-afterFile"
+        },
+        {
+          "agentName": "LOCAL_EVENT_JOB",
+          "jobName": "fileSeen",
+          "startupControlType": "AUTOMATIC",
+          "identifier": "LOCAL_EVENT_JOB-fileSeen"
+        }
+      ],
+      "jobDependencies": [
+        {
+          "jobIdentifier": "scheduler-agent-fileJob"
+        },
+        {
+          "jobIdentifier": "scheduler-agent-afterFile",
+          "logicalGrouping": {
+            "and": [
+              {
+                "identifier": "scheduler-agent-fileJob"
+              }
+            ]
+          }
+        },
+        {
+          "jobIdentifier": "LOCAL_EVENT_JOB-fileSeen",
+          "logicalGrouping": {
+            "and": [
+              {
+                "identifier": "scheduler-agent-fileJob"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "E2E-JOBTYPES-WAIT",
+      "scheduledJobs": [
+        {
+          "agentName": "scheduler-agent",
+          "jobName": "trigger",
+          "startupControlType": "AUTOMATIC",
+          "identifier": "scheduler-agent-trigger"
+        },
+        {
+          "agentName": "LOCAL_EVENT_JOB",
+          "jobName": "fileSeen",
+          "startupControlType": "AUTOMATIC",
+          "identifier": "LOCAL_EVENT_JOB-fileSeen"
+        },
+        {
+          "agentName": "scheduler-agent",
+          "jobName": "waiter",
+          "startupControlType": "AUTOMATIC",
+          "identifier": "scheduler-agent-waiter"
+        }
+      ],
+      "jobDependencies": [
+        {
+          "jobIdentifier": "scheduler-agent-trigger"
+        },
+        {
+          "jobIdentifier": "scheduler-agent-waiter",
+          "logicalGrouping": {
+            "and": [
+              {
+                "identifier": "scheduler-agent-trigger"
+              },
+              {
+                "identifier": "LOCAL_EVENT_JOB-fileSeen"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

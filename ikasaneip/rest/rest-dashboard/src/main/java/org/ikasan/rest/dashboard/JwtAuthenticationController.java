@@ -1,9 +1,11 @@
 package org.ikasan.rest.dashboard;
 
 import io.jsonwebtoken.ExpiredJwtException;
+import io.jsonwebtoken.JwtException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.ikasan.rest.dashboard.model.dto.JwtRequest;
 import org.ikasan.rest.dashboard.model.dto.JwtResponse;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
@@ -42,8 +44,8 @@ public class JwtAuthenticationController
         , HttpServletRequest request) throws Exception
     {
         try {
-            // No need to re-authenticate if the token in the header is already valid!
-            if (this.determineIfTokenAlreadyValid(request, authenticationRequest)) {
+            // No need to re-authenticate if the token in the header is already valid (and is this user's)!
+            if (authenticationRequest.getUsername() != null && this.determineIfTokenAlreadyValid(request, authenticationRequest)) {
                 return ResponseEntity.ok(new JwtResponse(this.getJwtTokenFromHeader(request)));
             }
         } catch (ExpiredJwtException e) {
@@ -57,21 +59,26 @@ public class JwtAuthenticationController
         return ResponseEntity.ok(new JwtResponse(token));
     }
 
+    /**
+     * Whether the bearer token sent in the Authorization header is still valid: 200 with the token when it is, 401 when
+     * there is none, or it is expired or not one of ours. A body is optional; when it names a username, the token
+     * must also belong to that user. The path is outside /rest (the JWT request filter only reads tokens there), so
+     * it is open in the security configuration and the token is checked here.
+     */
     @RequestMapping (value = "/isAuthenticated", method = RequestMethod.GET)
-    public ResponseEntity<?> isAuthenticated(@RequestBody JwtRequest authenticationRequest
-        , HttpServletRequest request) throws Exception
+    public ResponseEntity<?> isAuthenticated(@RequestBody(required = false) JwtRequest authenticationRequest
+        , HttpServletRequest request)
     {
         try {
             if (this.determineIfTokenAlreadyValid(request, authenticationRequest)) {
-                ResponseEntity.ok(new JwtResponse(this.getJwtTokenFromHeader(request)));
-                ResponseEntity.ok();
+                return ResponseEntity.ok(new JwtResponse(this.getJwtTokenFromHeader(request)));
             }
-        } catch (ExpiredJwtException e) {
-            // the token has expired so will let the authentication happen as normal.
-            logger.debug("JWT token has expired, authentication will happen as normal", e);
+        } catch (JwtException | IllegalArgumentException e) {
+            // expired, badly signed or malformed: not authenticated
+            logger.debug("JWT token is not valid", e);
         }
 
-        return ResponseEntity.badRequest().build();
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
     }
 
     /**
@@ -121,6 +128,7 @@ public class JwtAuthenticationController
      * Determines if the provided JWT token is already valid.
      *
      * @param httpServletRequest the HTTP request containing the JWT token
+     * @param authenticationRequest the request body, if any: when it names a username, the token must be that user's
      * @return true if the token is valid and not expired; false otherwise
      */
     private boolean determineIfTokenAlreadyValid(HttpServletRequest httpServletRequest,
@@ -132,8 +140,9 @@ public class JwtAuthenticationController
         }
         else {
             String username = jwtTokenUtil.getUsernameFromToken(jwtToken);
-            return (this.jwtTokenUtil.getExpirationDateFromToken(jwtToken).after(new Date()) &&
-                username.equals(authenticationRequest.getUsername()));
+            boolean sameUser = authenticationRequest == null || authenticationRequest.getUsername() == null
+                || authenticationRequest.getUsername().equals(username);
+            return (this.jwtTokenUtil.getExpirationDateFromToken(jwtToken).after(new Date()) && sameUser);
         }
     }
 }

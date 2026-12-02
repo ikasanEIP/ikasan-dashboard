@@ -99,11 +99,14 @@ public class SolrScheduledContextInstanceAuditAggregateDaoImpl extends SolrDaoBa
             .append(filter.getScheduledProcessEventName() != null && !filter.getScheduledProcessEventName().isEmpty()
                 ? "*"+SolrSpecialCharacterEscapeUtil.escape(filter.getScheduledProcessEventName().toLowerCase())+"*" : "*");
 
-        queryString.append(AND)
-            .append(STATUS)
-            .append(COLON)
-            .append(filter.getStatus() != null && !filter.getStatus().isEmpty()
-                ? "*"+SolrSpecialCharacterEscapeUtil.escape(filter.getStatus())+"*" : "*");
+        // only when asked for: a record has a status only for command (internal event driven) jobs, and "status:*"
+        // would leave out every other event (scheduled jobs, global events, ...), as the Mongo implementation does not
+        if(filter.getStatus() != null && !filter.getStatus().isEmpty()) {
+            queryString.append(AND)
+                .append(STATUS)
+                .append(COLON)
+                .append("*"+SolrSpecialCharacterEscapeUtil.escape(filter.getStatus())+"*");
+        }
 
         if(filter.getRaisedInitiationEventName() != null && !filter.getRaisedInitiationEventName().isEmpty()) {
             queryString.append(AND)

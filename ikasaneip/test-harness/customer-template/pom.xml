@@ -1,0 +1,174 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    Runs the Ikasan Dashboard test harness on this project's own data.
+
+        mvn verify                                  MongoDB (default)
+        mvn verify -Dharness.env=compose-solr       Solr
+        mvn exec:java -Dexec.args="validate"        check this project's files without starting anything
+
+    The harness starts a throwaway datastore and dashboard with docker, loads data/baseline, runs the portable tests
+    against expectations/, and writes target/reporting-labs/index.html. See README.md.
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <groupId>com.example</groupId>
+    <artifactId>dashboard-acceptance-tests</artifactId>
+    <version>1.0.0-SNAPSHOT</version>
+    <packaging>pom</packaging>
+    <name>Dashboard acceptance tests</name>
+
+    <properties>
+        <!-- the harness and the dashboard it tests: keep them the same version (the harness relies on that
+             dashboard's element ids) -->
+        <ikasan.version>5.0.0-SNAPSHOT</ikasan.version>
+
+        <!-- compose-mongo | compose-solr (docker), local-mongo | local-solr (no docker, see README.md) -->
+        <harness.env>compose-mongo</harness.env>
+        <!-- portable: the tests that take all their data from this project. Narrow with e.g. portable,search -->
+        <harness.include>portable</harness.include>
+        <harness.exclude />
+
+        <!-- the dashboard jar the stack runs: fetched from the Maven repository below, or point this at a jar and
+             pass -Ddashboard.copy.skip=true -->
+        <dashboard.jar>${project.build.directory}/ikasan-dashboard.jar</dashboard.jar>
+        <dashboard.copy.skip>false</dashboard.copy.skip>
+
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    </properties>
+
+    <!-- the library versions the harness is built and tested with -->
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>org.ikasan</groupId>
+                <artifactId>ikasan-test-harness</artifactId>
+                <version>${ikasan.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
+    <dependencies>
+        <!-- the harness: page objects, seeders, the JUnit extension, and the bundled configuration and docker stack -->
+        <dependency>
+            <groupId>org.ikasan</groupId>
+            <artifactId>ikasan-test-harness</artifactId>
+            <version>${ikasan.version}</version>
+        </dependency>
+        <!-- its end-to-end tests -->
+        <dependency>
+            <groupId>org.ikasan</groupId>
+            <artifactId>ikasan-test-harness</artifactId>
+            <version>${ikasan.version}</version>
+            <type>test-jar</type>
+            <classifier>tests</classifier>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <!-- the dashboard jar the stack runs -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <version>3.8.1</version>
+                <executions>
+                    <execution>
+                        <id>dashboard-jar</id>
+                        <phase>pre-integration-test</phase>
+                        <goals>
+                            <goal>copy</goal>
+                        </goals>
+                        <configuration>
+                            <skip>${dashboard.copy.skip}</skip>
+                            <artifactItems>
+                                <artifactItem>
+                                    <groupId>org.ikasan</groupId>
+                                    <artifactId>ikasan-dashboard</artifactId>
+                                    <version>${ikasan.version}</version>
+                                    <outputDirectory>${project.build.directory}</outputDirectory>
+                                    <destFileName>ikasan-dashboard.jar</destFileName>
+                                </artifactItem>
+                            </artifactItems>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <!-- the harness's tests, run from its jar -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-failsafe-plugin</artifactId>
+                <version>3.5.3</version>
+                <configuration>
+                    <dependenciesToScan>
+                        <dependency>org.ikasan:ikasan-test-harness:test-jar:tests</dependency>
+                    </dependenciesToScan>
+                    <includes>
+                        <include>**/*IT.class</include>
+                    </includes>
+                    <workingDirectory>${project.basedir}</workingDirectory>
+                    <trimStackTrace>false</trimStackTrace>
+                    <properties>
+                        <!-- the HTML report (Reporting Labs) -->
+                        <configurationParameters>junit.jupiter.extensions.autodetection.enabled = true</configurationParameters>
+                    </properties>
+                    <systemPropertyVariables>
+                        <harness.root>${project.basedir}</harness.root>
+                        <harness.compose.dashboardJar>${dashboard.jar}</harness.compose.dashboardJar>
+                        <harness.dashboardProcess.dashboardJar>${dashboard.jar}</harness.dashboardProcess.dashboardJar>
+                        <reporting-labs.title>${project.name} (${harness.env})</reporting-labs.title>
+                        <reporting-labs.metadata.env>${harness.env}</reporting-labs.metadata.env>
+                        <reporting-labs.project.name>${project.name}</reporting-labs.project.name>
+                        <reporting-labs.project.version>${project.version}</reporting-labs.project.version>
+                        <reporting-labs.outputFolder>${project.build.directory}/reporting-labs</reporting-labs.outputFolder>
+                    </systemPropertyVariables>
+                    <environmentVariables>
+                        <HARNESS_ENV>${harness.env}</HARNESS_ENV>
+                        <HARNESS_RUN_INCLUDE>${harness.include}</HARNESS_RUN_INCLUDE>
+                        <HARNESS_RUN_EXCLUDE>${harness.exclude}</HARNESS_RUN_EXCLUDE>
+                        <REPORTING_LABS_NO_STAR>1</REPORTING_LABS_NO_STAR>
+                    </environmentVariables>
+                </configuration>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>integration-test</goal>
+                            <goal>verify</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+            <!-- command line tools: mvn -q exec:java -Dexec.args="validate | seed | stack up|down | capture <dataset> <types>" -->
+            <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>exec-maven-plugin</artifactId>
+                <version>3.1.0</version>
+                <configuration>
+                    <mainClass>org.ikasan.testharness.cli.HarnessCli</mainClass>
+                    <cleanupDaemonThreads>false</cleanupDaemonThreads>
+                    <systemProperties>
+                        <systemProperty>
+                            <key>harness.root</key>
+                            <value>${project.basedir}</value>
+                        </systemProperty>
+                        <systemProperty>
+                            <key>harness.env</key>
+                            <value>${harness.env}</value>
+                        </systemProperty>
+                        <systemProperty>
+                            <key>harness.compose.dashboardJar</key>
+                            <value>${dashboard.jar}</value>
+                        </systemProperty>
+                        <systemProperty>
+                            <key>harness.dashboardProcess.dashboardJar</key>
+                            <value>${dashboard.jar}</value>
+                        </systemProperty>
+                    </systemProperties>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+</project>

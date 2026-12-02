@@ -101,6 +101,9 @@ public class FakeSchedulerAgent implements AutoCloseable
     private final int port;
     private final List<Call> calls = new CopyOnWriteArrayList<>();
     private final Map<String, Outcome> scripts = new ConcurrentHashMap<>();
+    /** Outcomes scripted for one instance's jobs ("instanceId|jobName"): they cannot affect another instance. */
+    private final Map<String, Outcome> instanceScripts = new ConcurrentHashMap<>();
+    private volatile boolean outcomesFromCommandLine = true;
     private final Map<Long, RunningJob> running = new ConcurrentHashMap<>();
     private final AtomicLong pids = new AtomicLong(40_000);
     private final ExecutorService workers = Executors.newCachedThreadPool(r -> {
@@ -163,6 +166,27 @@ public class FakeSchedulerAgent implements AutoCloseable
         scripts.put(jobName, outcome);
     }
 
+    /** Script the outcome of a job of one instance only; it wins over {@link #script(String, Outcome)}. */
+    public void script(String contextInstanceId, String jobName, Outcome outcome)
+    {
+        instanceScripts.put(contextInstanceId + "|" + jobName, outcome);
+    }
+
+    /** Forget the outcomes scripted for an instance. */
+    public void clearScripts(String contextInstanceId)
+    {
+        instanceScripts.keySet().removeIf(k -> k.startsWith(contextInstanceId + "|"));
+    }
+
+    /**
+     * How an unscripted job ends: by its command line ({@code exit N}, {@code sleep S}: the default, for the
+     * harness's own plans) or always successfully (for a project's real commands, which would be misread).
+     */
+    public void outcomesFromCommandLine(boolean fromCommandLine)
+    {
+        this.outcomesFromCommandLine = fromCommandLine;
+    }
+
     public void clearScripts()
     {
         scripts.clear();
@@ -222,15 +246,37 @@ public class FakeSchedulerAgent implements AutoCloseable
             && Objects.equals(jobName, c.json().get("jobName")), timeout).json();
     }
 
+    /** Whether the agent is running the job for the instance now. */
+    public boolean isRunning(String contextInstanceId, String jobName)
+    {
+        return running.values().stream().anyMatch(r -> Objects.equals(contextInstanceId, r.initiation().get("contextInstanceId"))
+            && Objects.equals(jobName, r.initiation().get("jobName")));
+    }
+
     /** Finish a job that is running with {@link Outcome.RunUntilCompleted} (or a sleep), with the given outcome. */
     public void complete(String contextInstanceId, String jobName, Outcome outcome)
     {
-        RunningJob job = running.values().stream()
-            .filter(r -> Objects.equals(contextInstanceId, r.initiation().get("contextInstanceId"))
-                && Objects.equals(jobName, r.initiation().get("jobName")))
-            .findFirst().orElseThrow(() -> new IllegalStateException(jobName + " is not running on the fake agent"));
-        job.result()[0] = outcome;
-        job.done().countDown();
+        // A job is running here a moment after it is received (and after the dashboard shows it RUNNING): its
+        // starting event is reported first. A caller that has just seen either must not have to wait for that itself.
+        long deadline = System.nanoTime() + java.time.Duration.ofSeconds(10).toNanos();
+        while (true)
+        {
+            java.util.Optional<RunningJob> job = running.values().stream()
+                .filter(r -> Objects.equals(contextInstanceId, r.initiation().get("contextInstanceId"))
+                    && Objects.equals(jobName, r.initiation().get("jobName")))
+                .findFirst();
+            if (job.isPresent())
+            {
+                job.get().result()[0] = outcome;
+                job.get().done().countDown();
+                return;
+            }
+            if (System.nanoTime() > deadline)
+            {
+                throw new IllegalStateException(jobName + " is not running on the fake agent");
+            }
+            sleep(100);
+        }
     }
 
     /**
@@ -240,8 +286,15 @@ public class FakeSchedulerAgent implements AutoCloseable
     public void fireJob(String contextName, String contextInstanceId, String jobName, List<String> childContextNames,
                         Outcome outcome)
     {
+        fireJob(agentName, contextName, contextInstanceId, jobName, childContextNames, outcome);
+    }
+
+    /** As {@link #fireJob(String, String, String, List, Outcome)}, for a job of another agent this one stands in for. */
+    public void fireJob(String jobAgentName, String contextName, String contextInstanceId, String jobName,
+                        List<String> childContextNames, Outcome outcome)
+    {
         Map<String, Object> initiation = new LinkedHashMap<>();
-        initiation.put("agentName", agentName);
+        initiation.put("agentName", jobAgentName);
         initiation.put("jobName", jobName);
         initiation.put("contextName", contextName);
         initiation.put("contextInstanceId", contextInstanceId);
@@ -355,7 +408,9 @@ public class FakeSchedulerAgent implements AutoCloseable
     {
         String jobName = String.valueOf(initiation.get("jobName"));
         String commandLine = commandLine(initiation);
-        Outcome outcome = fixed != null ? fixed : scripts.getOrDefault(jobName, outcomeOf(commandLine));
+        Outcome scripted = instanceScripts.get(initiation.get("contextInstanceId") + "|" + jobName);
+        Outcome outcome = fixed != null ? fixed : scripted != null ? scripted
+            : scripts.getOrDefault(jobName, outcomesFromCommandLine ? outcomeOf(commandLine) : Outcome.succeed());
         long pid = pids.incrementAndGet();
         long fireTime = System.currentTimeMillis();
         try
@@ -368,7 +423,7 @@ public class FakeSchedulerAgent implements AutoCloseable
             }
             postEvent(initiation, true, true, 0, "", pid, fireTime, 0);
 
-            long sleepSeconds = sleepSeconds(commandLine);
+            long sleepSeconds = outcomesFromCommandLine ? sleepSeconds(commandLine) : 0;
             if (outcome instanceof Outcome.RunUntilCompleted || sleepSeconds > 0)
             {
                 Outcome[] result = {outcome instanceof Outcome.RunUntilCompleted ? Outcome.succeed() : outcome};

@@ -1,0 +1,65 @@
+# Runs of job plan instances, as scenarios (JobPlanRunIT; the format is in the README, "Your own job plans").
+# These re-express, in the scenario language a project writes, behaviour this repository's Java tests also prove:
+# each step and expectation is used at least once. Plans: data/jobplans/<plan>.
+scenarios:
+  - name: chain completes in order
+    tags: [smoke]
+    input:
+      plan: E2E-CHAIN
+      steps:
+        - fire: trigger
+    expect:
+      instance: ENDED
+      otherJobs: COMPLETE
+      before: [[okA, okB]]
+
+  - name: a held job waits until it is released
+    input:
+      plan: E2E-CHAIN
+      steps:
+        - hold: okA
+        - expect: { jobs: { okA: ON_HOLD } }
+        - fire: trigger
+        - expect: { jobs: { trigger: COMPLETE, okA: ON_HOLD }, notRun: [okA, okB] }
+        - release: okA
+    expect:
+      instance: ENDED
+      jobs: { okA: COMPLETE, okB: COMPLETE }
+
+  - name: a skipped job is not run and the chain continues
+    input:
+      plan: E2E-CHAIN
+      steps:
+        - skip: okA
+        - expect: { jobs: { okA: SKIPPED } }
+        - fire: trigger
+    expect:
+      instance: ENDED
+      jobs: { okB: COMPLETE }
+      notRun: [okA]
+
+  - name: a disabled job can be reinstated
+    input:
+      plan: E2E-CHAIN
+      steps:
+        - disable: okB
+        - expect: { jobs: { okB: DISABLED } }
+        - reinstate: okB
+        - expect: { jobs: { okB: WAITING } }
+        - fire: trigger
+    expect:
+      instance: ENDED
+      otherJobs: COMPLETE
+
+  - name: every job held, then released
+    input:
+      plan: E2E-CHAIN
+      steps:
+        - holdAll: true
+        - expect: { jobs: { okA: ON_HOLD, okB: ON_HOLD } }
+        - fire: trigger
+        - expect: { jobs: { trigger: COMPLETE }, notRun: [okA] }
+        - releaseAll: E2E-CHAIN-1
+    expect:
+      instance: ENDED
+      jobs: { okA: COMPLETE, okB: COMPLETE }

@@ -19,10 +19,12 @@ import java.util.Map;
 /**
  * Loads the harness configuration. Layers, later wins:
  * <ol>
- *     <li>{@code config/harness.default.yaml}</li>
+ *     <li>{@code config/harness.default.yaml} (the project's own, else the one bundled in the harness jar; likewise
+ *     the environment file)</li>
  *     <li>{@code config/environments/<env>.yaml} where env comes from {@code HARNESS_ENV} / {@code -Dharness.env}
  *     (default {@code compose-mongo})</li>
- *     <li>{@code config/local.yaml} (optional, git-ignored)</li>
+ *     <li>{@code config/harness.yaml} (optional): the project's own settings, for every environment</li>
+ *     <li>{@code config/local.yaml} (optional, git-ignored): one person's settings</li>
  *     <li>system properties {@code -Dharness.<section>.<key>=value}</li>
  *     <li>environment variables {@code HARNESS_<SECTION>_<KEY>}</li>
  * </ol>
@@ -84,6 +86,116 @@ public final class ConfigLoader
         return p.isAbsolute() ? p : harnessRoot().resolve(p).normalize();
     }
 
+    /** Where the harness jar keeps the files a project need not supply: config/, docker/, the datastore definitions. */
+    public static final String DEFAULTS = "harness-defaults";
+
+    private static Path defaultsDir;
+    private static boolean defaultsLooked;
+
+    /**
+     * A file or directory the harness ships with: the one under the harness root when the project has it, else the
+     * copy bundled in the harness jar. Data and expectations are never bundled: they are the project's own.
+     */
+    public static Path resolveOrDefault(String path)
+    {
+        return resolveOrDefault(path, path);
+    }
+
+    /** As {@link #resolveOrDefault(String)}, for a file bundled under another name than its path in this repository. */
+    public static Path resolveOrDefault(String path, String bundledPath)
+    {
+        Path inRoot = resolve(path);
+        if (Files.exists(inRoot))
+        {
+            return inRoot;
+        }
+        Path defaults = defaultsDir();
+        if (defaults != null && Files.exists(defaults.resolve(bundledPath)))
+        {
+            return defaults.resolve(bundledPath).normalize();
+        }
+        return inRoot;
+    }
+
+    /**
+     * The bundled defaults as real files (docker mounts them): the classes directory when the harness runs from
+     * source, else the jar's copy, extracted once per JVM to {@code target/harness-defaults} under the harness root.
+     * Null when nothing is bundled.
+     */
+    static synchronized Path defaultsDir()
+    {
+        if (defaultsLooked)
+        {
+            return defaultsDir;
+        }
+        defaultsLooked = true;
+        java.net.URL url = ConfigLoader.class.getResource("/" + DEFAULTS + "/config/harness.default.yaml");
+        if (url == null)
+        {
+            return null;
+        }
+        try
+        {
+            if ("file".equals(url.getProtocol()))
+            {
+                defaultsDir = Path.of(url.toURI()).getParent().getParent();
+                return defaultsDir;
+            }
+            Path target = resolve("target/" + DEFAULTS);
+            String spec = url.toString();
+            java.net.URI jar = java.net.URI.create(spec.substring(0, spec.indexOf("!/")));
+            try (java.nio.file.FileSystem fs = java.nio.file.FileSystems.newFileSystem(jar, Map.of()))
+            {
+                Path source = fs.getPath("/" + DEFAULTS);
+                try (java.util.stream.Stream<Path> files = Files.walk(source))
+                {
+                    for (Path file : (Iterable<Path>) files::iterator)
+                    {
+                        Path copy = target.resolve(source.relativize(file).toString());
+                        if (Files.isDirectory(file))
+                        {
+                            Files.createDirectories(copy);
+                        }
+                        else
+                        {
+                            Files.createDirectories(copy.getParent());
+                            Files.copy(file, copy, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                        }
+                    }
+                }
+            }
+            defaultsDir = target;
+            return defaultsDir;
+        }
+        catch (IOException | java.net.URISyntaxException e)
+        {
+            throw new IllegalStateException("Cannot unpack the harness defaults from " + url, e);
+        }
+    }
+
+    /** A config file: the project's own under {@code config/}, else the bundled one; empty when there is neither. */
+    private static ObjectNode readConfig(String name)
+    {
+        Path file = harnessRoot().resolve("config").resolve(name);
+        if (Files.exists(file))
+        {
+            return readYaml(file);
+        }
+        try (java.io.InputStream in = ConfigLoader.class.getResourceAsStream("/" + DEFAULTS + "/config/" + name))
+        {
+            if (in == null)
+            {
+                return null;
+            }
+            JsonNode node = YAML.readTree(new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+            return node instanceof ObjectNode o ? o : JsonNodeFactory.instance.objectNode();
+        }
+        catch (IOException e)
+        {
+            throw new UncheckedIOException("Cannot read the bundled config/" + name, e);
+        }
+    }
+
     public static HarnessConfig load(Map<String, String> env, Map<Object, Object> props)
     {
         return load(null, env, props);
@@ -104,14 +216,21 @@ public final class ConfigLoader
         }
         envName = onStack(envName, firstNonBlank(env.get("HARNESS_STACK"), (String) props.get("harness.stack"), ""));
         Path configDir = harnessRoot().resolve("config");
-        Path envFile = configDir.resolve("environments").resolve(envName + ".yaml");
-        if (!Files.exists(envFile))
+        ObjectNode envConfig = readConfig("environments/" + envName + ".yaml");
+        if (envConfig == null)
         {
-            throw new IllegalArgumentException("Unknown harness environment '" + envName + "': " + envFile + " does not exist");
+            throw new IllegalArgumentException("Unknown harness environment '" + envName + "': "
+                + configDir.resolve("environments").resolve(envName + ".yaml") + " does not exist, and the harness has none of that name");
         }
 
-        ObjectNode merged = readYaml(configDir.resolve("harness.default.yaml"));
-        deepMerge(merged, readYaml(envFile));
+        ObjectNode merged = readConfig("harness.default.yaml");
+        if (merged == null)
+        {
+            throw new IllegalStateException("No harness configuration: " + configDir.resolve("harness.default.yaml")
+                + " does not exist and none is bundled with the harness");
+        }
+        deepMerge(merged, envConfig);
+        deepMerge(merged, readYaml(configDir.resolve("harness.yaml")));
         deepMerge(merged, readYaml(configDir.resolve("local.yaml")));
         for (Map.Entry<Object, Object> e : props.entrySet())
         {

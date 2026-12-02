@@ -265,11 +265,13 @@ public class SchedulerView extends VerticalLayout implements BeforeEnterObserver
         tabsLayout.add(tabs);
         tabsLayout.setWidth("100%");
         TextField jobSearchTf = new TextField(getTranslation("label.job-search"));
+        jobSearchTf.setId("jobSearchField");
         jobSearchTf.setWidth("500px");
         jobSearchTf.getElement().getThemeList().add("always-float-label");
         jobSearchTf.setErrorMessage(getTranslation("error.job-name-cannot-be-null"));
 
         Button jobSeatchButton = new Button();
+        jobSeatchButton.setId("jobSearchButton");
         jobSeatchButton.getElement().appendChild(VaadinIcon.SEARCH.create().getElement());
         jobSeatchButton.addClickListener(event -> {
             if(jobSearchTf.getValue() == null || jobSearchTf.getValue().isEmpty()) {

@@ -3,7 +3,8 @@
 # Layering (later wins), see org.ikasan.testharness.config.ConfigLoader:
 #   1. this file
 #   2. config/environments/<env>.yaml       env from HARNESS_ENV or -Dharness.env (default compose-mongo)
-#   3. config/local.yaml                    optional, git-ignored personal settings
+#   3. config/harness.yaml                  optional: the project's own settings, for every environment
+#      config/local.yaml                    optional, git-ignored personal settings
 #   4. -Dharness.<section>.<key>=value      e.g. -Dharness.run.headless=false
 #   5. HARNESS_<SECTION>_<KEY>              e.g. HARNESS_DASHBOARD_URL, HARNESS_MONGO_URI, HARNESS_RUN_INCLUDE=smoke
 # Keys match case-insensitively, underscores are ignored, list values are comma separated.
@@ -39,12 +40,18 @@ solr:
 compose:
   # when true the harness starts/stops the docker compose stack itself
   enabled: true
+  # start the datastore container too. false = only the dashboard runs in docker, against a datastore that is
+  # already running (mongo.uri / solr.url): see config/environments/hybrid-*.yaml
+  store: true
   file: docker/compose.yml
   project: ikasan-harness
   # tear the stack down after the run
   teardown: false
   # dashboard jar mounted into the container (relative to the harness module)
   dashboardJar: ../visualisation/dashboard/target/ikasan-dashboard-5.0.0-SNAPSHOT.jar
+  # other docker images than the compose file's, e.g. from a private registry:
+  #   images: { jre: registry.example/eclipse-temurin:25-jre, mongo: ..., solr: ..., agentJre: ... }
+  images: {}
 
 dashboardProcess:
   # when true the harness runs the dashboard jar as a local java process, against a datastore that is already
@@ -66,6 +73,13 @@ seed:
   # document types left untouched by the wipe. Empty for compose runs: the dashboard re-creates the
   # security baseline (admin/admin) on start-up when the 'dashboardPlatformSetup' marker is missing.
   preserveTypes: []
+  # A datastore the harness did not start itself (your own MongoDB or Solr) is only wiped when the harness has
+  # claimed it: it was empty, or it holds the harness's marker from an earlier run. To let it claim one that already
+  # holds data, name it here exactly as the refusal message prints it, e.g.
+  #   allowWipe: ["mongo.example.com:27017/ikasan_harness/ikasan"]
+  allowWipe: []
+  # a datastore whose host, database, collection or core matches this is never wiped, whatever allowWipe says
+  productionPattern: "(^|[^a-z])(prod|production|prd|live)([^a-z]|$)"
 
 scheduler:
   # who runs the jobs of job plan instances:
@@ -81,6 +95,14 @@ scheduler:
   # url the dashboard reaches it on, and the jar it runs (scheduler-agent 5.x targets Java 26; ~ is expanded)
   realAgentUrl: http://scheduler-agent:8080/scheduler-agent
   realAgentJar: ~/.m2/repository/org/ikasan/scheduler-agent/5.0.0/scheduler-agent-5.0.0.jar
+  # how the fake agent ends a job that no test or scenario scripted:
+  #   commandLine - by the job's command, as the harness's own plans are written: 'exit 3' fails with 3, 'sleep 300'
+  #                 runs for 300 seconds, anything else succeeds
+  #   succeed     - always successfully: for a project's own plans, whose real commands would be misread
+  fakeOutcomes: commandLine
+  # JobPlanRunIT uploads every plan of data/jobplans and checks that its jobs are provisioned to their agents.
+  # false leaves the plans to the tests that use them.
+  checkEveryPlan: true
 
 expectations:
   # directories searched (in order, later wins) for expectation files;

@@ -177,15 +177,20 @@ public class SchedulerAgentManagementDialog extends AbstractCloseableResizableDi
                     logger.error(String.format("An error has occurred synchronising all jobs on agent[%s] - URL[%s]!"
                         , agent.getName(), agent.getUrl()), e);
                     success = false;
-                    dialog.close();
+                    // closed inside access: this is a background thread, and a change made outside access may never
+                    // reach the browser
                     if (e instanceof JobProvisionLockException) {
-                        current.access(() -> NotificationHelper
-                            .showErrorNotification(getTranslation("error.synchronising-all-jobs-on-agent-due-to-lock"
-                                , UI.getCurrent().getLocale())));
+                        current.access(() -> {
+                            dialog.close();
+                            NotificationHelper.showErrorNotification(getTranslation("error.synchronising-all-jobs-on-agent-due-to-lock"
+                                , UI.getCurrent().getLocale()));
+                        });
                     }
                     else {
-                        current.access(() -> NotificationHelper
-                            .showErrorNotification(getTranslation("error.provisioning-jobs", UI.getCurrent().getLocale())));
+                        current.access(() -> {
+                            dialog.close();
+                            NotificationHelper.showErrorNotification(getTranslation("error.provisioning-jobs", UI.getCurrent().getLocale()));
+                        });
                     }
                 }
 

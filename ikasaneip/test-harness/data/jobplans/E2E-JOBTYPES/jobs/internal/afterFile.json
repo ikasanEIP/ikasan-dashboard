@@ -1,0 +1,18 @@
+{
+  "agentName": "scheduler-agent",
+  "jobName": "afterFile",
+  "contextName": "E2E-JOBTYPES",
+  "childContextNames": [
+    "E2E-JOBTYPES-FILE"
+  ],
+  "startupControlType": "AUTOMATIC",
+  "identifier": "scheduler-agent-afterFile",
+  "successfulReturnCodes": [
+    "0"
+  ],
+  "workingDirectory": "",
+  "commandLine": "echo file",
+  "minExecutionTime": 0,
+  "maxExecutionTime": 600000,
+  "jobDescription": "afterFile"
+}

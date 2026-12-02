@@ -64,6 +64,12 @@ public class DashboardApi
     /** Send a request with the JWT and return the response whatever its status. */
     public HttpResponse<String> call(String method, String path, String body)
     {
+        return call(method, path, body, "application/json");
+    }
+
+    /** As {@link #call(String, String, String)}, accepting the given media type (e.g. a download's octet-stream). */
+    public HttpResponse<String> call(String method, String path, String body, String accept)
+    {
         if (token == null)
         {
             authenticate();
@@ -72,7 +78,7 @@ public class DashboardApi
             .timeout(Timeouts.of(Duration.ofMinutes(1)))
             .header("Authorization", "Bearer " + token)
             .header("Content-Type", "application/json")
-            .header("Accept", "application/json")
+            .header("Accept", accept)
             .method(method, body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body))
             .build());
     }

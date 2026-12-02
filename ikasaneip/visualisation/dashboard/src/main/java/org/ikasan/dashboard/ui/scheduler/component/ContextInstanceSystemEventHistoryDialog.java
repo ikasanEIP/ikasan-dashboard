@@ -125,6 +125,7 @@ public class ContextInstanceSystemEventHistoryDialog extends AbstractCloseableRe
      * and finally adds the grid to the content component.
      */
     private void initialiseGrid() {
+        this.systemEventGrid.setId("systemEventHistoryGrid");
         this.systemEventGrid.addColumn(new ComponentRenderer<>(systemEvent -> {
                 VerticalLayout verticalLayout = new VerticalLayout();
                 Div label = new Div();

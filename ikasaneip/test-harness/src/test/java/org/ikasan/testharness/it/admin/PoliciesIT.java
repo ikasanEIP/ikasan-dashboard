@@ -48,6 +48,11 @@ class PoliciesIT
         grid.doubleClickRow(policy);
 
         Locator dialog = Vaadin.dialog(page, String.valueOf(s.expect().get("title")));
+        // The fields are found by their labels, so this also checks the labels are texts and not raw keys (the name
+        // field was once labelled "text-field.policy-name": its key was misspelt in the English translations).
+        @SuppressWarnings("unchecked")
+        java.util.Map<String, Object> fields = (java.util.Map<String, Object>) s.expect().get("fields");
+        fields.forEach((label, value) -> assertThat(Vaadin.field(dialog, label)).hasValue(String.valueOf(value)));
         Vaadin.closeDialog(page, dialog);
         assertThat(dialog).isHidden();
     }

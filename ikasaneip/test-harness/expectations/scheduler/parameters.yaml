@@ -1,0 +1,28 @@
+# Job plan parameters (JobPlanParametersIT) on E2E-PARAMEDIT: trigger -> paramJob (echo $GREETING), GREETING=hello.
+# A job only receives the plan parameters it declares, so the value of GREETING is what reaches the agent.
+scenarios:
+  - name: manage plan parameters
+    input:
+      plan: E2E-PARAMEDIT
+      menu: Manage Job Plan Parameters
+      added: { name: FAREWELL, value: bye }
+      greeting: hi
+    expect:
+      initial: { GREETING: hello }
+      nameRequired: "There are errors on the configuration parameters form. Please rectify these errors before pressing the OK button."
+      unique: "Job plan parameter names must be unique."
+      saved: { GREETING: hi, FAREWELL: bye }
+
+  - name: change an instance's parameters
+    input: { plan: E2E-PARAMEDIT, greeting: bonjour }
+    expect:
+      updated: "The job plan instance parameters have been successfully updated."
+
+  - name: create an instance with parameters
+    input: { plan: E2E-PARAMEDIT, greeting: hola }
+
+  - name: encrypt without a config server
+    input: { plan: E2E-PARAMEDIT, menu: Encrypt Job Plan Parameters Values, value: secret }
+    expect:
+      # the harness runs without a Spring Cloud Config server (spring.config.server.url is not set)
+      notification: "Unable to encrypt values. Please contact Ikasan Support."
