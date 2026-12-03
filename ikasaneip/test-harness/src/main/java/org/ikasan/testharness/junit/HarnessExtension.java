@@ -218,7 +218,7 @@ public class HarnessExtension implements BeforeAllCallback, BeforeEachCallback, 
     }
 
     /** Lines of the dashboard's log printed for a failed test on CI. */
-    private static final int CI_LOG_LINES = 200;
+    private static final int CI_LOG_LINES = 400;
     private static final int CI_STORE_LOG_LINES = 100;
 
     /**
@@ -240,6 +240,9 @@ public class HarnessExtension implements BeforeAllCallback, BeforeEachCallback, 
                     .stream().map(t -> t.replaceAll("\\s+", " ").trim())
                     .map(t -> t.length() > 300 ? t.substring(0, 300) + "..." : t).toList();
                 out.append("[harness] dialogs open: ").append(dialogs).append('\n');
+                // times UTC; the first message holds the push connection id, as in the dashboard's PushHandler lines
+                out.append("[harness] push websockets of the page: ")
+                    .append(page.evaluate("() => JSON.stringify(window.__harnessSockets || 'not recorded')")).append('\n');
                 // Changes the dashboard made but did not push still reach the browser with the next request. Ask for
                 // them (Vaadin's poll): if the page changes now, the server did its part and the push was lost.
                 page.evaluate("() => Object.values((window.Vaadin && window.Vaadin.Flow && window.Vaadin.Flow.clients)"
