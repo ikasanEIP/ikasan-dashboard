@@ -6,7 +6,7 @@
 |---|---|
 | **Route** | `/jobTemplateManagement/<plan>/<child plan>` |
 | **Dashboard class** | `ui/scheduler/view/JobTemplateVisualisationView.java` |
-| **How a user gets here** | Double-clicking a child plan that holds jobs in a job plan's diagram, such as the Job Plan Visualisation tab of the [management view](../contextTemplateManagement/README.md). The editor opens in a new browser tab. The tests open it by its link. |
+| **How a user gets here** | Double-clicking a child plan in a job plan's diagram, such as the Job Plan Visualisation tab of the [management view](../contextTemplateManagement/README.md). The editor opens in a new browser tab. The tests open it by its link. |
 
 The visual job plan editor draws one child plan of a job plan: its jobs as figures on a canvas, and the dependencies between them as connections. Jobs are added from the Add a Job menu, dependencies are drawn from job to job or grouped with AND and OR boxes, and Save stores the child plan. The child plan can also be read as raw JSON, and saved as a job plan view (Add As Context View).
 
@@ -14,11 +14,11 @@ The fake scheduler agent and the job plan fixtures (`E2E-...`) are explained in 
 
 ## Tests
 
-13 test methods.
+14 test methods.
 
 ### `scheduler/JobPlanEditorIT`
 
-The editor on the child plan `E2E-EDITOR-1` of the plan `E2E-EDITOR`: what it draws, adding jobs, drawing and deleting dependencies, what it refuses to save, leaving with unsaved changes, bad links, and what a scheduler reader is offered. Every test but the last two deletes the plan and uploads it again first, so each starts from the fixture.
+The editor on the child plan `E2E-EDITOR-1` of the plan `E2E-EDITOR`: what it draws, adding jobs, drawing and deleting dependencies, what it refuses to save, leaving with unsaved changes, bad links, and what a scheduler reader is offered. Every test that changes the plan deletes it and uploads it again first, so each starts from the fixture. One test opens a plan that holds only child plans, `E2E-DEEP`.
 
 #### `theEditorDrawsTheChildPlansJobsAndDependencies`
 
@@ -90,9 +90,16 @@ Adds a job of the type Scheduled Job with a name, an agent, a description and a 
 - **Tags:** `scheduler`, `editor`, `mutating`
 - **Job plan:** `E2E-EDITOR`
 
+#### `aPlanHoldingOnlyChildPlansOpensInTheEditorWithNothingDrawn`
+
+Uploads `E2E-DEEP` if it is missing, then opens the editor on its child plan `E2E-DEEP-1`, which has no jobs of its own, and on the plan itself named as its own child. A "Go to Parent - E2E-DEEP" button must be shown for the child plan. For each, View Raw JSON must show that plan, with no jobs and one child plan (`E2E-DEEP-1-1` and `E2E-DEEP-1` respectively), and the canvas must draw nothing.
+
+- **Tags:** `scheduler`, `editor`, `mutating`
+- **Job plan:** `E2E-DEEP` (child `E2E-DEEP-1`, with no jobs, holding child `E2E-DEEP-1-1`: `trigger`, then `okA`)
+
 #### `badEditorLinksAreNotFound`
 
-Opens four editor links in turn: a plan that does not exist, a plan without a child plan, a child plan that does not exist, and the plan named as its own child. Each must show the page-not-found page ("That page could not be loaded.").
+Opens three editor links in turn: a plan that does not exist, a plan without a child plan, and a child plan that does not exist. Each must show the page-not-found page ("That page could not be loaded.").
 
 - **Tags:** `scheduler`, `editor`, `mutating`
 

@@ -119,6 +119,18 @@ public class DesignerPage
         return this;
     }
 
+    /**
+     * Open the visual job plan editor on a plan with no jobs of its own, where nothing is drawn: wait for the canvas
+     * only.
+     */
+    public DesignerPage openJobPlanWithoutJobs(String plan, String childPlan)
+    {
+        canvas = DESIGNER_CANVAS;
+        Vaadin.gotoRoute(page, "jobTemplateManagement/" + plan + "/" + childPlan);
+        awaitCanvas();
+        return this;
+    }
+
     /** Wait until a figure with the id is on the canvas. */
     public void awaitFigure(String id)
     {

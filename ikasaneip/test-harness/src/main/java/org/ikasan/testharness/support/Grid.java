@@ -279,6 +279,24 @@ public class Grid
         waitFor(() -> !visibleText().contains(text), "grid to stop showing '" + text + "', it shows:\n");
     }
 
+    /**
+     * Wait until the row with a cell whose trimmed text is exactly cellText holds an element matching the selector
+     * whose text is text: for a row the dashboard changes in place, without the grid being refreshed.
+     */
+    public void waitForTextInRow(String cellText, String selector, String text)
+    {
+        waitFor(() -> {
+            try
+            {
+                return attributesInRow(cellText, selector, "textContent").contains(text);
+            }
+            catch (AssertionError rowNotRenderedYet)
+            {
+                return false;
+            }
+        }, "the row of '" + cellText + "' to show '" + text + "', the grid shows:\n");
+    }
+
     private void waitFor(java.util.function.BooleanSupplier condition, String description)
     {
         long deadline = System.nanoTime() + Timeouts.seconds(15).toNanos();

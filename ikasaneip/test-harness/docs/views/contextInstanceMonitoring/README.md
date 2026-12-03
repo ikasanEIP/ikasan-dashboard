@@ -14,7 +14,7 @@ The fake scheduler agent, the job plan fixtures (`E2E-...`) and how an instance 
 
 ## Tests
 
-5 test methods.
+6 test methods.
 
 ### `scheduler/ContextInstanceMonitoringIT`
 
@@ -26,6 +26,14 @@ Runs an instance of `E2E-FAILURE` until `failJob` is in error, then opens the ac
 
 - **Tags:** `scheduler`, `mutating`, `smoke`
 - **Job plan:** `E2E-FAILURE` (`trigger`, then `failJob`, which fails, then `after`)
+- **Agent:** needs the fake scheduler agent
+
+#### `aRowsCountsChangeWhileThePageIsOpen`
+
+Creates an instance of `E2E-FAILURE` and opens the active tab, where the instance's row must read 3 WAITING. With the page left open, the fake agent fires `trigger` and the test waits until `failJob` is in error over REST. Without the grid being refreshed, the row's count buttons must come to read, in order: 1 WAITING, 1 COMPLETE, 0 RUNNING, 0 QUEUED, 0 ON HOLD, 0 SKIPPED, 0 DISABLED, 1 ERROR, 0 ACKED.
+
+- **Tags:** `scheduler`, `mutating`
+- **Job plan:** `E2E-FAILURE`
 - **Agent:** needs the fake scheduler agent
 
 #### `errorFilterShowsOnlyInstancesWithErrors`
