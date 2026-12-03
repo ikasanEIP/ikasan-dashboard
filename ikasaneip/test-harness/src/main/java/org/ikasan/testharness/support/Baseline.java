@@ -171,6 +171,26 @@ public final class Baseline
     }
 
     /**
+     * The last lines of the datastore's log (the mongo or solr container): best effort, for a failure report. Says why
+     * when there is none rather than throw.
+     */
+    public static String storeLogTail(HarnessConfig config, int lines)
+    {
+        if (!config.compose().enabled())
+        {
+            return "(only kept for a datastore in a container)";
+        }
+        try
+        {
+            return new Compose(config).logs(config.backend().name(), lines);
+        }
+        catch (RuntimeException e)
+        {
+            return "(could not read the " + config.backend() + " log: " + e.getMessage() + ")";
+        }
+    }
+
+    /**
      * The last lines of the dashboard's log, from its container or its local process: best effort, for a failure
      * report. Empty-handed it says why rather than throw.
      */

@@ -219,6 +219,7 @@ public class HarnessExtension implements BeforeAllCallback, BeforeEachCallback, 
 
     /** Lines of the dashboard's log printed for a failed test on CI. */
     private static final int CI_LOG_LINES = 200;
+    private static final int CI_STORE_LOG_LINES = 100;
 
     /**
      * On CI the report, screenshots and traces stay on the build machine, so a failed test prints what it can into the
@@ -260,6 +261,8 @@ public class HarnessExtension implements BeforeAllCallback, BeforeEachCallback, 
         // the log first: the thread dump is written into it
         out.append("[harness] dashboard log, last ").append(CI_LOG_LINES).append(" lines:\n")
             .append(org.ikasan.testharness.support.Baseline.dashboardLogTail(config, CI_LOG_LINES)).append('\n');
+        out.append("[harness] ").append(config.backend()).append(" log, last ").append(CI_STORE_LOG_LINES).append(" lines:\n")
+            .append(org.ikasan.testharness.support.Baseline.storeLogTail(config, CI_STORE_LOG_LINES)).append('\n');
         // every thread goes to a file, kept with the screenshots; the threads in Ikasan code (background work) and in
         // Vaadin or Atmosphere code (the UI's lock, server push) are printed: those decide what reaches the browser
         String dump = org.ikasan.testharness.support.Baseline.dashboardThreadDump(config);
