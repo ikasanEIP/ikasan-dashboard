@@ -1,0 +1,92 @@
+# The end-to-end test harness (ikasaneip/test-harness), on each datastore. Build and deploy run on Travis
+# (.travis.yml); these tests run here, on pull requests and release tags. Branch protection on the maintained
+# branches requires the two checks, "End-to-end tests (mongo)" and "End-to-end tests (solr)", before a merge.
+name: End-to-end tests
+
+on:
+  pull_request:
+    branches: [3.3.x, 4.0.x, 4.1.x, 4.2.x, 5.0.x]
+  push:
+    tags: ['*']
+
+# a newer push to a pull request cancels the run of the older one
+concurrency:
+  group: end-to-end-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    name: End-to-end tests (${{ matrix.backend }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        backend: [mongo, solr]
+    env:
+      # not HARNESS_...: the harness reads every HARNESS_<SECTION>_<KEY> variable as a setting of its own
+      E2E_ENVIRONMENT: compose-${{ matrix.backend }}
+      VAADIN_PRO_KEY: ${{ secrets.VAADIN_PRO_KEY }}
+    steps:
+      - name: Check the Vaadin key is available
+        if: env.VAADIN_PRO_KEY == ''
+        run: |
+          echo "::error::The repository secret VAADIN_PRO_KEY is not available, and the dashboard cannot be built without it. A pull request from a fork gets no secrets: run it from a branch of this repository instead."
+          exit 1
+
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '26'
+          cache: maven
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 18.0.0
+
+      - name: Prepare the build (as .travis.yml does)
+        run: |
+          npm install --save-dev @babel/core
+          npm install --save-dev @babel/plugin-transform-object-rest-spread
+          npm install --save @polymer/font-roboto
+          # a location for the Solr test container to mount, with relaxed permissions
+          mkdir -p /tmp/solr-data
+          chmod 777 /tmp/solr-data
+          # .settings.xml lifts Maven's block on http repositories and adds repositories; its local repository is
+          # Travis's path, so it is overridden
+          echo "MVN=mvn --file ikasaneip/pom.xml --settings .settings.xml -Dmaven.repo.local=$HOME/.m2/repository -B -V -Djava.security.egd=file:/dev/./urandom" >> "$GITHUB_ENV"
+          docker version
+          docker compose version
+
+      - name: Build the dashboard and the harness
+        # with the modules they need; unit tests run in Travis's build stage
+        run: $MVN install -DskipTests -Dmaven.javadoc.skip=true -Pall,e2e -pl visualisation/dashboard,test-harness -am -Dvaadin.proKey="$VAADIN_PRO_KEY"
+
+      - name: Install Chromium and its system libraries
+        run: |
+          $MVN -q dependency:build-classpath -Pall,e2e -pl test-harness -Dmdep.outputFile="$RUNNER_TEMP/harness-classpath.txt"
+          java -cp "$(cat "$RUNNER_TEMP/harness-classpath.txt")" com.microsoft.playwright.CLI install --with-deps chromium
+
+      - name: Run the end-to-end tests on ${{ matrix.backend }}
+        # without the variable, Playwright would install every browser on start (Firefox and WebKit too), and stop
+        # because their system libraries are missing: Chromium, the only one the harness uses, is installed above
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+        run: $MVN verify -Pall,e2e -pl test-harness -Dharness.env="$E2E_ENVIRONMENT" -Dvaadin.proKey="$VAADIN_PRO_KEY"
+
+      - name: Keep the report, screenshots and traces
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: end-to-end-${{ matrix.backend }}
+          retention-days: 14
+          if-no-files-found: ignore
+          path: |
+            ikasaneip/test-harness/target/reporting-labs/
+            ikasaneip/test-harness/target/failsafe-reports/
+            ikasaneip/test-harness/target/playwright/
