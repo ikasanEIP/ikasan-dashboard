@@ -1,5 +1,4 @@
 dist: focal
-sudo: false
 language: java
 jdk:
   - openjdk26
@@ -11,14 +10,14 @@ cache:
   directories:
     - $HOME/.m2
     - $HOME/apache-maven-3.9.16
-## export GPG details
+
+env:
+  global:
+    # the Maven command and the options every job passes
+    - MVN="mvn --file ikasaneip/pom.xml --settings .settings.xml -B -V -Djava.security.egd=file:/dev/./urandom -Dvaadin.proKey=mick_stewart73@hotmail.com/pro-e7494afe-55d8-4b7a-8a76-5dfbed55f637"
+
+# shared by every job
 before_install:
-  - echo use-agent >> ~/.gnupg/gpg.conf
-  - echo pinentry-mode loopback >> ~/.gnupg/gpg.conf
-  - echo allow-loopback-pinentry >> ~/.gnupg/gpg-agent.conf
-  - echo RELOADAGENT | gpg-connect-agent
-  - echo $GPG_SECRET_KEYS | base64 --decode | $GPG_EXECUTABLE --batch --import --no-tty --batch --yes
-  - echo $GPG_OWNERTRUST | base64 --decode | $GPG_EXECUTABLE --batch --import-ownertrust
   - nvm install 18.0.0
   - npm install --save-dev @babel/core
   - npm install --save-dev @babel/plugin-transform-object-rest-spread
@@ -26,50 +25,49 @@ before_install:
   - export M2_HOME=$HOME/apache-maven-3.9.16
   - if [ ! -d $M2_HOME/bin ]; then curl https://archive.apache.org/dist/maven/maven-3/3.9.16/binaries/apache-maven-3.9.16-bin.tar.gz | tar zxf - -C $HOME; fi
   - export PATH=$M2_HOME/bin:$PATH
-  - export GPG_TTY=$(tty)
   # we need to create a location for the solr test container to mount and relax the permissions
   - mkdir -p /tmp/solr-data
   - chmod 777 /tmp/solr-data
 
-install:
-  - mvn -U  --file ikasaneip/pom.xml --settings .settings.xml test -Dmaven.javadoc.skip=true -Djava.security.egd=file:/dev/./urandom -Dvaadin.proKey=mick_stewart73@hotmail.com/pro-e7494afe-55d8-4b7a-8a76-5dfbed55f637 -Pall -B -V
+# each job builds what it needs in its own script
+install: skip
 
-deploy:
-  - skip_cleanup: true
-  # deploy develop 3.3.x to oss
-  - provider: script
-    skip_cleanup: true
-    script: mvn --file ikasaneip/pom.xml deploy -DskipTests=true -Djava.security.egd=file:/dev/./urandom -Dvaadin.proKey=mick_stewart73@hotmail.com/pro-e7494afe-55d8-4b7a-8a76-5dfbed55f637 -Pall -B  -V -q --settings .settings.xml
-    on:
-      branch: 3.3.x
-  # deploy develop 4.0.x to oss
-  - provider: script
-    skip_cleanup: true
-    script: mvn --file ikasaneip/pom.xml deploy -DskipTests=true -Djava.security.egd=file:/dev/./urandom -Dvaadin.proKey=mick_stewart73@hotmail.com/pro-e7494afe-55d8-4b7a-8a76-5dfbed55f637 -Pall -B  -V -q --settings .settings.xml
-    on:
-      branch: 4.0.x
-  # deploy develop 4.1.x to oss
-  - provider: script
-    skip_cleanup: true
-    script: mvn --file ikasaneip/pom.xml deploy -DskipTests=true -Djava.security.egd=file:/dev/./urandom -Dvaadin.proKey=mick_stewart73@hotmail.com/pro-e7494afe-55d8-4b7a-8a76-5dfbed55f637 -Pall -B  -V -q --settings .settings.xml
-    on:
-      branch: 4.1.x
-  # deploy develop 4.2.x to oss
-  - provider: script
-    skip_cleanup: true
-    script: mvn --file ikasaneip/pom.xml deploy -DskipTests=true -Djava.security.egd=file:/dev/./urandom -Dvaadin.proKey=mick_stewart73@hotmail.com/pro-e7494afe-55d8-4b7a-8a76-5dfbed55f637 -Pall -B  -V -q --settings .settings.xml
-    on:
-      branch: 4.2.x
-  # deploy develop 5.0.x to oss
-  - provider: script
-    skip_cleanup: true
-    script: mvn --file ikasaneip/pom.xml deploy -DskipTests=true -Djava.security.egd=file:/dev/./urandom -Dvaadin.proKey=mick_stewart73@hotmail.com/pro-e7494afe-55d8-4b7a-8a76-5dfbed55f637 -Pall -B  -V -q --settings .settings.xml
-    on:
-      branch: 5.0.x
-  # Push release to oss
-  - provider: script
-    skip_cleanup: true
-    script: mvn --file ikasaneip/pom.xml deploy -DskipTests=true -Djava.security.egd=file:/dev/./urandom -Dvaadin.proKey=mick_stewart73@hotmail.com/pro-e7494afe-55d8-4b7a-8a76-5dfbed55f637 -Pall,release-sign-artifacts -B  -V -q --settings .settings.xml
-    on:
-      tags: true
+stages:
+  - name: build
+  # pushes to the maintained branches, and release tags; never pull requests
+  - name: deploy
+    if: type = push AND (tag IS present OR branch IN (3.3.x, 4.0.x, 4.1.x, 4.2.x, 5.0.x))
 
+jobs:
+  include:
+    # compile everything and run the unit tests
+    - stage: build
+      name: "Build and unit tests"
+      script:
+        - $MVN -U test -Dmaven.javadoc.skip=true -Pall
+
+    # The end-to-end tests (ikasaneip/test-harness) run on GitHub Actions, not here: .github/workflows/end-to-end.yml.
+    # They run on pull requests and tags; branch protection makes them required before a pull request is merged.
+
+    # publish to OSS: snapshots from the maintained branches, signed releases from tags
+    - &deploy
+      stage: deploy
+      name: "Deploy snapshot to OSS"
+      if: tag IS blank
+      before_script:
+        # the GPG key that signs releases
+        - echo use-agent >> ~/.gnupg/gpg.conf
+        - echo pinentry-mode loopback >> ~/.gnupg/gpg.conf
+        - echo allow-loopback-pinentry >> ~/.gnupg/gpg-agent.conf
+        - echo RELOADAGENT | gpg-connect-agent
+        - echo $GPG_SECRET_KEYS | base64 --decode | $GPG_EXECUTABLE --batch --import --no-tty --batch --yes
+        - echo $GPG_OWNERTRUST | base64 --decode | $GPG_EXECUTABLE --batch --import-ownertrust
+        - export GPG_TTY=$(tty)
+      script:
+        - $MVN deploy -DskipTests=true -q -Pall
+
+    - <<: *deploy
+      name: "Release to OSS"
+      if: tag IS present
+      script:
+        - $MVN deploy -DskipTests=true -q -Pall,release-sign-artifacts
