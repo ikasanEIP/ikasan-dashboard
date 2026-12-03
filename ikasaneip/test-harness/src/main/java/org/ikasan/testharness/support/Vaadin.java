@@ -166,6 +166,37 @@ public final class Vaadin
      * {@code window.__harnessNotifications}. The dashboard closes notifications after a few seconds, which a slow
      * machine can spend between an action and the check that follows it; the record keeps them.
      */
+    /**
+     * Records the page's websockets (Vaadin's server push) in {@code window.__harnessSockets}: the first message, which
+     * carries the push connection's id as the dashboard logs it, how many messages arrived and when the last did, and
+     * whether the socket closed. It only listens. For the CI failure report.
+     */
+    public static final String PUSH_RECORDER = """
+        (() => {
+          const W = window.WebSocket;
+          if (!W || W.__harness) return;
+          window.__harnessSockets = [];
+          function Recorded(url, protocols) {
+            const ws = protocols === undefined ? new W(url) : new W(url, protocols);
+            const rec = { url: String(url).replace(/^.*?v-r=push/, 'push').slice(0, 60), opened: null, first: null,
+              messages: 0, last: null, closed: null };
+            window.__harnessSockets.push(rec);
+            const now = () => new Date().toISOString().slice(11, 23);
+            ws.addEventListener('open', () => rec.opened = now());
+            ws.addEventListener('message', e => {
+              if (rec.first === null) rec.first = String(e.data).slice(0, 80);
+              rec.messages++;
+              rec.last = now();
+            });
+            ws.addEventListener('close', e => rec.closed = now() + ' code ' + e.code);
+            return ws;
+          }
+          Recorded.prototype = W.prototype;
+          Object.assign(Recorded, { CONNECTING: 0, OPEN: 1, CLOSING: 2, CLOSED: 3, __harness: true });
+          window.WebSocket = Recorded;
+        })();
+        """;
+
     public static final String NOTIFICATION_RECORDER = """
         (() => {
           if (window.__harnessNotifications) return;

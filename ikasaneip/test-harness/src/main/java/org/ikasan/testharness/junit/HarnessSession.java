@@ -254,6 +254,7 @@ public final class HarnessSession implements AutoCloseable
         }
         BrowserContext context = browser.newContext(options);
         context.addInitScript(org.ikasan.testharness.support.Vaadin.NOTIFICATION_RECORDER);
+        context.addInitScript(org.ikasan.testharness.support.Vaadin.PUSH_RECORDER);
         context.setDefaultTimeout(Timeouts.millis(config.run().timeoutSeconds() * 1000.0));
         context.setDefaultNavigationTimeout(Timeouts.millis(config.run().timeoutSeconds() * 1000.0));
         return context;
