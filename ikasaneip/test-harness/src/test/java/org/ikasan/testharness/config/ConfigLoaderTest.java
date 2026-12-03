@@ -24,6 +24,22 @@ class ConfigLoaderTest
         assertThat(config.expectations().paths()).containsExactly("expectations", "expectations/env/compose-mongo");
     }
 
+    /** The browser reports every name for UTC as "UTC", and the dashboard shows that name, so the harness uses it. */
+    @Test
+    void everyNameForUtcIsUtc()
+    {
+        for (String name : List.of("Etc/UTC", "UTC", "Zulu", "GMT", "Etc/GMT0", "Etc/Universal"))
+        {
+            assertThat(withTimezone(name).zone().getId()).as(name).isEqualTo("UTC");
+        }
+        assertThat(withTimezone("Europe/London").zone().getId()).isEqualTo("Europe/London");
+    }
+
+    private static HarnessConfig.Run withTimezone(String timezone)
+    {
+        return new HarnessConfig.Run("chromium", true, 0, 30, 10, List.of(), List.of(), true, timezone, 1);
+    }
+
     /** A per-backend suite names its environment, which wins over HARNESS_ENV / -Dharness.env (e.g. "all"). */
     @Test
     void anExplicitEnvironmentWinsOverTheProcessEnvironment()

@@ -149,7 +149,28 @@ public final class HarnessSession implements AutoCloseable
     /** Log in through the UI once; tests start from this session instead of logging in themselves. */
     private String login()
     {
+        checkBrowserZone();
         return login(config.dashboard().username(), config.dashboard().password());
+    }
+
+    /**
+     * Stop at the start, with the fix, when the browser names its time zone differently from the harness: the
+     * dashboard shows the browser's name in every timestamp, so every expected timestamp would differ. The browser
+     * renames old zone names (US/Eastern becomes America/New_York); UTC is handled by {@link HarnessConfig.Run#zone()}.
+     */
+    private void checkBrowserZone()
+    {
+        String expected = config.run().zone().getId();
+        try (BrowserContext context = newContext(null))
+        {
+            Object reported = context.newPage().evaluate("Intl.DateTimeFormat().resolvedOptions().timeZone");
+            if (!expected.equals(reported))
+            {
+                throw new IllegalStateException("The browser reports the time zone " + expected + " as '" + reported
+                    + "', and the dashboard would show that name in every timestamp. Set run.timezone (or HARNESS_RUN_TIMEZONE) to '"
+                    + reported + "'.");
+            }
+        }
     }
 
     private String login(String username, String password)
