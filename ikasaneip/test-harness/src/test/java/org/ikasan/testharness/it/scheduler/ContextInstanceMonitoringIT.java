@@ -63,6 +63,29 @@ class ContextInstanceMonitoringIT
             .containsExactly("1 WAITING", "1 COMPLETE", "0 RUNNING", "0 QUEUED", "0 ON HOLD", "0 SKIPPED", "0 DISABLED", "1 ERROR", "0 ACKED");
     }
 
+    /**
+     * With the page open, a job of the instance changing state changes the counts in the instance's row without the
+     * grid being refreshed: E2E-FAILURE starts with three jobs waiting, and once failJob has failed the row shows one
+     * waiting, one complete and one in error.
+     */
+    @Test
+    void aRowsCountsChangeWhileThePageIsOpen(JobPlansPage jobPlans, SchedulerApi api, FakeSchedulerAgent agent, Page page)
+    {
+        ContextInstancePage instance = Instances.start(jobPlans, api, "E2E-FAILURE");
+        Grid active = new MonitoringPage(page).open().active();
+        active.waitForTextInRow(instance.id(), "#waitingStatusButton", "3 WAITING");
+
+        agent.fireJob("E2E-FAILURE", instance.id(), "trigger", List.of("E2E-FAILURE-1"), FakeSchedulerAgent.Outcome.succeed());
+        Instances.waitForJob(api, instance, "E2E-FAILURE-1", "failJob", "ERROR");
+
+        // no refresh from here: the dashboard pushes the changed row
+        active.waitForTextInRow(instance.id(), "#errorStatusButton", "1 ERROR");
+        assertThat(active.attributesInRow(instance.id(), "vaadin-button", "textContent").stream()
+            .filter(t -> t.matches("\\d+ .+")).toList())
+            .as("status counts of instance " + instance.id())
+            .containsExactly("1 WAITING", "1 COMPLETE", "0 RUNNING", "0 QUEUED", "0 ON HOLD", "0 SKIPPED", "0 DISABLED", "1 ERROR", "0 ACKED");
+    }
+
     @Test
     void errorFilterShowsOnlyInstancesWithErrors(JobPlansPage jobPlans, SchedulerApi api, FakeSchedulerAgent agent, Page page)
     {

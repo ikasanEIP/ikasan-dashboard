@@ -640,11 +640,8 @@ public class JobTemplateVisualisationView extends VerticalLayout
         if(!this.isInitialised) {
             ScheduledContextRecord record = this.childContextName == null ? null : this.scheduledContextService.findByName(contextName);
             ContextTemplate child = record == null ? null : ContextHelper.getChildContextTemplate(childContextName, record.getContext());
-            // an unknown plan or child plan has nothing to edit, nor has a plan that only holds child plans (e.g. the
-            // plan itself): their jobs are edited in the child plans
-            boolean onlyHoldsChildPlans = child != null && (child.getScheduledJobs() == null || child.getScheduledJobs().isEmpty())
-                && child.getContexts() != null && !child.getContexts().isEmpty();
-            if(child == null || child.getScheduledJobs() == null || onlyHoldsChildPlans) {
+
+            if(child == null || child.getScheduledJobs() == null) {
                 logger.info("No job plan [{}] with child plan [{}] holding jobs to edit", contextName, childContextName);
                 beforeEnterEvent.rerouteTo("pageNotFound");
                 return;

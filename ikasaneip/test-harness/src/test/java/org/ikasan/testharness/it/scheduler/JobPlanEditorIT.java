@@ -41,6 +41,8 @@ class JobPlanEditorIT
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String PLAN = "E2E-EDITOR";
     private static final String CHILD = "E2E-EDITOR-1";
+    private static final String DEEP = "E2E-DEEP";
+    private static final String DEEP_CHILD = "E2E-DEEP-1";
     private static final String AGENT = "scheduler-agent";
     private static final String TRIGGER = AGENT + "-trigger";
     private static final String OK_A = AGENT + "-okA";
@@ -258,12 +260,41 @@ class JobPlanEditorIT
         editor.awaitFigure(AGENT + "-" + job);
     }
 
-    /** Links to plans that do not exist, or without a child plan holding jobs, show the page-not-found page. */
+    /**
+     * A plan with no jobs of its own, only child plans, opens in the editor with nothing drawn: the child plan
+     * E2E-DEEP-1 of E2E-DEEP (holding E2E-DEEP-1-1), and the plan E2E-DEEP itself named as its own child (holding
+     * E2E-DEEP-1). The editor is on that plan, as its raw JSON shows.
+     */
+    @Test
+    void aPlanHoldingOnlyChildPlansOpensInTheEditorWithNothingDrawn(DesignerPage editor, HarnessSession session, SchedulerApi api,
+                                                                    Page page)
+    {
+        try (BrowserContext admin = session.newContext(session.authenticatedState()))
+        {
+            new JobPlansPage(admin.newPage()).open().ensureUploaded(DEEP, api);
+        }
+        for (String child : List.of(DEEP_CHILD, DEEP))
+        {
+            editor.openJobPlanWithoutJobs(DEEP, child);
+            if (child.equals(DEEP_CHILD))
+            {
+                assertThat(Vaadin.button(page.locator("body"), "Go to Parent - " + DEEP)).isVisible();
+            }
+            JsonNode plan = rawJson(page);
+            assertThat(plan.path("name").asString()).as("the plan in the editor").isEqualTo(child);
+            assertThat(identifiers(plan.path("scheduledJobs"))).as("jobs of " + child).isEmpty();
+            assertThat(plan.path("contexts").valueStream().map(c -> c.path("name").asString()).toList())
+                .as("child plans of " + child).containsExactly(child.equals(DEEP) ? DEEP_CHILD : DEEP_CHILD + "-1");
+            assertThat(editor.figures()).as("figures drawn for " + child).isEmpty();
+        }
+    }
+
+    /** Links to a plan that does not exist, to a plan without a child plan, or to a child plan that does not exist show the page-not-found page. */
     @Test
     void badEditorLinksAreNotFound(Page page)
     {
         for (String route : List.of("jobTemplateManagement/NO-SUCH-PLAN/NO-SUCH-PLAN-1", "jobTemplateManagement/" + PLAN,
-            "jobTemplateManagement/" + PLAN + "/NO-SUCH-CHILD", "jobTemplateManagement/" + PLAN + "/" + PLAN))
+            "jobTemplateManagement/" + PLAN + "/NO-SUCH-CHILD"))
         {
             Vaadin.gotoRoute(page, route);
             try
