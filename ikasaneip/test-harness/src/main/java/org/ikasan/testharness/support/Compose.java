@@ -260,11 +260,11 @@ public class Compose
     }
 
     /**
-     * The threads of a running service's JVM that are in Ikasan code, from a thread dump. The service's Java must run
-     * under an init process (compose {@code init: true}), which passes the QUIT signal on: the JVM then prints a thread
-     * dump into its log and carries on. Threads only in library or JDK code (idle pools, Tomcat, Mongo) are left out.
+     * A thread dump of a running service's JVM: every thread, without the compose log prefix; empty when none was
+     * found. The service's Java must run under an init process (compose {@code init: true}), which passes the QUIT
+     * signal on: the JVM then prints a thread dump into its log and carries on.
      */
-    public String ikasanThreads(String service)
+    public String threadDump(String service)
     {
         String b = config.backend().name();
         run(concat(profiles(b, b + "-dashboard", "agent"), "kill", "-s", "QUIT", service), true);
@@ -276,28 +276,51 @@ public class Compose
         {
             Thread.currentThread().interrupt();
         }
-        return ikasanThreadsOf(logs(service, 20_000));
+        return threadDumpOf(logs(service, 20_000));
     }
 
-    /** The thread blocks of the last thread dump in a log that have an org.ikasan frame (package-private for a test). */
-    static String ikasanThreadsOf(String log)
+    /** The last thread dump in a log, without the compose log prefix; empty when there is none (package-private for a test). */
+    static String threadDumpOf(String log)
     {
         int start = log.lastIndexOf("Full thread dump");
         if (start < 0)
+        {
+            return "";
+        }
+        StringBuilder out = new StringBuilder();
+        for (String line : log.substring(start).split("\n"))
+        {
+            // compose prefixes each line with "<container> | "
+            String text = line.replaceFirst("^\\S+\\s+\\|\\s?", "");
+            if (text.startsWith("JNI global refs"))
+            {
+                break;
+            }
+            out.append(text).append('\n');
+        }
+        return out.toString();
+    }
+
+    /**
+     * The thread blocks of a thread dump with a frame in one of the packages, e.g. "org.ikasan": threads only in other
+     * code (idle pools, Tomcat, Mongo) are left out. Says so when there is no dump or no such thread.
+     */
+    public static String threadsIn(String dump, String... packages)
+    {
+        if (dump.isBlank())
         {
             return "(no thread dump in the log)";
         }
         StringBuilder out = new StringBuilder();
         StringBuilder block = new StringBuilder();
-        for (String line : (log.substring(start) + "\n\n").split("\n"))
+        for (String text : (dump + "\n\n").split("\n", -1))
         {
-            // compose prefixes each line with "<container> | "
-            String text = line.replaceFirst("^\\S+\\s+\\|\\s?", "");
             if (text.isBlank() || text.startsWith("\""))
             {
-                if (block.indexOf("org.ikasan") >= 0)
+                String b = block.toString();
+                if (java.util.Arrays.stream(packages).anyMatch(b::contains))
                 {
-                    out.append(block).append('\n');
+                    out.append(b).append('\n');
                 }
                 block.setLength(0);
                 if (text.isBlank())
@@ -305,12 +328,8 @@ public class Compose
                     continue;
                 }
             }
-            if (text.startsWith("JNI global refs"))
-            {
-                break;
-            }
             block.append(text).append('\n');
         }
-        return out.length() == 0 ? "(no thread in Ikasan code)" : out.toString().stripTrailing();
+        return out.length() == 0 ? "(no thread in " + String.join(", ", packages) + " code)" : out.toString().stripTrailing();
     }
 }

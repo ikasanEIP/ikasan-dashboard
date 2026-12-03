@@ -153,30 +153,27 @@ public final class Baseline
         return new Result(clock, seeded, storeVersion != null ? storeVersion : storeVersion(config));
     }
 
+    /** A thread dump of the dashboard in its container (every thread); empty when none could be taken. Never throws. */
+    public static String dashboardThreadDump(HarnessConfig config)
+    {
+        if (!config.compose().enabled())
+        {
+            return "";
+        }
+        try
+        {
+            return new Compose(config).threadDump("dashboard-" + config.backend());
+        }
+        catch (RuntimeException e)
+        {
+            return "";
+        }
+    }
+
     /**
      * The last lines of the dashboard's log, from its container or its local process: best effort, for a failure
      * report. Empty-handed it says why rather than throw.
      */
-    /**
-     * The dashboard's threads that are in Ikasan code, from a thread dump: what its background work is doing or
-     * waiting for. Best effort, for a failure report; only for a dashboard in a container.
-     */
-    public static String dashboardIkasanThreads(HarnessConfig config)
-    {
-        if (!config.compose().enabled())
-        {
-            return "(only taken from a dashboard in a container)";
-        }
-        try
-        {
-            return new Compose(config).ikasanThreads("dashboard-" + config.backend());
-        }
-        catch (RuntimeException e)
-        {
-            return "(could not take a thread dump: " + e.getMessage() + ")";
-        }
-    }
-
     public static String dashboardLogTail(HarnessConfig config, int lines)
     {
         try
