@@ -4,7 +4,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Compose#ikasanThreadsOf: picks the threads in Ikasan code out of the last thread dump in a container's log. */
+/** Compose#threadDumpOf and #threadsIn: the last thread dump in a container's log, and the threads in given code. */
 class ComposeThreadsTest
 {
     private static final String P = "dashboard-mongo-1  | ";
@@ -32,7 +32,11 @@ class ComposeThreadsTest
             P + "JNI global refs: 30, weak refs: 0",
             P + "\"not-a-thread-after-the-dump\" at org.ikasan.Late");
 
-        String threads = Compose.ikasanThreadsOf(log);
+        String dump = Compose.threadDumpOf(log);
+        String threads = Compose.threadsIn(dump, "org.ikasan");
+
+        assertThat(dump).contains("http-nio-9090-exec-1", "ContextImportFileDialog-0")
+            .doesNotContain("old-thread", "not-a-thread", "dashboard-mongo-1", "JNI global refs");
 
         assertThat(threads)
             .startsWith("\"ContextImportFileDialog-0\"")
@@ -41,10 +45,11 @@ class ComposeThreadsTest
     }
 
     @Test
-    void saysSoWhenThereIsNoDumpOrNoIkasanThread()
+    void saysSoWhenThereIsNoDumpOrNoSuchThread()
     {
-        assertThat(Compose.ikasanThreadsOf("just a log line")).isEqualTo("(no thread dump in the log)");
-        assertThat(Compose.ikasanThreadsOf("Full thread dump\n\n\"idle\" #1\n\tat jdk.Foo.bar\n"))
-            .isEqualTo("(no thread in Ikasan code)");
+        assertThat(Compose.threadsIn(Compose.threadDumpOf("just a log line"), "org.ikasan"))
+            .isEqualTo("(no thread dump in the log)");
+        assertThat(Compose.threadsIn(Compose.threadDumpOf("Full thread dump\n\n\"idle\" #1\n\tat jdk.Foo.bar\n"),
+            "org.ikasan", "com.vaadin")).isEqualTo("(no thread in org.ikasan, com.vaadin code)");
     }
 }

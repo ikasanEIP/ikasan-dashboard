@@ -248,8 +248,27 @@ public class HarnessExtension implements BeforeAllCallback, BeforeEachCallback, 
         // the log first: the thread dump is written into it
         out.append("[harness] dashboard log, last ").append(CI_LOG_LINES).append(" lines:\n")
             .append(org.ikasan.testharness.support.Baseline.dashboardLogTail(config, CI_LOG_LINES)).append('\n');
-        out.append("[harness] dashboard threads in Ikasan code:\n")
-            .append(org.ikasan.testharness.support.Baseline.dashboardIkasanThreads(config));
+        // every thread goes to a file, kept with the screenshots; the threads in Ikasan code (background work) and in
+        // Vaadin or Atmosphere code (the UI's lock, server push) are printed: those decide what reaches the browser
+        String dump = org.ikasan.testharness.support.Baseline.dashboardThreadDump(config);
+        String where = "";
+        if (!dump.isBlank())
+        {
+            try
+            {
+                Path file = ConfigLoader.harnessRoot().resolve("target/playwright").resolve(
+                    (test + "-threads.txt").replaceAll("[^A-Za-z0-9._-]+", "_"));
+                java.nio.file.Files.createDirectories(file.getParent());
+                java.nio.file.Files.writeString(file, dump);
+                where = " (every thread: " + file + ")";
+            }
+            catch (java.io.IOException e)
+            {
+                where = " (could not keep the full dump: " + e.getMessage() + ")";
+            }
+        }
+        out.append("[harness] dashboard threads in Ikasan, Vaadin or Atmosphere code").append(where).append(":\n")
+            .append(org.ikasan.testharness.support.Compose.threadsIn(dump, "org.ikasan", "com.vaadin", "org.atmosphere"));
         System.err.println(out);
     }
 
