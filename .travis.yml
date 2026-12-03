@@ -34,7 +34,6 @@ install: skip
 
 stages:
   - name: build
-  - name: integration-tests
   # pushes to the maintained branches, and release tags; never pull requests
   - name: deploy
     if: type = push AND (tag IS present OR branch IN (3.3.x, 4.0.x, 4.1.x, 4.2.x, 5.0.x))
@@ -47,37 +46,8 @@ jobs:
       script:
         - $MVN -U test -Dmaven.javadoc.skip=true -Pall
 
-    # the end-to-end test harness (ikasaneip/test-harness), one job per datastore, run side by side
-    - &integration-tests
-      stage: integration-tests
-      # Ubuntu 24.04, which Playwright supports; the other jobs stay on focal
-      dist: noble
-      name: "End-to-end tests on MongoDB"
-      # not HARNESS_...: the harness reads every HARNESS_<SECTION>_<KEY> variable as a setting of its own
-      env: E2E_ENVIRONMENT=compose-mongo
-      before_script:
-        # the harness runs `docker compose` (Compose v2): install it if the image does not have it
-        - |
-          if ! docker compose version > /dev/null 2>&1; then
-            mkdir -p $HOME/.docker/cli-plugins
-            curl -fsSL https://github.com/docker/compose/releases/download/v2.29.7/docker-compose-linux-x86_64 -o $HOME/.docker/cli-plugins/docker-compose
-            chmod +x $HOME/.docker/cli-plugins/docker-compose
-          fi
-        - docker version
-        - docker compose version
-      script:
-        # the dashboard jar and the harness, with the modules they need; unit tests ran in the build stage
-        - $MVN install -DskipTests -Dmaven.javadoc.skip=true -Pall,e2e -pl visualisation/dashboard,test-harness -am
-        # the browser the harness drives, and the system libraries it needs
-        - $MVN -q dependency:build-classpath -Pall,e2e -pl test-harness -Dmdep.outputFile=$HOME/harness-classpath.txt
-        - java -cp "$(cat $HOME/harness-classpath.txt)" com.microsoft.playwright.CLI install --with-deps chromium
-        # without the variable, Playwright would install every browser on start (Firefox and WebKit too), and stop
-        # because their system libraries are missing: Chromium, the only one the harness uses, is installed above
-        - PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 $MVN verify -Pall,e2e -pl test-harness -Dharness.env=$E2E_ENVIRONMENT
-
-    - <<: *integration-tests
-      name: "End-to-end tests on Solr"
-      env: E2E_ENVIRONMENT=compose-solr
+    # The end-to-end tests (ikasaneip/test-harness) run on GitHub Actions, not here: .github/workflows/end-to-end.yml.
+    # They run on pull requests and tags; branch protection makes them required before a pull request is merged.
 
     # publish to OSS: snapshots from the maintained branches, signed releases from tags
     - &deploy
