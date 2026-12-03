@@ -411,7 +411,7 @@ scenarios:
   - The search results' type icon is reported as `Entity Type`.
 - Each expected row must give a value for **every** column, otherwise the test fails, so an expectation can't quietly check only part of a row.
 - A value matches exactly. A value written as `/regex/` must match the whole cell, and `"@name"` uses a pattern from the file's `patterns:` map.
-- `{{…|table}}` renders a time token the way grids display it (`dd/MM/yyyy HH:mm:ss.SSS [zone - abbreviation]`). This works because the browser's time zone is pinned to `run.timezone` (default: this machine's zone).
+- `{{…|table}}` renders a time token the way grids display it (`dd/MM/yyyy HH:mm:ss.SSS [zone - abbreviation]`). This works because the browser's time zone is pinned to `run.timezone` (default: this machine's zone). The zone name is the one the browser reports, since the dashboard shows that: every name for UTC (`Etc/UTC` on Linux and CI servers, `Zulu`, `GMT`) is used as `UTC`. The browser also renames old zone names such as `US/Eastern`; the harness then stops at the start and says which name to set.
 - The search and role/policy expectations are complete copies of the baseline data: `data/baseline/core/*.ndjson`, and `baseline-security/*.json` in persistence-initialisation. Change both together.
 - A seed records its clock anchor in `target/harness-clock-anchor`. `HARNESS_SKIP_BASELINE=true` runs reuse it, so exact timestamps still match.
 - `expectations/env/<env>/...` is layered over the defaults, matching on file and scenario name. Use it to adjust individual values for one environment.

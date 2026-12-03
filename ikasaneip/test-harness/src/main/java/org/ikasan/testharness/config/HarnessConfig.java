@@ -160,10 +160,16 @@ public record HarnessConfig(
                       List<String> include, List<String> exclude, boolean traceOnFailure, String timezone,
                       double timeoutScale)
     {
-        /** The configured time zone, or the system default. */
+        /**
+         * The configured time zone, or the system default. Every name for UTC (Etc/UTC, as Linux and CI servers
+         * report it, Zulu, GMT, ...) becomes "UTC": the browser reports all of them as UTC, and the dashboard shows
+         * the zone the browser reports, so expected times must use the same name.
+         */
         public java.time.ZoneId zone()
         {
-            return timezone == null || timezone.isBlank() ? java.time.ZoneId.systemDefault() : java.time.ZoneId.of(timezone);
+            java.time.ZoneId zone = timezone == null || timezone.isBlank()
+                ? java.time.ZoneId.systemDefault() : java.time.ZoneId.of(timezone);
+            return zone.normalized().equals(java.time.ZoneOffset.UTC) ? java.time.ZoneId.of("UTC") : zone;
         }
     }
 }
