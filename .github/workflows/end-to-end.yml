@@ -43,7 +43,22 @@ jobs:
         with:
           distribution: temurin
           java-version: '26'
-          cache: maven
+
+      # The Maven repository is restored here and saved at the end even when the tests fail (setup-java's own cache
+      # saves only after a success), so a later run downloads little: Maven Central limits downloads per address
+      # (HTTP 429), and GitHub's runners share addresses.
+      - name: Restore the Maven repository
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ runner.os }}-${{ hashFiles('**/pom.xml') }}
+          restore-keys: maven-${{ runner.os }}-
+
+      # the Maven version Travis uses (the runner's own is newer, and stricter and chattier with repositories)
+      - name: Install Maven 3.9.16
+        run: |
+          curl -fsSL https://archive.apache.org/dist/maven/maven-3/3.9.16/binaries/apache-maven-3.9.16-bin.tar.gz | tar zxf - -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/apache-maven-3.9.16/bin" >> "$GITHUB_PATH"
 
       - uses: actions/setup-node@v7
         with:
@@ -59,7 +74,8 @@ jobs:
           chmod 777 /tmp/solr-data
           # .settings.xml lifts Maven's block on http repositories and adds repositories; its local repository is
           # Travis's path, so it is overridden
-          echo "MVN=mvn --file ikasaneip/pom.xml --settings .settings.xml -Dmaven.repo.local=$HOME/.m2/repository -B -V -Djava.security.egd=file:/dev/./urandom" >> "$GITHUB_ENV"
+          # retry a refused download (429, 503) up to 8 times, waiting 15 s, 30 s, ... in between
+          echo "MVN=mvn --file ikasaneip/pom.xml --settings .settings.xml -Dmaven.repo.local=$HOME/.m2/repository -B -V -ntp -Djava.security.egd=file:/dev/./urandom -Daether.connector.http.retryHandler.count=8 -Daether.connector.http.retryHandler.interval=15000" >> "$GITHUB_ENV"
           docker version
           docker compose version
 
@@ -78,6 +94,13 @@ jobs:
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
         run: $MVN verify -Pall,e2e -pl test-harness -Dharness.env="$E2E_ENVIRONMENT" -Dvaadin.proKey="$VAADIN_PRO_KEY"
+
+      - name: Save the Maven repository
+        if: always()
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ runner.os }}-${{ hashFiles('**/pom.xml') }}
 
       - name: Keep the report, screenshots and traces
         if: always()
