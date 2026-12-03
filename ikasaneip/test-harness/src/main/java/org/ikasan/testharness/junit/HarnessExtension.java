@@ -239,6 +239,18 @@ public class HarnessExtension implements BeforeAllCallback, BeforeEachCallback, 
                     .stream().map(t -> t.replaceAll("\\s+", " ").trim())
                     .map(t -> t.length() > 300 ? t.substring(0, 300) + "..." : t).toList();
                 out.append("[harness] dialogs open: ").append(dialogs).append('\n');
+                // Changes the dashboard made but did not push still reach the browser with the next request. Ask for
+                // them (Vaadin's poll): if the page changes now, the server did its part and the push was lost.
+                page.evaluate("() => Object.values((window.Vaadin && window.Vaadin.Flow && window.Vaadin.Flow.clients)"
+                    + " || {}).forEach(c => c.poll && c.poll())");
+                org.ikasan.testharness.support.Vaadin.waitForVaadin(page);
+                page.waitForTimeout(1500); // the notification recorder polls every 100 ms
+                List<String> after = page.locator("vaadin-dialog[opened], vaadin-confirm-dialog[opened]").allInnerTexts()
+                    .stream().map(t -> t.replaceAll("\\s+", " ").trim())
+                    .map(t -> t.length() > 300 ? t.substring(0, 300) + "..." : t).toList();
+                out.append("[harness] after asking the dashboard for changes it has not pushed: dialogs open: ")
+                    .append(after).append("; notifications shown: ")
+                    .append(page.evaluate("() => (window.__harnessNotifications || []).map(n => n.text)")).append('\n');
             }
         }
         catch (RuntimeException e)
