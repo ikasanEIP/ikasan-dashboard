@@ -14,7 +14,7 @@ The fake scheduler agent and the job plan fixtures (`E2E-...`) are explained in 
 
 ## Tests
 
-19 test methods.
+20 test methods.
 
 ### `scheduler/SchedulerNavigationIT`
 
@@ -70,6 +70,13 @@ Opens the Upload Job Plan dialog and presses Save without choosing a file. The n
 #### `uploadingAFileThatIsNotAJobPlanFails`
 
 Uploads a `.zip` file that holds only a line of text. The dashboard must answer with the scenario's error notification, not with a success.
+
+- **Tags:** `scheduler`, `mutating`
+- **Expectations:** `expectations/scheduler/job-plans.yaml`, scenario `upload a file that is not a job plan`
+
+#### `anUploadsOutcomeIsShownWhenItCannotBePushed`
+
+The same upload as `uploadingAFileThatIsNotAJobPlanFails`, with the page's push connection held back (`Vaadin.holdPushes`): it opens and gets a handshake, but never reaches the dashboard, which keeps its changes for the page until the page's next request. The error notification must still be shown, and no dialog may be left open. While a progress dialog is open, the page asks the dashboard for changes every second (`ProgressIndicatorDialog`), so the outcome arrives without a push. On GitHub Actions the push of the outcome was sometimes held back like this, and the dialog stayed open.
 
 - **Tags:** `scheduler`, `mutating`
 - **Expectations:** `expectations/scheduler/job-plans.yaml`, scenario `upload a file that is not a job plan`
