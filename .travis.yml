@@ -64,10 +64,12 @@ jobs:
         - echo $GPG_OWNERTRUST | base64 --decode | $GPG_EXECUTABLE --batch --import-ownertrust
         - export GPG_TTY=$(tty)
       script:
-        - $MVN deploy -DskipTests=true -q -Pall
+        # e2e adds the test harness (ikasaneip/test-harness), which customer projects take from OSS: its jar and its
+        # tests jar. -DskipTests also skips its end-to-end tests, so the deploy needs no Docker or browser.
+        - $MVN deploy -DskipTests=true -q -Pall,e2e
 
     - <<: *deploy
       name: "Release to OSS"
       if: tag IS present
       script:
-        - $MVN deploy -DskipTests=true -q -Pall,release-sign-artifacts
+        - $MVN deploy -DskipTests=true -q -Pall,e2e,release-sign-artifacts

@@ -246,7 +246,7 @@ mvn verify -Dharness.env=compose-solr
 - **Your own MongoDB and Solr.** The `hybrid-*` and `local-*` environments run against datastores you already run, in a database and a core set aside for testing: see [Your own MongoDB and Solr](#your-own-mongodb-and-solr).
 - **Without docker hub.** `compose.images` (in `config/harness.yaml`) names the same images in another registry. Without docker at all, use the `local-mongo` / `local-solr` environments.
 - **Without internet.** Playwright downloads its browser on first use. Install it once where there is access and set `PLAYWRIGHT_BROWSERS_PATH` to that directory, with `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1`.
-- **Publishing the harness.** `mvn -Pall,e2e install -pl test-harness -Dharness.skip=true` installs both jars locally; `deploy` publishes them (the module is no longer skipped).
+- **Publishing the harness.** `mvn -Pall,e2e install -pl test-harness -Dharness.skip=true` installs both jars locally; `deploy` publishes them. The module is only in the build with the `e2e` profile, so the Travis deploy jobs (snapshots from the maintained branches, releases from tags) name it: `-Pall,e2e`.
 
 ### Writing expectations with an AI agent
 
