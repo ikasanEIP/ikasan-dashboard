@@ -197,6 +197,21 @@ public final class Vaadin
         })();
         """;
 
+    /**
+     * From now on the dashboard cannot push to this page, and neither knows it: the page's push websocket opens and
+     * gets a handshake as from the dashboard, but never reaches it. The dashboard keeps its changes for the page until
+     * the page's next request, as when a push connection is lost on the way. The page's own requests, and their
+     * answers, still go through. Call it before the page opens the dashboard.
+     */
+    public static void holdPushes(Page page)
+    {
+        page.routeWebSocket(java.util.regex.Pattern.compile(".*v-r=push.*"), socket -> {
+            // Atmosphere's handshake: the message length, then the connection id, a heartbeat interval and padding
+            String handshake = java.util.UUID.randomUUID() + "|0|X|";
+            socket.send(handshake.length() + "|" + handshake);
+        });
+    }
+
     public static final String NOTIFICATION_RECORDER = """
         (() => {
           if (window.__harnessNotifications) return;

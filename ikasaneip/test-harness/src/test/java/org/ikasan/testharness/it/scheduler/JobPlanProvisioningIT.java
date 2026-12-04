@@ -95,6 +95,24 @@ class JobPlanProvisioningIT
         jobPlans.open().upload(notAZip, String.valueOf(s.expect().get("notification")));
     }
 
+    /**
+     * The outcome of an upload reaches the page even when the dashboard cannot push it: while the progress dialog is
+     * open, the page asks the dashboard for changes itself. Here the page's push connection never reaches the
+     * dashboard; the upload of a file that is not a job plan still closes its dialogs and shows its error.
+     */
+    @Test
+    void anUploadsOutcomeIsShownWhenItCannotBePushed(JobPlansPage jobPlans, Page page) throws IOException
+    {
+        Scenario s = Scenarios.one("scheduler/job-plans", "upload a file that is not a job plan");
+        Path notAZip = Files.createTempFile("not-a-job-plan", ".zip");
+        Files.writeString(notAZip, "this is not a job plan");
+
+        Vaadin.holdPushes(page);
+        jobPlans.open().upload(notAZip, String.valueOf(s.expect().get("notification")));
+        com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat(
+            page.locator("vaadin-dialog[opened], vaadin-confirm-dialog[opened]")).hasCount(0);
+    }
+
     @Test
     @SuppressWarnings("unchecked")
     void exportedBundlesContainThePlanAndItsJobs(JobPlansPage jobPlans, SchedulerApi api) throws IOException
