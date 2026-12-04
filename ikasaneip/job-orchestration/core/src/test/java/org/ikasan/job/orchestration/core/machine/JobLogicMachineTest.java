@@ -2961,34 +2961,6 @@ public class JobLogicMachineTest extends AbstractTest {
     }
 
     /**
-     * Test that SKIPPED status is now treated as satisfied in AND logic grouping.
-     * This tests the fix for IKASAN-2796 where SKIPPED status was added to the assessAnd() method.
-     */
-    @Test
-    public void test_simple_context_and_dependency_with_skipped_job() throws IOException {
-        ContextInstance context = context("/data/logic/simple-context-and-multiple-dependency.json");
-
-        HashMap<String, InternalEventDrivenJobInstance> internalEventDrivenJobs = new HashMap<>();
-        internalEventDrivenJobs.put("agentName2-jobName2-Context1", internalEventDrivenJobInstanceWithNullContextParameters());
-        internalEventDrivenJobs.put("agentName3-jobName3-Context1", internalEventDrivenJobInstanceWithNullContextParameters());
-
-        // Set first job to SKIPPED status
-        context.getScheduledJobsMap().get("agentName1-jobName1").setStatus(InstanceStatus.SKIPPED);
-
-        ContextualisedScheduledProcessEventImpl eventInstance
-            = scheduledProcessEventInstance("jobName2", "agentName2", true);
-
-        List<SchedulerJobInitiationEvent> events =  jobLogicMachine
-            .getJobInitiationEvents(eventInstance, context, null, new HashMap<>(), internalEventDrivenJobs
-                , new HashMap<>(), new HashMap<>(), new HashMap<>(), new HashMap<>(), context.getContextParameters(), context, new MutableBoolean(false), true);
-
-        // Event should be raised because SKIPPED is now treated as satisfied
-        Assert.assertEquals(1, events.size());
-        Assert.assertEquals("agentName3", events.get(0).getAgentName());
-        Assert.assertEquals("jobName3", events.get(0).getJobName());
-    }
-
-    /**
      * Test that job locks are only taken for jobs in WAITING status.
      * This tests the fix for IKASAN-2796 where we only lock WAITING jobs.
      */

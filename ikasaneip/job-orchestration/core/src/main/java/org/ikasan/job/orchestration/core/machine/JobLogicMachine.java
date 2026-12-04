@@ -477,9 +477,10 @@ public class JobLogicMachine extends AbstractLogicMachine<SchedulerJobInstance> 
     }
 
     /**
-     * Add a SchedulerJobInstanceStateChangeEventListener.
+     * Registers a scheduler job instance state change event listener.
+     * The listener is added only if it has not already been registered.
      *
-     * @param listener
+     * @param listener the listener to be notified when a scheduler job instance state changes
      */
     public void addSchedulerJobStateChangeEventListener(SchedulerJobInstanceStateChangeEventListener listener) {
         if(!this.schedulerJobInstanceStateChangeEventListeners.contains(listener)) {
@@ -487,9 +488,12 @@ public class JobLogicMachine extends AbstractLogicMachine<SchedulerJobInstance> 
         }
     }
 
+
     /**
-     * Remove a SchedulerJobInstanceStateChangeEventListener.
-     * @param listener
+     * Removes the specified scheduler job instance state change event listener from the registered listeners.
+     * If the listener is not currently registered, no action is performed.
+     *
+     * @param listener the scheduler job instance state change event listener to remove
      */
     public void removeSchedulerJobStateChangeEventListener(SchedulerJobInstanceStateChangeEventListener listener) {
         if(this.schedulerJobInstanceStateChangeEventListeners.contains(listener)) {
@@ -498,9 +502,12 @@ public class JobLogicMachine extends AbstractLogicMachine<SchedulerJobInstance> 
     }
 
     /**
-     * Issue a SchedulerJobInstanceStateChangeEvent to all registered listeners.
+     * Issues a scheduler job state change event to all registered listeners asynchronously.
+     * The event is copied when it contains a scheduler job instance so listeners observe a
+     * consistent snapshot of the job state at the time the event is issued. Listener failures
+     * are logged and do not prevent remaining listeners from receiving the event.
      *
-     * @param event
+     * @param liveEvent the scheduler job state change event to issue
      */
     protected void issueSchedulerJobStateChangeEvent(SchedulerJobInstanceStateChangeEventImpl liveEvent) {
         // The listeners run later, on another thread, while the machine keeps changing the job (its status and its
