@@ -1,0 +1,49 @@
+{
+  "name": "E2E-DEEP",
+  "description": "Harness job plan: a child plan with no jobs of its own, holding a child plan with jobs",
+  "timezone": "Europe/London",
+  "timeWindowStart": "0 0 0 1 1 ? *",
+  "contextTtlMilliseconds": 86400000,
+  "ableToRunConcurrently": true,
+  "endJobPlanUponCompletion": true,
+  "contexts": [
+    {
+      "name": "E2E-DEEP-1",
+      "scheduledJobs": [],
+      "contexts": [
+        {
+          "name": "E2E-DEEP-1-1",
+          "scheduledJobs": [
+            {
+              "agentName": "scheduler-agent",
+              "jobName": "trigger",
+              "startupControlType": "AUTOMATIC",
+              "identifier": "scheduler-agent-trigger"
+            },
+            {
+              "agentName": "scheduler-agent",
+              "jobName": "okA",
+              "startupControlType": "AUTOMATIC",
+              "identifier": "scheduler-agent-okA"
+            }
+          ],
+          "jobDependencies": [
+            {
+              "jobIdentifier": "scheduler-agent-trigger"
+            },
+            {
+              "jobIdentifier": "scheduler-agent-okA",
+              "logicalGrouping": {
+                "and": [
+                  {
+                    "identifier": "scheduler-agent-trigger"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
