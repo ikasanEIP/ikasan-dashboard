@@ -1,11 +1,11 @@
-# An already running dashboard + datastore. Nothing is started by the harness.
+# An already running dashboard + datastore, used as they are: nothing is started, wiped or restarted.
 #
 # Point the harness at it with env vars, e.g.
-#   HARNESS_ENV=external HARNESS_DASHBOARD_URL=http://myhost:9090 HARNESS_BACKEND=solr \
-#   HARNESS_SOLR_URL=http://myhost:8983/solr npx playwright test
+#   HARNESS_DASHBOARD_URL=http://myhost:9090 HARNESS_BACKEND=solr HARNESS_SOLR_URL=http://myhost:8983/solr \
+#   mvn verify -Dharness.env=external
 #
-# Seeding an external environment WIPES its datastore, so it is off by default here.
-# Note the dashboard caches scheduler state in memory: if you do seed, restart the dashboard afterwards.
+# Seeding is off: tests that expect the baseline dataset do not hold here. To wipe and seed an installed dashboard's
+# datastore before every run, and restart the dashboard and its agent, use remote-mongo or remote-solr.
 compose:
   enabled: false
 seed:

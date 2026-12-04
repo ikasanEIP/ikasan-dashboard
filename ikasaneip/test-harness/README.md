@@ -9,7 +9,7 @@ End-to-end tests for the Ikasan Dashboard, written with **Playwright for Java** 
 
 ## Prerequisites
 
-- Docker. The harness runs `docker compose` itself.
+- Docker. The harness runs `docker compose` itself. (Without Docker, see [Without Docker](#without-docker).)
 - Java 25 and Maven.
 - The dashboard jar. `-am` builds it, or build it once yourself:
   ```
@@ -106,7 +106,7 @@ End-to-end runs write a [Reporting Labs](https://reportinglabs.dev) report: **`t
 Settings are layered; later layers win (`config/ConfigLoader`):
 
 1. `config/harness.default.yaml`. Every setting is documented here. (A project without one gets the copy bundled in the harness jar; likewise the environment files.)
-2. `config/environments/<env>.yaml`, where the env comes from `-Dharness.env` or `HARNESS_ENV`: `compose-mongo` (default), `compose-solr`, `hybrid-*` and `local-*` (see [Your own MongoDB and Solr](#your-own-mongodb-and-solr)), or `external`.
+2. `config/environments/<env>.yaml`, where the env comes from `-Dharness.env` or `HARNESS_ENV`: `compose-mongo` (default), `compose-solr`, `hybrid-*` and `local-*` (see [Your own MongoDB and Solr](#your-own-mongodb-and-solr)), or `remote-*` and `external` (see [Without Docker](#without-docker)).
 3. `config/harness.yaml`. Optional: the project's own settings, for every environment (see [Running on your own data](#running-on-your-own-data)).
    Then `config/local.yaml`. Optional and git-ignored: one person's settings.
 4. `-Dharness.<section>.<key>=value`, for example `-Dharness.dashboard.url=http://host:9090`.
@@ -159,7 +159,7 @@ The wipe keeps the marker, and `capture` leaves it out. Personas (users and role
 **Before a run**, the harness checks the datastore and says in words what is wrong: it cannot connect or log in, there is no Atlas Search, the core does not exist or was not made from the Ikasan configset. The server's version is logged, and shown on every test in the report (`mongo version`, `solr version`), so a report says what it was run against.
 
 **Credentials** come from the environment (`HARNESS_MONGO_URI`, `HARNESS_SOLR_USERNAME`, `HARNESS_SOLR_PASSWORD`), not from files in the repository. The harness passes them to the dashboard in its environment, never on a command line, and leaves them out of its messages.
-- *TLS:* for MongoDB, in the connection string (`tls=true&tlsCAFile=...`). For Solr over HTTPS with a private certificate authority, the JVMs need a trust store: `-Djavax.net.ssl.trustStore=...` for the harness (failsafe's `argLine`) and in `dashboardProcess.jvmArgs` for the dashboard.
+- *TLS:* for MongoDB, `tls=true` in the connection string (Atlas's `mongodb+srv` turns it on itself). The Java driver ignores `tlsCAFile`: with a private certificate authority, MongoDB, like Solr over HTTPS, needs a JVM trust store: `-Djavax.net.ssl.trustStore=...` for the harness (in `MAVEN_OPTS`, or failsafe's `argLine`) and in `dashboardProcess.jvmArgs` for the dashboard.
 
 **The dashboard**
 - *`hybrid-*`:* the dashboard container is started against your datastore. An address on this machine (`localhost`) is passed to the container as `host.docker.internal`.
@@ -190,15 +190,64 @@ When writing tests:
 - wait through `Timeouts` (`Timeouts.seconds(30)`), never a bare `Duration`;
 - check notifications with `Vaadin.expectNotification`, not by locating `vaadin-notification-card`.
 
-### External environments
+### Without Docker
 
-Use this to test a dashboard you started yourself:
+Three environments use no Docker at all. They differ in who runs the dashboard and the scheduler agent:
 
-```bash
-mvn -Pall,e2e verify -pl test-harness -Dharness.env=external -Dharness.dashboard.url=http://host:9090 -Dharness.backend=solr
-```
+| Environment | The dashboard | The datastore | The job plans' agents | Seeded |
+|---|---|---|---|---|
+| `local-mongo`, `local-solr` | the harness runs the jar as a local Java process | yours | the fake agent, in the harness JVM | yes |
+| `remote-mongo`, `remote-solr` | yours, installed and running | the one it uses | yours, real, on the dashboard's host | yes |
+| `external` | yours, installed and running | the one it uses | the fake agent, unless set otherwise | no |
 
-Seeding is off by default for `external` because it wipes the datastore. If you enable it, the security documents are preserved, and you must restart the dashboard after seeding. The harness only wipes, or writes personas to, a datastore it has claimed (see [Your own MongoDB and Solr](#your-own-mongodb-and-solr)).
+`remote-*` is the one for a customer without Docker: an installed dashboard, its MongoDB Atlas or Solr, and its scheduler agent, **set aside for testing**. The harness starts nothing; every run reloads the datastore and restarts the dashboard and the agent with the project's own commands. `customer-template/README.md` ("Without Docker") is the customer's guide; this section is how it works.
+
+**Settings.** `config/environments/remote-*.yaml` sets: `compose.enabled` and `dashboardProcess.enabled` false, `seed.enabled` true, the dashboard's security documents in `seed.preserveTypes` (as `external`), `scheduler.agent: real`, `scheduler.planAgents: keep`, and an empty `scheduler.realAgentUrl` (an agent may register with any url). The project gives the rest, the urls and credentials in the environment:
+
+| Setting | What it is |
+|---|---|
+| `dashboard.url`, `username`, `password`, `restUsername`, `restPassword` | the installed dashboard and the user the tests log in as (browser, and `/authenticate`) |
+| `ssh.host`, `ssh.user`, `ssh.port` | the dashboard's host and the user to log in as. The harness speaks ssh itself (JSch, `support/HostCommand`): no ssh client is needed, and nothing is ever asked. Empty `host`: the commands run in this machine's shell (`sh -c`, `cmd /c` on Windows) |
+| `ssh.password` or `ssh.identityFile` | the user's password (written `ENC(...)`), or a private key on this machine (OpenSSH or PEM, no passphrase, `~` expanded). Each is offered once: a wrong one fails at once |
+| `ssh.knownHosts` | the known_hosts file the host's key is checked against (default `~/.ssh/known_hosts`). An unknown or changed host key is refused |
+| `secrets.privateKeyLocation` | the private key (PEM, PKCS#8) that decrypts every `ENC(...)` setting, see below |
+| `dashboard.stopCommand`, `dashboard.startCommand` | run on that host, e.g. `cd /opt/ikasan/dashboard && ./ikasan.sh stop-dashboard` and `... start-dashboard` |
+| `dashboard.statusCommand`, `dashboard.runningPattern` | optional and better: e.g. `cd /opt/ikasan/dashboard && ./ikasan.sh ps`, and a regular expression found in its output while the dashboard's process runs (`ikasan-dashboard running on PID`) |
+| `scheduler.agentStopCommand`, `agentStartCommand`, `agentStatusCommand`, `agentRunningPattern` | the agent's, the same way |
+| `dashboard.restartCommand`, `scheduler.agentRestartCommand` | instead of a stop and a start: one command each, a program and its arguments run on this machine without a shell (comma separated in the environment) |
+| `dashboard.restartTimeoutSeconds` | how long a restart may take, the dashboard's and the agent's (default 300, scaled by `run.timeoutScale`) |
+| `solr.*` or `mongo.*` | the datastore the dashboard uses. `solr.username` empty: no authentication header |
+| `seed.allowWipe` | that datastore's name, once: see below |
+| `run.ignoreHttpsErrors` | the browser accepts a dashboard certificate it cannot check |
+
+**A run** (`support/Baseline`, `junit/HarnessSession`, `support/RestartCommand`):
+1. A datastore whose name looks like production is refused. A seeded installed dashboard with no way to restart it (neither a stop and a start command, nor a restart command) stops the run here, before anything is wiped: the dashboard keeps job plans, agents and modules in memory, and would go on serving what the wipe removes.
+2. StoreGuard decides whether the datastore may be wiped (see [Your own MongoDB and Solr](#your-own-mongodb-and-solr)). An installed dashboard's datastore is never empty (it holds the dashboard's users and setup), so the first time it is refused, with the `seed.allowWipe` line to add; the run then claims it.
+3. The wipe keeps the security documents and the marker; the dataset is loaded (and, on MongoDB, the indexes and the Atlas Search index applied).
+4. The dashboard is restarted (`RestartCommand.restartDashboard`).
+   - *Stop, then start, with a status command:* the stop command runs to its end. `ikasan.sh` only signals the process and returns, so the harness then waits until the status command no longer finds the process (`runningPattern`, asked every 3 seconds) and `/actuator/health` no longer reports UP. It runs the start command once, and waits until health reports UP; if meanwhile the status shows the process not running, the run stops at once (it did not start, or died while starting).
+   - *Stop, then start, without one:* after the stop, the harness waits until health no longer reports UP, runs the start command, and while the dashboard is not up and the last start has ended, runs it again every 20 seconds: a start while the old process is still exiting is refused ("already running, will not start"), and a later one starts it.
+   - A stop or start that exits non-zero, a dashboard still running or answering after its stop, or one not up within `restartTimeoutSeconds`, fails the run with what the commands printed.
+   - *One restart command:* the harness polls `/actuator/health` from the moment it starts, and the restart counts once health has left UP and come back. A command that fails, that ends without the dashboard ever stopping, or a dashboard not back in time, fails the run.
+   - Either way a command still running once the dashboard is up (an ssh session held open by a process it started without redirecting its output) is left running. What the commands printed is kept in `target/restart-dashboard.log`.
+5. Once the dashboard is up, the agent is restarted the same way (output in `target/restart-agent.log`): the wipe removed the agents' registrations, and an agent registers itself with the dashboard when it starts, so its registration is what "up" means. With its status command the harness waits after the stop until its process has gone and starts it once; without, its stop is not waited for and its start is run again every 20 seconds until the agents have registered.
+6. The harness waits until every agent the plans of `data/jobplans` name is registered (`PlanBundle.agentsNeeded`; `scheduler.agentName` when there are no plans). A timeout names the agents missing.
+7. The tests run. The job plans are uploaded as they are (`planAgents: keep`), so their jobs run on the agents they name, and the scripts their commands call must be on those agents' host. Tests that need the fake agent, or this repository's fixtures, are skipped; see [Your own job plans](#your-own-job-plans) for what a run scenario checks on a real agent.
+
+**Check first.** `mvn -q exec:java -Dexec.args="check" -Dharness.env=remote-solr` changes nothing and restarts nothing. Besides the datastore (it answers, its version, whether a run may wipe it), for an installed dashboard it reports: `/actuator/health`, the REST login, whether ssh logs in to `ssh.host` (it runs `true` there), what the status commands print and whether the running patterns find the dashboard and agent running (they are up, so a pattern that does not match is wrong), the stop and start commands a run would use (not run), and whether each agent the plans need is registered. `validate` lists those agents too (`agents        the job plans run on [...]`), and reports a seeded installed dashboard with no way to restart it, a stop command without its start command, a status command without its pattern, a pattern that is not a regular expression, and an `ssh.identityFile` that does not exist. `stack up|down` refuses an environment without Docker.
+
+**What the machine running the tests needs.** Java 25, Maven, a browser for Playwright (see "Without internet" under [Running on your own data](#running-on-your-own-data)), and access to the dashboard's url, the datastore, and ssh on the dashboard's host (no ssh client is needed). Nothing connects back to it: there is no fake agent or fake module in `remote-*`, so no port on it needs to be open. The dashboard's `/actuator/health` must answer without a login, as it does by default.
+
+**Encrypted settings.** Any setting may be written `ENC(...)` (`config/Encryption`), as Ikasan modules encrypt their properties (the Ikasan developer guide, "Encrypting Clear Text Passwords": jasypt-spring-boot's asymmetric encryptor). The value is the UTF-8 text encrypted with an RSA public key (`Cipher` `RSA`, PKCS#1 padding), Base64 encoded. `ConfigLoader` decrypts every one after the layers are merged, with `secrets.privateKeyLocation`: a PEM private key in PKCS#8 form, as `openssl genpkey -algorithm RSA` writes it. A setting written `ENC(...)` with no key, or the wrong one, stops the run, naming the setting and never its value. `mvn -q exec:java -Dexec.args="encrypt <public-key.pem>"` makes a value: it reads it from the console without showing it, or from the first line of the input, never from the command line. Values and key pairs are interchangeable with Ikasan modules': checked both ways against jasypt-spring-boot 3.0.3, with a key pair made by `openssl`.
+
+**HTTPS with a private certificate authority.** The harness's own calls use the JVM's trust store (`-Djavax.net.ssl.trustStore=...` in `MAVEN_OPTS`); the browser does not, so install the authority where the machine's browsers trust it, or set `run.ignoreHttpsErrors: true`.
+
+**`external`** uses an installed dashboard exactly as it is: nothing is wiped, loaded or restarted, so only tests that do not depend on the dataset can pass. Seeding it (`seed.enabled: true`) behaves as `remote-*` does: it needs a way to restart the dashboard, and the datastore must be claimed.
+
+**How `remote-*` was checked.** On a machine with Docker, the compose stack stood in for the installed system (Solr or MongoDB Atlas Local, the dashboard, and the real agent container renamed `orders-agent` with the template plan's two scripts), and the template was run against it with `-Dharness.env=remote-solr` and `remote-mongo`.
+- The stop, status and start sequence was run, with and without status commands, with commands that behave as `ikasan.sh` does: `docker kill -s TERM` returns at once, `docker start` does nothing while the container is still there, and `docker inspect` is the status.
+- ssh was checked against a throwaway OpenSSH server container, with a fake `ikasan.sh` (`stop-dashboard` signals a process that takes 3 seconds to exit, `start-dashboard` refuses while it is there, `ps` prints its state): login with an `ENC(...)` password and with a key, the stop, status and start sequence over ssh, and a wrong password, a wrong key, an unknown host key and a missing known_hosts file failing at once.
+- Not checked: the two together (a dashboard really stopped and started over ssh), the customer's own `ikasan.sh`, SolrCloud, and a remote Atlas cluster.
 
 ## Running on your own data
 
@@ -223,7 +272,7 @@ mvn verify -Dharness.env=compose-solr
   The main jar also carries, under `harness-defaults/`, what a project need not supply: `config/harness.default.yaml` and the environments, the docker stack (`docker/**`), the Mongo index definitions and the Solr configset.
   A file of the same path in the project wins (`ConfigLoader#resolveOrDefault`). Otherwise the bundled copy is used, unpacked to `target/harness-defaults/` because docker mounts real files.
 - **What is never bundled.** Baseline data, personas, job plans and expectations are read from the project only. This repository's baseline cannot leak into another project's run.
-- **The dashboard under test.** The template fetches `org.ikasan:ikasan-dashboard` at `ikasan.version` from the Maven repository. To use a jar on disk: `-Ddashboard.jar=/path/to.jar -Ddashboard.copy.skip=true`.
+- **The dashboard under test.** With Docker (and `local-*`), the template fetches `org.ikasan:ikasan-dashboard` at `ikasan.version` from the Maven repository. To use a jar on disk: `-Ddashboard.jar=/path/to.jar -Ddashboard.copy.skip=true`. Without Docker (`remote-*`, `external`), the dashboard is the installed one, and the template's profiles of the same names skip the jar.
   Keep the harness and the dashboard at the same version: the harness finds elements by that dashboard's ids.
 - **Which tests run.** Only the **portable** tests (`harness.include=portable`, set in the template): those that take every input and expected value from the project's expectation files. A test whose file the project does not have is skipped, so a project writes only the files it wants checked.
 
@@ -244,7 +293,8 @@ mvn verify -Dharness.env=compose-solr
 - **Getting data.** Write NDJSON by hand, or capture it from an environment that has it: `mvn -q exec:java -Dexec.args="capture my-dataset wiretap,error"` (see Datasets). Captured data is the project's to review before it is committed.
 - **Where the data goes.** Nowhere: the stack, the report (`target/reporting-labs/index.html`), its screenshots and traces are all local, and they do contain the project's data.
 - **Your own MongoDB and Solr.** The `hybrid-*` and `local-*` environments run against datastores you already run, in a database and a core set aside for testing: see [Your own MongoDB and Solr](#your-own-mongodb-and-solr).
-- **Without docker hub.** `compose.images` (in `config/harness.yaml`) names the same images in another registry. Without docker at all, use the `local-mongo` / `local-solr` environments.
+- **Without docker hub.** `compose.images` (in `config/harness.yaml`) names the same images in another registry.
+- **Without Docker at all.** `remote-mongo` / `remote-solr` run against an installed dashboard, its datastore and its real agent; `local-mongo` / `local-solr` run the dashboard jar as a local process. See [Without Docker](#without-docker).
 - **Without internet.** Playwright downloads its browser on first use. Install it once where there is access and set `PLAYWRIGHT_BROWSERS_PATH` to that directory, with `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1`.
 - **Publishing the harness.** `mvn -Pall,e2e install -pl test-harness -Dharness.skip=true` installs both jars locally; `deploy` publishes them. The module is only in the build with the `e2e` profile, so the Travis deploy jobs (snapshots from the maintained branches, releases from tags) name it: `-Pall,e2e`.
 
@@ -262,7 +312,7 @@ The template carries skills an AI agent can follow to write expectations for a p
   ```
   The output is YAML, so a grid row can be copied into an expectations file as it is; `--json` gives JSON.
 - **`validate` is the agent's check after every file.** Besides the formats, it now reports a search row that is not an event of the dataset (a made-up value, or a dataset that changed), and it checks each run scenario against its plan.
-- **The skills:** `write-search-expectations` (a dataset), `write-job-plan-runs` (a job plan: happy path, failure and recovery, AND and OR, parameters, derived from what each job waits for), `write-access-expectations` (personas) and `check-and-run`.
+- **The skills:** `set-up-the-harness` (asks for every setting of the way the project runs, Docker or not, and writes the ones that are not secret; `SkillsTest` checks that it names every setting of `harness.default.yaml`), `write-search-expectations` (a dataset), `write-job-plan-runs` (a job plan: happy path, failure and recovery, AND and OR, parameters, derived from what each job waits for), `write-access-expectations` (personas) and `check-and-run`.
   - They tell the agent to **ask the person** where the data cannot say what is intended: which failures matter, who may see what.
   - `check-and-run` forbids editing an expectation to make a test pass. A failure is first classified: the expectation was wrong about the data, or the dashboard did something else (a finding, left failing), or it cannot be told (ask).
 - **Kept true by `SkillsTest`:** the commands and expectation files the skills name exist; their job plan examples parse against the template's sample plan with the real parser; their search examples only use events of the sample dataset; the list of dashboard views they carry is this repository's own.
@@ -272,9 +322,12 @@ The template carries skills an AI agent can follow to write expectations for a p
 A project can bring its own scheduler job plans and say what must happen when they run (`scheduler/JobPlanRunIT`, portable).
 
 ```
-data/jobplans/NIGHTLY-SETTLEMENT.zip        # a plan as a dashboard exports it (plain, not "with tokens"), or unpacked
+data/jobplans/NIGHTLY-SETTLEMENT.zip        # a plan as a dashboard exports it (plain, not "with tokens"),
+data/jobplans/DAILY-ORDERS/                 # or unpacked: context/<PLAN>.json, jobs/<type>/<job>.json
 expectations/scheduler/plan-runs/*.yaml     # the runs: any number of files, e.g. one per plan
 ```
+
+A folder is a plan when it holds `context/`; the harness zips it when it uploads it (`target/jobplans/`). When a plan is there both ways, the folder is used. The template's sample plan is unpacked: a change to a job then shows line by line in a review.
 
 - **Every plan is uploaded** through the Job Plans grid, and its jobs must be provisioned to their agents. This needs no expectations (`scheduler.checkEveryPlan`).
 - **Each scenario is one run** of an instance of its plan:
@@ -322,10 +375,10 @@ expectations/scheduler/plan-runs/*.yaml     # the runs: any number of files, e.g
 - **What runs the jobs.**
   - *The fake agent* (default). No command is run. The harness registers itself as **every agent the plans name**, and a job ends as the scenario says. Set `scheduler.fakeOutcomes: succeed` (the template does), so that a job no scenario mentions succeeds: the default reads `exit 3` and `sleep 300` in command lines, which only suits this repository's fixtures.
     This tests the **plan**: dependencies, order, parameters, recovery. It does not test the scripts.
-  - *A real agent* (`-Dharness.scheduler.agent=real`). The commands really run, on the stack's one agent container (see [Agent modes](#agent-modes-scheduleragent) for what it needs).
-    - A plan that names several agents is uploaded with every job moved to that one agent (`JobPlans.zip(plan, agent)`).
+  - *A real agent.* The commands really run: on the stack's one agent container (`-Dharness.scheduler.agent=real`, see [Agent modes](#agent-modes-scheduleragent)), or on an installed dashboard's own agents (`remote-*`, see [Without Docker](#without-docker)).
+    - On the container, a plan that names several agents is uploaded with every job moved to that one agent (`scheduler.planAgents: one`, `JobPlans.zip(plan, agent)`). On installed agents the plan is uploaded as it is (`planAgents: keep`), and every agent it names must be registered.
     - Scenarios that decide outcomes (`outcomes`, `outcome`, `complete`) are skipped, `fire` submits the job by hand, and `before` and `sent` are not checked (the harness cannot see what a real agent was sent).
-    - The commands need their scripts. A project adds them to the container with a `docker/compose.agent.yml`, which is merged over the stack's compose file. Write its paths with `${HARNESS_ROOT}` (the project's folder), because compose resolves relative paths against the stack's own file:
+    - The commands need their scripts: on an installed agent, on its host; on the container, a project adds them with a `docker/compose.agent.yml`, which is merged over the stack's compose file. Write its paths with `${HARNESS_ROOT}` (the project's folder), because compose resolves relative paths against the stack's own file:
       ```yaml
       services:
         scheduler-agent:
@@ -425,7 +478,7 @@ The scheduler tests run job plan instances end to end: upload a plan, create an 
 | Mode | What runs the jobs | Use |
 |---|---|---|
 | `fake` (default) | `scheduler/FakeSchedulerAgent`, an HTTP server inside the harness JVM | fast and deterministic; outcomes can be scripted |
-| `real` | the Ikasan `scheduler-agent` jar in a container (compose service `scheduler-agent`, profile `agent`) | real commands, real logs, kill |
+| `real` | the Ikasan `scheduler-agent` jar in a container (compose service `scheduler-agent`, profile `agent`), or an installed dashboard's own agents (`remote-*`) | real commands, real logs, kill |
 | `none` | nothing | job plans can be managed, but command jobs never run |
 
 **Fake agent.** `HarnessSession` starts it after the baseline and registers it with the dashboard as a `SCHEDULER_AGENT` module at `http://host.docker.internal:18090/scheduler-agent` (an agent must be registered before an instance is created: the instance keeps the agents' urls).
@@ -444,6 +497,8 @@ The scheduler tests run job plan instances end to end: upload a plan, create an 
 - Its log is in the container: `docker exec ikasan-harness-scheduler-agent-1 cat /tmp/agent/logs/application.log`; job output is under `/tmp/agent/process-logs`.
 - Tests tagged `real-agent` only run in this mode.
 - In the other modes the harness removes a `scheduler-agent` container left from an earlier real run: it would keep re-registering itself under the same name and take the jobs away from the fake agent.
+
+**Installed agents** (`remote-*`). The same mode, `real`, on an installed dashboard's own agents, which the harness neither starts nor stops: after the dashboard's restart it stops and starts them with `scheduler.agentStopCommand` / `agentStartCommand` over ssh (or runs `scheduler.agentRestartCommand`), if set, and waits until every agent the plans name is registered, with any url (`realAgentUrl` empty). See [Without Docker](#without-docker).
 
 ### Job plan fixtures (`data/jobplans/<PLAN>`)
 
@@ -505,7 +560,7 @@ Fixture rules learnt the hard way:
 | `src/main/java/.../scheduler` | `FakeSchedulerAgent`, `SchedulerApi`, `JobPlans` |
 | `src/main/java/.../module` | `FakeIkasanModule`: stands in for integration modules (exclusion resubmit/ignore, replay targets, flows and their states) |
 | `data/jobplans/` | job plan fixtures |
-| `src/main/java/.../cli` | `HarnessCli`: `validate`, `describe`, `check`, `seed`, `stack up`/`down`, `capture`, `export solr-configset`; `Describe` |
+| `src/main/java/.../cli` | `HarnessCli`: `validate`, `describe`, `check`, `seed`, `stack up`/`down`, `capture`, `export solr-configset`, `encrypt`; `Describe` |
 | `docs/views/` | what is tested, view by view: one README per dashboard view and area (see [Coverage](#coverage)) |
 | `customer-template/` | a project that runs the harness binary on its own data (see [Running on your own data](#running-on-your-own-data)), with `AGENTS.md` and `skills/` for AI agents |
 | `src/test/java/.../it` | the end-to-end tests (`*IT`, run by failsafe) |

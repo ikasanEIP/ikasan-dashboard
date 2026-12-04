@@ -113,8 +113,18 @@ public final class HarnessSession implements AutoCloseable
                     new Compose(config).upAgent();
                 }
                 // the agent registers itself (with its flows) on start; wait for that rather than overwrite it
-                schedulerApi.awaitAgentRegistered(scheduler.agentName(), scheduler.realAgentUrl(), Timeouts.of(java.time.Duration.ofMinutes(2)));
-                logger.info("real scheduler agent '{}' registered at {}", scheduler.agentName(), scheduler.realAgentUrl());
+                // plans uploaded as they are (planAgents: keep) need every agent they name
+                java.util.Set<String> agents = org.ikasan.testharness.scheduler.PlanBundle.agentsNeeded(scheduler);
+                if (!config.compose().enabled() && !skipBaseline && config.seed().enabled())
+                {
+                    // an installed agent (remote-*): the wipe removed its registration, and it registers on start
+                    org.ikasan.testharness.support.RestartCommand.restartAgent(config,
+                        () -> schedulerApi.missingAgents(agents, scheduler.realAgentUrl()).isEmpty());
+                }
+                schedulerApi.awaitAgentsRegistered(agents, scheduler.realAgentUrl(),
+                    Timeouts.of(java.time.Duration.ofSeconds(Math.max(120, config.dashboard().restartTimeoutSeconds()))));
+                logger.info("real scheduler agents {} registered{}", agents,
+                    scheduler.realAgentUrl().isBlank() ? "" : " at " + scheduler.realAgentUrl());
             }
         }
 
@@ -247,7 +257,9 @@ public final class HarnessSession implements AutoCloseable
             .setViewportSize(1600, 1000)
             .setAcceptDownloads(true)
             // the dashboard shows times in the browser's zone (captured at login); pin it so expectations are exact
-            .setTimezoneId(config.run().zone().getId());
+            .setTimezoneId(config.run().zone().getId())
+            // opt-in: a dashboard certificate the browser cannot check (run.ignoreHttpsErrors)
+            .setIgnoreHTTPSErrors(config.run().ignoreHttpsErrors());
         if (storageState != null)
         {
             options.setStorageState(storageState);

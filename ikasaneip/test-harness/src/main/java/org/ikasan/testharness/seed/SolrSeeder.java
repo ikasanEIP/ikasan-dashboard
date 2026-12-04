@@ -36,15 +36,20 @@ public class SolrSeeder implements Seeder
         HarnessConfig.Solr solr = config.solr();
         this.root = solr.url().replaceAll("/$", "");
         this.base = root + "/" + solr.core();
-        this.auth = "Basic " + Base64.getEncoder()
+        // a Solr without authentication: no username, no header
+        this.auth = solr.username() == null || solr.username().isBlank() ? null : "Basic " + Base64.getEncoder()
             .encodeToString((solr.username() + ":" + solr.password()).getBytes(StandardCharsets.UTF_8));
+    }
+
+    private HttpRequest.Builder authorised(HttpRequest.Builder builder)
+    {
+        return auth == null ? builder : builder.header("Authorization", auth);
     }
 
     private JsonNode request(String path, Object body)
     {
-        HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(base + path))
+        HttpRequest.Builder b = authorised(HttpRequest.newBuilder(URI.create(base + path)))
             .timeout(Timeouts.of(Duration.ofMinutes(2)))
-            .header("Authorization", auth)
             .header("Content-Type", "application/json");
         b = body == null ? b.GET() : b.POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(body)));
         try
@@ -166,8 +171,8 @@ public class SolrSeeder implements Seeder
     {
         try
         {
-            HttpResponse<String> res = http.send(HttpRequest.newBuilder(URI.create(url)).timeout(Timeouts.seconds(30))
-                .header("Authorization", auth).GET().build(), HttpResponse.BodyHandlers.ofString());
+            HttpResponse<String> res = http.send(authorised(HttpRequest.newBuilder(URI.create(url))).timeout(Timeouts.seconds(30))
+                .GET().build(), HttpResponse.BodyHandlers.ofString());
             if (res.statusCode() >= 300)
             {
                 throw new IllegalStateException("HTTP " + res.statusCode() + (res.statusCode() == 401 ? " (not authorised)" : ""));

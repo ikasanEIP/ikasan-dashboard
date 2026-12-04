@@ -2,12 +2,19 @@
 <!--
     Runs the Ikasan Dashboard test harness on this project's own data.
 
+    With docker: the harness starts a throwaway datastore and dashboard itself.
         mvn verify                                  MongoDB (default)
         mvn verify -Dharness.env=compose-solr       Solr
+
+    Without docker: an installed dashboard, its datastore and its scheduler agent, set aside for testing. The harness
+    wipes and loads the datastore, then restarts the dashboard and the agent with your commands (config/harness.yaml).
+        mvn -q exec:java -Dexec.args="check" -Dharness.env=remote-solr    can it be used? changes nothing
+        mvn verify -Dharness.env=remote-solr        (or remote-mongo)
+
         mvn exec:java -Dexec.args="validate"        check this project's files without starting anything
 
-    The harness starts a throwaway datastore and dashboard with docker, loads data/baseline, runs the portable tests
-    against expectations/, and writes target/reporting-labs/index.html. See README.md.
+    A run loads data/baseline, runs the portable tests against expectations/, and writes
+    target/reporting-labs/index.html. See README.md.
 -->
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
@@ -24,7 +31,13 @@
              dashboard's element ids) -->
         <ikasan.version>5.0.0-SNAPSHOT</ikasan.version>
 
-        <!-- compose-mongo | compose-solr (docker), local-mongo | local-solr (no docker, see README.md) -->
+        <!-- with docker:    compose-mongo | compose-solr (the harness starts everything), hybrid-mongo | hybrid-solr
+                              (the dashboard in docker, on your own datastore)
+             without docker: remote-mongo | remote-solr (an installed dashboard, datastore and agent),
+                              local-mongo | local-solr (the harness runs the dashboard jar, on your own datastore),
+                              external (an installed dashboard used as it is: nothing seeded)
+             See README.md. An environment without docker that runs no dashboard jar also needs
+             dashboard.copy.skip=true: the remote-* profiles below set it when the environment is given with -D. -->
         <harness.env>compose-mongo</harness.env>
         <!-- portable: the tests that take all their data from this project. Narrow with e.g. portable,search -->
         <harness.include>portable</harness.include>
@@ -171,4 +184,44 @@
             </plugin>
         </plugins>
     </build>
+
+    <profiles>
+        <!-- an installed dashboard: no dashboard jar to fetch -->
+        <profile>
+            <id>remote-mongo</id>
+            <activation>
+                <property>
+                    <name>harness.env</name>
+                    <value>remote-mongo</value>
+                </property>
+            </activation>
+            <properties>
+                <dashboard.copy.skip>true</dashboard.copy.skip>
+            </properties>
+        </profile>
+        <profile>
+            <id>remote-solr</id>
+            <activation>
+                <property>
+                    <name>harness.env</name>
+                    <value>remote-solr</value>
+                </property>
+            </activation>
+            <properties>
+                <dashboard.copy.skip>true</dashboard.copy.skip>
+            </properties>
+        </profile>
+        <profile>
+            <id>external</id>
+            <activation>
+                <property>
+                    <name>harness.env</name>
+                    <value>external</value>
+                </property>
+            </activation>
+            <properties>
+                <dashboard.copy.skip>true</dashboard.copy.skip>
+            </properties>
+        </profile>
+    </profiles>
 </project>

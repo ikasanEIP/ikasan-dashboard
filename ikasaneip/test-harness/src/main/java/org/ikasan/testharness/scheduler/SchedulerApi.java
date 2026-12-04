@@ -67,25 +67,72 @@ public class SchedulerApi
 
     /**
      * Wait until an agent has registered itself (module metadata, read with
-     * {@code GET /rest/data-sharing/module-metadata}) with the given url. The real agent registers itself on start.
+     * {@code GET /rest/data-sharing/module-metadata}) with the given url, or with any url when it is blank. The real
+     * agent registers itself on start.
      */
     public void awaitAgentRegistered(String name, String url, Duration timeout)
     {
-        waitFor(() -> {
-            HttpResponse<String> res = api.call("GET", "/rest/data-sharing/module-metadata?moduleNames=" + enc(name), null);
-            if (res.statusCode() != 200)
+        awaitAgentsRegistered(java.util.Set.of(name), url, timeout);
+    }
+
+    /**
+     * Wait until every one of the agents has registered itself, with the given url or, when it is blank, any url.
+     * A timeout names the agents still missing.
+     */
+    public void awaitAgentsRegistered(java.util.Collection<String> names, String url, Duration timeout)
+    {
+        long deadline = System.nanoTime() + timeout.toNanos();
+        while (true)
+        {
+            Map<String, String> missing = missingAgents(names, url);
+            if (missing.isEmpty())
             {
-                return "HTTP " + res.statusCode();
+                return;
             }
-            for (JsonNode module : JSON.readTree(res.body()).path("data"))
+            if (System.nanoTime() >= deadline)
             {
-                if (name.equals(module.path("name").asString()))
-                {
-                    return module.path("url").asString();
-                }
+                throw new AssertionError("scheduler agents not registered with the dashboard within " + timeout
+                    + (url == null || url.isBlank() ? "" : " at " + url) + ": " + missing);
             }
-            return "<not registered>";
-        }, url, "registration of agent " + name, timeout);
+            sleep(1000);
+        }
+    }
+
+    /**
+     * The agents not registered (with the given url, or any when it is blank), each with what was found instead.
+     * Empty when every one is.
+     */
+    public Map<String, String> missingAgents(java.util.Collection<String> names, String url)
+    {
+        Map<String, String> missing = new java.util.TreeMap<>();
+        for (String name : names)
+        {
+            String registered = registeredUrl(name);
+            boolean ok = registered != null && (url == null || url.isBlank() || url.equals(registered));
+            if (!ok)
+            {
+                missing.put(name, registered == null ? "<not registered>" : "registered at " + registered);
+            }
+        }
+        return missing;
+    }
+
+    /** The url an agent is registered with, or null when it is not registered. */
+    public String registeredUrl(String name)
+    {
+        HttpResponse<String> res = api.call("GET", "/rest/data-sharing/module-metadata?moduleNames=" + enc(name), null);
+        if (res.statusCode() != 200)
+        {
+            throw new IllegalStateException("GET /rest/data-sharing/module-metadata failed: HTTP " + res.statusCode());
+        }
+        for (JsonNode module : JSON.readTree(res.body()).path("data"))
+        {
+            if (name.equals(module.path("name").asString()))
+            {
+                return module.path("url").asString();
+            }
+        }
+        return null;
     }
 
     // ------------------------------------------------------------------------------------------------- job plans

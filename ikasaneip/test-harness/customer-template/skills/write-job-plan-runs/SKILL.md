@@ -13,7 +13,24 @@ description: Write run scenarios for a job plan under data/jobplans, from the pl
 
 ## What a scenario is for
 
-A scenario runs one instance of the plan and states what must happen. No command is really run: every job succeeds unless your scenario says otherwise. So you are checking the plan's **logic**: the order, what waits for what, what a failure blocks, how it recovers.
+A scenario runs one instance of the plan and states what must happen. With Docker, no command is really run: the harness stands in for the agents, and every job succeeds unless your scenario says otherwise. So you are checking the plan's **logic**: the order, what waits for what, what a failure blocks, how it recovers.
+
+## Without Docker: the plan runs on a real agent
+
+Find out which way the project runs (`skills/check-and-run/SKILL.md`, step 0). Without Docker (`remote-solr`, `remote-mongo`) the plan is uploaded as it is, to an installed dashboard, and its jobs run on the real agents the plan names: **the commands really run**, on the dashboard's host. The same scenario file serves both ways, but on a real agent:
+
+| In a scenario | On a real agent |
+|---|---|
+| `outcomes`, an `outcome` step or a `complete` step | the whole scenario is **skipped**: the commands decide how jobs end |
+| `fire: job` | the job is submitted by hand (an agent fires a scheduled job only when its time comes) |
+| `jobs`, `instance`, `otherJobs`, `notRun` | checked, from the jobs' statuses |
+| `before`, `sent` | **not checked**: the harness cannot read what a real agent was sent |
+
+So write the scenarios exactly as the steps below say, whichever way the project runs. On a real agent the happy path and the parameters scenario run, without their `before` and `sent` checks; the failure, AND and OR scenarios set `outcomes`, so they run with Docker only. Then, without Docker:
+
+- **Tell the person** which scenarios will be skipped on their agent, and that a happy path now also checks the scripts: a script that fails on the agent fails the scenario.
+- The plan's agent names are kept. Each agent the plan names must be registered with the dashboard: `validate` lists them (`agents        the job plans run on [...]`). **Ask the person** whether those agents exist on their test dashboard. Do not rename the agents in the plan.
+- The scripts the plan's commands call must exist on the agent's host. You cannot check that: say so in your report.
 
 ## Steps
 
@@ -66,7 +83,7 @@ Write the list down before writing YAML. Derive it from `waitsFor`.
 ### 3. Write the happy path
 
 ```yaml
-# Runs of the job plan data/jobplans/DAILY-ORDERS.zip. No command is really run: see skills/reference/plan-runs.md.
+# Runs of the job plan data/jobplans/DAILY-ORDERS/. With Docker no command is really run: see skills/reference/plan-runs.md.
 scenarios:
   - name: the day's orders are loaded, then published
     input:
@@ -194,7 +211,7 @@ Run `validate`.
 mvn -q exec:java -Dexec.args="describe"
 ```
 
-The plan must no longer be in `gaps`. Tell the person: the scenarios you wrote, each in one line; what you left out and why. To run them, follow `skills/check-and-run/SKILL.md`.
+The plan must no longer be in `gaps`. Tell the person: the scenarios you wrote, each in one line; what you left out and why; without Docker, which of them are skipped on a real agent and which agents the plan needs. To run them, follow `skills/check-and-run/SKILL.md`.
 
 ## Common mistakes
 
@@ -204,4 +221,5 @@ The plan must no longer be in `gaps`. Tell the person: the scenarios you wrote, 
 - **`complete` for a job whose outcome is not `running`.** It has already finished.
 - **`instance: ENDED` for a plan with `endsByItself: false`.** Such a plan stays `COMPLETE`.
 - **Listing under `notRun` a job that waits for `OR(...)`.** It runs when the other input completes.
+- **Writing scenarios for a real agent only.** Write them all as above: the ones a real agent cannot run are skipped there, and still check the plan with Docker.
 - **One long scenario that checks everything.** Write one scenario per behaviour: a failure then says exactly what broke.

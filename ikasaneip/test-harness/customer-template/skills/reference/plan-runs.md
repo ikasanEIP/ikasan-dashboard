@@ -2,7 +2,9 @@
 
 A file under `expectations/scheduler/plan-runs/` holds scenarios. Each scenario is **one run of one instance** of a job plan: what starts it, how chosen jobs end, what an operator does on the way, and what must have happened.
 
-No command of the plan is really run. The harness stands in for the plan's agents. Every job succeeds unless the scenario gives it another outcome. So a scenario checks the **plan** (what waits for what, what runs after a failure), not the scripts.
+With Docker, no command of the plan is really run. The harness stands in for the plan's agents. Every job succeeds unless the scenario gives it another outcome. So a scenario checks the **plan** (what waits for what, what runs after a failure), not the scripts.
+
+Without Docker (`remote-solr`, `remote-mongo`), the plan runs on the real agents it names, and the commands really run. Then a scenario that sets how jobs end (`outcomes`, `outcome`, `complete`) is skipped, `fire` submits the job by hand, and `before` and `sent` are not checked. Everything else is checked as below.
 
 ```yaml
 scenarios:

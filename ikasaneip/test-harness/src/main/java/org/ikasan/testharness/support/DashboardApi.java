@@ -132,47 +132,73 @@ public class DashboardApi
     /** Poll {@code /actuator/health} until it reports UP or the configured startup timeout passes. */
     public static void waitForDashboard(HarnessConfig config)
     {
-        HttpClient http = HttpClient.newBuilder().connectTimeout(Timeouts.seconds(5)).build();
-        URI uri = URI.create(config.dashboard().url().replaceAll("/$", "") + "/actuator/health");
         long deadline = System.nanoTime() + Timeouts.seconds(config.dashboard().startupTimeoutSeconds()).toNanos();
         String last = "";
         while (System.nanoTime() < deadline)
         {
-            try
+            last = health(config);
+            if (UP.equals(last))
             {
-                HttpResponse<String> res = http.send(HttpRequest.newBuilder(uri).timeout(Timeouts.seconds(10)).build(),
-                    HttpResponse.BodyHandlers.ofString());
-                if (res.statusCode() == 200 && res.body().matches("(?s).*\"status\"\\s*:\\s*\"UP\".*"))
-                {
-                    return;
-                }
-                last = "HTTP " + res.statusCode() + " " + res.body().substring(0, Math.min(300, res.body().length()));
-            }
-            catch (IOException e)
-            {
-                last = e.toString();
-            }
-            catch (InterruptedException e)
-            {
-                Thread.currentThread().interrupt();
-                throw new IllegalStateException(e);
+                return;
             }
             if (DashboardProcess.exited())
             {
                 throw new IllegalStateException("the dashboard process exited while starting; its log ends:\n"
                     + DashboardProcess.logTail(80));
             }
-            try
-            {
-                Thread.sleep(2000);
-            }
-            catch (InterruptedException e)
-            {
-                Thread.currentThread().interrupt();
-                throw new IllegalStateException(e);
-            }
+            pause(2000);
         }
-        throw new IllegalStateException("Dashboard at " + uri + " not healthy after "
+        throw new IllegalStateException("Dashboard at " + healthUri(config) + " not healthy after "
             + config.dashboard().startupTimeoutSeconds() + "s: " + last);
+    }
+
+    /** What {@link #health} returns for a dashboard that reports UP. */
+    public static final String UP = "UP";
+
+    private static final HttpClient HEALTH = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+
+    /**
+     * Ask {@code /actuator/health} once: {@link #UP}, or what was seen instead (an HTTP status and body, or the
+     * connection error). It needs no login.
+     */
+    public static String health(HarnessConfig config)
+    {
+        try
+        {
+            HttpResponse<String> res = HEALTH.send(HttpRequest.newBuilder(healthUri(config)).timeout(Timeouts.seconds(10))
+                .build(), HttpResponse.BodyHandlers.ofString());
+            if (res.statusCode() == 200 && res.body().matches("(?s).*\"status\"\\s*:\\s*\"UP\".*"))
+            {
+                return UP;
+            }
+            return "HTTP " + res.statusCode() + " " + res.body().substring(0, Math.min(300, res.body().length()));
+        }
+        catch (IOException e)
+        {
+            return e.toString();
+        }
+        catch (InterruptedException e)
+        {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static URI healthUri(HarnessConfig config)
+    {
+        return URI.create(config.dashboard().url().replaceAll("/$", "") + "/actuator/health");
+    }
+
+    private static void pause(long millis)
+    {
+        try
+        {
+            Thread.sleep(millis);
+        }
+        catch (InterruptedException e)
+        {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        }
     }
 }

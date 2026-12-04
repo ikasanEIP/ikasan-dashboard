@@ -161,6 +161,11 @@ public record PlanBundle(String plan, List<Job> jobs, List<String> children, Lis
         return files;
     }
 
+    static PlanBundle ofFolder(String plan, Path folder) throws IOException
+    {
+        return of(plan, folderFiles(folder));
+    }
+
     static PlanBundle ofZip(String plan, Path zip) throws IOException
     {
         return of(plan, zipFiles(zip));
@@ -280,6 +285,25 @@ public record PlanBundle(String plan, List<Job> jobs, List<String> children, Lis
     }
 
     /** The agents the plan's jobs run on (not the global event jobs' placeholder agent). */
+    /**
+     * The agents a real-agent run needs registered with the dashboard: with {@code scheduler.planAgents: keep}, every
+     * agent the plans of data/jobplans name (or {@code agentName} when there are no plans); otherwise {@code agentName},
+     * which every plan is moved onto.
+     */
+    public static Set<String> agentsNeeded(org.ikasan.testharness.config.HarnessConfig.Scheduler scheduler)
+    {
+        Set<String> agents = new TreeSet<>();
+        if (scheduler.keepPlanAgents())
+        {
+            plans().forEach(plan -> agents.addAll(read(plan).agents()));
+        }
+        if (agents.isEmpty())
+        {
+            agents.add(scheduler.agentName());
+        }
+        return agents;
+    }
+
     public Set<String> agents()
     {
         Set<String> agents = new TreeSet<>();

@@ -32,6 +32,7 @@
 
     <properties>
         <version.com.microsoft.playwright>1.55.0</version.com.microsoft.playwright>
+        <version.com.github.mwiede.jsch>0.2.17</version.com.github.mwiede.jsch>
         <version.org.mongodb.driver-sync>5.8.1</version.org.mongodb.driver-sync>
         <version.tools.jackson.dataformat.yaml>3.1.0</version.tools.jackson.dataformat.yaml>
         <version.maven-failsafe-plugin>3.5.3</version.maven-failsafe-plugin>
@@ -92,6 +93,13 @@
             <groupId>org.mongodb</groupId>
             <artifactId>mongodb-driver-sync</artifactId>
             <version>${version.org.mongodb.driver-sync}</version>
+        </dependency>
+        <!-- ssh to an installed dashboard's host, to stop and start it (support/HostCommand): with a key or a
+             password, and no ssh client needed on the machine -->
+        <dependency>
+            <groupId>com.github.mwiede</groupId>
+            <artifactId>jsch</artifactId>
+            <version>${version.com.github.mwiede.jsch}</version>
         </dependency>
         <dependency>
             <groupId>tools.jackson.core</groupId>
