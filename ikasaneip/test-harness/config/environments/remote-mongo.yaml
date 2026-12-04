@@ -1,0 +1,42 @@
+# An installed dashboard on MongoDB Atlas, with its real scheduler agent.
+#
+# For a machine without docker: the dashboard, its MongoDB and the scheduler agent are installed and already
+# running, set aside for testing. The harness starts nothing. Every run:
+#   1. checks the MongoDB may be wiped (StoreGuard: never one whose name looks like production; only one it has
+#      claimed - it was empty, or it is named in seed.allowWipe),
+#   2. wipes it, except the dashboard's own users, roles and policies, and loads the baseline dataset,
+#   3. stops the dashboard (dashboard.stopCommand, on the ssh host), waits until it has gone (dashboard.statusCommand
+#      and runningPattern, e.g. ikasan.sh ps) and stops answering, and starts it (dashboard.startCommand),
+#   4. stops and starts the agent the same way (scheduler.agentStopCommand / agentStartCommand), until every agent
+#      the job plans name has registered with the dashboard.
+# Job plans are uploaded as they are: their commands really run on the agent, so their scripts must be there.
+#
+# Give the urls and every credential in the environment, not in a file, e.g.
+#   HARNESS_DASHBOARD_URL=https://dashboard-test.example:9090
+#   HARNESS_DASHBOARD_USERNAME / HARNESS_DASHBOARD_PASSWORD           the browser login
+#   HARNESS_DASHBOARD_RESTUSERNAME / HARNESS_DASHBOARD_RESTPASSWORD   the REST api (/authenticate)
+#   HARNESS_MONGO_URI=mongodb+srv://user:password@cluster.example/   (Atlas, with Atlas Search)
+#   HARNESS_MONGO_DATABASE=ikasan_test
+#   HARNESS_SSH_HOST=dashboard-test.example   HARNESS_SSH_USER=ikasan
+#   HARNESS_SSH_PASSWORD='ENC(...)' with HARNESS_SECRETS_PRIVATEKEYLOCATION=~/.ikasan/harness.pem, or HARNESS_SSH_IDENTITYFILE
+#   HARNESS_DASHBOARD_STOPCOMMAND='cd /opt/ikasan/dashboard && ./ikasan.sh stop-dashboard'
+#   HARNESS_DASHBOARD_STARTCOMMAND='cd /opt/ikasan/dashboard && ./ikasan.sh start-dashboard'
+#   HARNESS_DASHBOARD_STATUSCOMMAND='cd /opt/ikasan/dashboard && ./ikasan.sh ps'
+#   HARNESS_DASHBOARD_RUNNINGPATTERN='ikasan-dashboard running on PID'
+#   HARNESS_SCHEDULER_AGENTSTOPCOMMAND / ...AGENTSTARTCOMMAND / ...AGENTSTATUSCOMMAND / ...AGENTRUNNINGPATTERN
+# (or one command each, run on this machine: dashboard.restartCommand, scheduler.agentRestartCommand)
+# then: mvn -q exec:java -Dexec.args="check"   and   mvn verify -Dharness.env=remote-mongo
+backend: mongo
+compose:
+  enabled: false
+dashboardProcess:
+  enabled: false
+seed:
+  enabled: true
+  # the installed dashboard keeps its own users, roles, policies and platform setup
+  preserveTypes: [securityUser, securityRole, securityPolicy, securityPrincipal, securityAuthenticationMethod, dashboardPlatformSetup]
+scheduler:
+  agent: real
+  planAgents: keep
+  # an agent registers with its own url: any url is accepted
+  realAgentUrl: ""

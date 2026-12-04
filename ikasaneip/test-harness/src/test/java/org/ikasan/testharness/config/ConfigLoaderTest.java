@@ -37,7 +37,7 @@ class ConfigLoaderTest
 
     private static HarnessConfig.Run withTimezone(String timezone)
     {
-        return new HarnessConfig.Run("chromium", true, 0, 30, 10, List.of(), List.of(), true, timezone, 1);
+        return new HarnessConfig.Run("chromium", true, 0, 30, 10, List.of(), List.of(), true, timezone, 1, false);
     }
 
     /** A per-backend suite names its environment, which wins over HARNESS_ENV / -Dharness.env (e.g. "all"). */
@@ -66,6 +66,107 @@ class ConfigLoaderTest
         assertThat(external.compose().enabled()).isFalse();
         assertThat(external.seed().enabled()).isFalse();
         assertThat(external.seed().preserveTypes()).contains("securityUser", "dashboardPlatformSetup");
+    }
+
+    /**
+     * remote-*: an installed dashboard, datastore and agent, without docker. The harness starts nothing, seeds, keeps
+     * the dashboard's own security data, and runs plans on the agents they name.
+     */
+    @Test
+    void remoteEnvironmentsStartNothingAndUseTheInstalledAgents()
+    {
+        for (String env : List.of("remote-mongo", "remote-solr"))
+        {
+            HarnessConfig config = ConfigLoader.load(Map.of("HARNESS_ENV", env), new Properties());
+            assertThat(config.backend()).as(env).isEqualTo(env.endsWith("solr") ? Backend.solr : Backend.mongo);
+            assertThat(config.compose().enabled()).as(env).isFalse();
+            assertThat(config.dashboardProcess().enabled()).as(env).isFalse();
+            assertThat(config.dashboardInstalled()).as(env).isTrue();
+            assertThat(config.seed().enabled()).as(env).isTrue();
+            assertThat(config.seed().preserveTypes()).as(env).contains("securityUser", "dashboardPlatformSetup");
+            assertThat(config.scheduler().real()).as(env).isTrue();
+            assertThat(config.scheduler().keepPlanAgents()).as(env).isTrue();
+            assertThat(config.scheduler().uploadAgent()).as(env + ": plans are uploaded as they are").isNull();
+            assertThat(config.scheduler().realAgentUrl()).as(env).isEmpty();
+            assertThat(config.dashboard().restartCommand()).as(env + ": the project's own").isEmpty();
+        }
+    }
+
+    /** The docker stack's real agent is one container: every job of an uploaded plan is moved onto it. */
+    @Test
+    void theDockerStacksRealAgentTakesEveryJob()
+    {
+        HarnessConfig config = ConfigLoader.load(Map.of("HARNESS_SCHEDULER_AGENT", "real"), new Properties());
+        assertThat(config.scheduler().keepPlanAgents()).isFalse();
+        assertThat(config.scheduler().uploadAgent()).isEqualTo("scheduler-agent");
+        assertThat(ConfigLoader.load(Map.of(), new Properties()).scheduler().uploadAgent()).as("fake agent").isNull();
+    }
+
+    /** Restart commands are lists: in the environment, comma separated. */
+    @Test
+    void restartCommandsComeFromTheEnvironment()
+    {
+        HarnessConfig config = ConfigLoader.load(Map.of("HARNESS_ENV", "remote-solr",
+            "HARNESS_DASHBOARD_RESTARTCOMMAND", "sudo,systemctl,restart,ikasan-dashboard",
+            "HARNESS_SCHEDULER_AGENT_RESTART_COMMAND", "ssh, agent-host, sudo systemctl restart ikasan-agent",
+            "HARNESS_DASHBOARD_RESTART_TIMEOUT_SECONDS", "600",
+            "HARNESS_RUN_IGNOREHTTPSERRORS", "true",
+            "HARNESS_RUN_TIMEOUTSCALE", "1.5"), new Properties());
+        assertThat(config.dashboard().restartCommand()).containsExactly("sudo", "systemctl", "restart", "ikasan-dashboard");
+        assertThat(config.scheduler().agentRestartCommand())
+            .containsExactly("ssh", "agent-host", "sudo systemctl restart ikasan-agent");
+        assertThat(config.dashboard().restartTimeoutSeconds()).isEqualTo(600);
+        assertThat(config.run().ignoreHttpsErrors()).isTrue();
+        assertThat(config.run().timeoutScale()).isEqualTo(1.5);
+    }
+
+    /** The installed dashboard is stopped, started and looked at over ssh, as a given user. */
+    @Test
+    void stopStartAndStatusCommandsRunOverSshAsTheGivenUser()
+    {
+        HarnessConfig config = ConfigLoader.load(Map.of("HARNESS_ENV", "remote-solr",
+            "HARNESS_SSH_HOST", "dashboard-test.example.com", "HARNESS_SSH_USER", "ikasan", "HARNESS_SSH_PORT", "2222",
+            "HARNESS_DASHBOARD_STOPCOMMAND", "cd /opt/ikasan/dashboard && ./ikasan.sh stop-dashboard",
+            "HARNESS_DASHBOARD_STARTCOMMAND", "cd /opt/ikasan/dashboard && ./ikasan.sh start-dashboard",
+            "HARNESS_DASHBOARD_STATUSCOMMAND", "cd /opt/ikasan/dashboard && ./ikasan.sh ps",
+            "HARNESS_DASHBOARD_RUNNINGPATTERN", "ikasan-dashboard running on PID"), new Properties());
+        assertThat(config.ssh().enabled()).isTrue();
+        assertThat(config.ssh().destination()).isEqualTo("ikasan@dashboard-test.example.com:2222");
+        assertThat(config.ssh().knownHosts()).as("the default").isEqualTo("~/.ssh/known_hosts");
+        assertThat(config.dashboard().stopsAndStarts()).isTrue();
+        assertThat(config.dashboard().hasStatus()).isTrue();
+        assertThat(config.dashboard().canRestart()).isTrue();
+
+        HarnessConfig local = ConfigLoader.load(Map.of("HARNESS_ENV", "remote-solr"), new Properties());
+        assertThat(local.ssh().enabled()).isFalse();
+        assertThat(local.dashboard().canRestart()).as("nothing set").isFalse();
+        assertThat(local.dashboard().hasStatus()).isFalse();
+    }
+
+    /**
+     * Any setting may be written ENC(...), as Ikasan modules write theirs: it is decrypted with
+     * secrets.privateKeyLocation. Without the key the run stops, naming the setting and not its value.
+     */
+    @Test
+    void encryptedSettingsAreDecryptedWithThePrivateKey(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception
+    {
+        java.nio.file.Path[] keys = EncryptionTest.keyPair(dir);
+        String password = Encryption.encrypt("s3cret-Pa55", keys[1]);
+        String solr = Encryption.encrypt("1ka5an", keys[1]);
+
+        HarnessConfig config = ConfigLoader.load(Map.of("HARNESS_ENV", "remote-solr", "HARNESS_SSH_PASSWORD", password,
+            "HARNESS_SOLR_PASSWORD", solr, "HARNESS_SECRETS_PRIVATEKEYLOCATION", keys[0].toString()), new Properties());
+        assertThat(config.ssh().password()).isEqualTo("s3cret-Pa55");
+        assertThat(config.solr().password()).isEqualTo("1ka5an");
+
+        assertThatThrownBy(() -> ConfigLoader.load(Map.of("HARNESS_SSH_PASSWORD", password), new Properties()))
+            .hasMessageContaining("ssh.password is encrypted").hasMessageContaining("secrets.privateKeyLocation")
+            .hasMessageNotContaining(password.substring(4, 20));
+
+        java.nio.file.Path[] other = EncryptionTest.keyPair(dir.resolve("other"));
+        assertThatThrownBy(() -> ConfigLoader.load(Map.of("HARNESS_SSH_PASSWORD", password,
+            "HARNESS_SECRETS_PRIVATEKEYLOCATION", other[0].toString()), new Properties()))
+            .hasMessageContaining("ssh.password").hasMessageContaining("another key pair");
     }
 
     @Test

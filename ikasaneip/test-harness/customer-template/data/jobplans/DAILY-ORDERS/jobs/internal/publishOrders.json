@@ -1,0 +1,19 @@
+{
+  "agentName": "orders-agent",
+  "jobName": "publishOrders",
+  "contextName": "DAILY-ORDERS",
+  "childContextNames": [
+    "DAILY-ORDERS-1"
+  ],
+  "startupControlType": "AUTOMATIC",
+  "identifier": "orders-agent-publishOrders",
+  "successfulReturnCodes": [
+    "0"
+  ],
+  "workingDirectory": "",
+  "commandLine": "/opt/orders/bin/publish-orders.sh",
+  "minExecutionTime": 0,
+  "maxExecutionTime": 600000,
+  "contextParameters": [],
+  "jobDescription": "publishOrders"
+}

@@ -90,6 +90,11 @@ public final class Baseline
         }
         // before anything connects to it: a datastore that looks like production is never touched
         StoreGuard.refuseProduction(config);
+        if (config.seed().enabled() && config.dashboardInstalled() && !config.dashboard().canRestart())
+        {
+            // an installed dashboard would keep serving what the wipe removes: stop before anything is wiped
+            throw new IllegalStateException(RestartCommand.missingDashboardCommand(config));
+        }
         String storeVersion = null;
         if (DashboardProcess.enabled(config))
         {
@@ -138,6 +143,11 @@ public final class Baseline
         else if (DashboardProcess.enabled(config))
         {
             DashboardProcess.start(config);
+        }
+        else if (config.seed().enabled())
+        {
+            // an installed dashboard (remote-*): it reloads what it keeps in memory only when it starts
+            RestartCommand.restartDashboard(config);
         }
         logger.info("waiting for dashboard at {}", config.dashboard().url());
         try

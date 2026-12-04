@@ -45,7 +45,7 @@ public final class HarnessCli
         "securityPrincipal", "securityAuthenticationMethod");
 
     /** The commands: the first word of {@code -Dexec.args}. The project skills name them (SkillsTest checks they exist). */
-    public static final List<String> COMMANDS = List.of("validate", "describe", "audit", "check", "seed", "stack", "capture", "export");
+    public static final List<String> COMMANDS = List.of("validate", "describe", "audit", "check", "seed", "stack", "capture", "export", "encrypt");
 
     private HarnessCli() {}
 
@@ -78,6 +78,11 @@ public final class HarnessCli
             check(ConfigLoader.get());
             return;
         }
+        if (command.equals("encrypt"))
+        {
+            encrypt(args.length > 1 ? args[1] : null);
+            return;
+        }
         if (command.equals("export"))
         {
             if (args.length < 3 || !args[1].equals("solr-configset"))
@@ -104,8 +109,47 @@ public final class HarnessCli
                 capture(config, args[1], args.length > 2 ? Arrays.asList(args[2].split(",")) : List.of());
             }
             default -> System.out.println("usage: audit | validate | describe [dataset [name] | plan <name> | personas] [--json] | check | seed | stack up|down | capture <dataset> [type,type...]"
-                + " | export solr-configset <directory>");
+                + " | export solr-configset <directory> | encrypt [public-key.pem]");
         }
+    }
+
+    /**
+     * Print the {@code ENC(...)} value of a password, for a setting such as {@code ssh.password}: encrypted with the
+     * public key (the argument, or {@code secrets.publicKeyLocation}), as Ikasan modules encrypt their properties. The
+     * password is read from the console without being shown, or from the first line of the input: never from the
+     * command line, where the shell's history would keep it.
+     */
+    static void encrypt(String publicKey)
+    {
+        String key = publicKey != null ? publicKey : ConfigLoader.get().secrets().publicKeyLocation();
+        if (key == null || key.isBlank())
+        {
+            throw new IllegalArgumentException("usage: encrypt <public-key.pem>, or set secrets.publicKeyLocation");
+        }
+        String clear;
+        java.io.Console console = System.console();
+        if (console != null)
+        {
+            char[] typed = console.readPassword("[harness] the value to encrypt (not shown): ");
+            clear = typed == null ? "" : new String(typed);
+        }
+        else
+        {
+            try
+            {
+                clear = new java.io.BufferedReader(new java.io.InputStreamReader(System.in, java.nio.charset.StandardCharsets.UTF_8)).readLine();
+            }
+            catch (IOException e)
+            {
+                throw new java.io.UncheckedIOException(e);
+            }
+        }
+        if (clear == null || clear.isEmpty())
+        {
+            throw new IllegalArgumentException("nothing to encrypt was given");
+        }
+        System.out.println(org.ikasan.testharness.config.Encryption.encrypt(clear,
+            org.ikasan.testharness.config.Encryption.path(key)));
     }
 
     /**
@@ -138,10 +182,27 @@ public final class HarnessCli
     }
 
     /**
-     * Look at the datastore the configuration points at, and say whether a run could use it: that it answers, its
-     * version, what is wrong with it, and whether the baseline would be allowed to wipe it. Changes nothing.
+     * Look at what the configuration points at, and say whether a run could use it. Changes nothing, restarts nothing.
+     * The datastore: that it answers, its version, what is wrong with it, and whether the baseline would be allowed
+     * to wipe it. An installed dashboard (one the harness does not start: remote-*, external): that it is up, that the
+     * REST login works, that the restart commands a run needs are set, and which scheduler agents are registered.
      */
     static void check(HarnessConfig config)
+    {
+        List<String> problems = new java.util.ArrayList<>();
+        checkStore(config, problems);
+        if (config.dashboardInstalled())
+        {
+            checkInstalledDashboard(config, problems);
+        }
+        if (!problems.isEmpty())
+        {
+            throw new IllegalStateException(problems.size() + " problem(s):\n  " + String.join("\n  ", problems));
+        }
+        System.out.println("[harness] nothing wrong found");
+    }
+
+    private static void checkStore(HarnessConfig config, List<String> problems)
     {
         String name = org.ikasan.testharness.seed.StoreGuard.name(config);
         System.out.println("[harness] environment " + config.env() + ": " + config.backend() + " " + name
@@ -162,23 +223,131 @@ public final class HarnessCli
         }
         try (Seeder seeder = Seeder.create(config))
         {
-            List<String> problems = seeder.problems();
-            if (!problems.isEmpty())
+            List<String> storeProblems = seeder.problems();
+            if (!storeProblems.isEmpty())
             {
-                problems.forEach(p -> System.out.println("[harness] PROBLEM  " + p));
-                throw new IllegalStateException(problems.size() + " problem(s) with " + config.backend() + " " + name
-                    + ":\n  " + String.join("\n  ", problems));
+                storeProblems.forEach(p -> System.out.println("[harness] PROBLEM  " + p));
+                problems.addAll(storeProblems);
+                return;
             }
             System.out.println("[harness] it answers: " + config.backend() + " " + seeder.serverVersion() + ", "
                 + seeder.total() + " document(s)");
+            if (!config.seed().enabled())
+            {
+                System.out.println("[harness] seeding is off (seed.enabled): a run uses it as it is, and wipes nothing");
+                return;
+            }
             org.ikasan.testharness.seed.StoreGuard.Verdict verdict = org.ikasan.testharness.seed.StoreGuard.check(config, seeder);
             if (!verdict.allowed())
             {
                 System.out.println("[harness] REFUSED  a run would not wipe it: " + verdict.reason());
-                throw new IllegalStateException("The harness will not wipe " + config.backend() + " " + name + ": " + verdict.reason());
+                problems.add("The harness will not wipe " + config.backend() + " " + name + ": " + verdict.reason());
+                return;
             }
             System.out.println("[harness] a run would wipe it and load the baseline: " + verdict.reason()
                 + (verdict.claim() ? " (the run will claim it)" : ""));
+        }
+    }
+
+    private static void checkInstalledDashboard(HarnessConfig config, List<String> problems)
+    {
+        System.out.println("[harness] dashboard " + config.dashboard().url() + " (not started by the harness)");
+        String health = DashboardApi.health(config);
+        if (!DashboardApi.UP.equals(health))
+        {
+            System.out.println("[harness] PROBLEM  /actuator/health: " + health);
+            problems.add("the dashboard at " + config.dashboard().url() + " is not up: " + health);
+            return;
+        }
+        System.out.println("[harness] it is up (/actuator/health)");
+        try
+        {
+            new DashboardApi(config).authenticate();
+            System.out.println("[harness] the REST login works (dashboard.restUsername)");
+        }
+        catch (RuntimeException e)
+        {
+            System.out.println("[harness] PROBLEM  REST login as dashboard.restUsername: " + e.getMessage());
+            problems.add("the REST login (dashboard.restUsername / restPassword) fails: " + e.getMessage());
+            return;
+        }
+        HarnessConfig.Dashboard dashboard = config.dashboard();
+        HarnessConfig.Scheduler scheduler = config.scheduler();
+        boolean sshWorks = true;
+        if (config.ssh().enabled())
+        {
+            String ssh = org.ikasan.testharness.support.RestartCommand.sshProblem(config);
+            sshWorks = ssh.isEmpty();
+            if (sshWorks)
+            {
+                System.out.println("[harness] ssh to " + config.ssh().destination() + " works ("
+                    + (config.ssh().password() != null && !config.ssh().password().isEmpty() ? "password" : "key")
+                    + ", host key known)");
+            }
+            else
+            {
+                System.out.println("[harness] PROBLEM  " + ssh);
+                problems.add(ssh);
+            }
+        }
+        if (sshWorks && dashboard.hasStatus())
+        {
+            // the dashboard is up now, so its process must show as running: a pattern that does not match is wrong
+            checkStatus("dashboard", config, dashboard.statusCommand(), dashboard.runningPattern(), problems);
+        }
+        if (sshWorks && scheduler.real() && scheduler.agentHasStatus())
+        {
+            checkStatus("agent", config, scheduler.agentStatusCommand(), scheduler.agentRunningPattern(), problems);
+        }
+        if (config.seed().enabled())
+        {
+            String on = config.ssh().enabled() ? " on " + config.ssh().destination() : "";
+            if (dashboard.stopsAndStarts())
+            {
+                System.out.println("[harness] after seeding a run stops the dashboard with '" + dashboard.stopCommand()
+                    + "' and starts it with '" + dashboard.startCommand() + "'" + on + " (not run now)");
+            }
+            else if (!dashboard.restartCommand().isEmpty())
+            {
+                System.out.println("[harness] after seeding a run restarts it with " + dashboard.restartCommand()
+                    + " (not run now)");
+            }
+            else
+            {
+                System.out.println("[harness] PROBLEM  no way to restart the dashboard is set");
+                problems.add(org.ikasan.testharness.support.RestartCommand.missingDashboardCommand(config));
+            }
+        }
+        if (!scheduler.real())
+        {
+            System.out.println("[harness] scheduler.agent is " + scheduler.agent() + ": no installed agent is used");
+            return;
+        }
+        if (config.seed().enabled())
+        {
+            String on = config.ssh().enabled() ? " on " + config.ssh().destination() : "";
+            System.out.println("[harness] after the dashboard, a run " + (scheduler.agentStopsAndStarts()
+                ? "stops the agent with '" + scheduler.agentStopCommand() + "' and starts it with '"
+                    + scheduler.agentStartCommand() + "'" + on + " (not run now)"
+                : !scheduler.agentRestartCommand().isEmpty()
+                    ? "restarts the agent with " + scheduler.agentRestartCommand() + " (not run now)"
+                    : "waits for the agents to register again (no agent stop and start commands set)"));
+        }
+        java.util.Set<String> agents = org.ikasan.testharness.scheduler.PlanBundle.agentsNeeded(scheduler);
+        org.ikasan.testharness.scheduler.SchedulerApi api = new org.ikasan.testharness.scheduler.SchedulerApi(new DashboardApi(config));
+        for (String agent : agents)
+        {
+            String url = api.registeredUrl(agent);
+            if (url == null)
+            {
+                System.out.println("[harness] PROBLEM  scheduler agent '" + agent + "' is not registered with the dashboard");
+                problems.add("scheduler agent '" + agent + "' is not registered with the dashboard"
+                    + (scheduler.keepPlanAgents() ? " (a job plan in data/jobplans names it)" : " (scheduler.agentName)"));
+            }
+            else
+            {
+                System.out.println("[harness] scheduler agent '" + agent + "' is registered at " + url);
+            }
         }
     }
 
@@ -364,6 +533,55 @@ public final class HarnessCli
             System.out.println("[harness] dashboard jar not there yet: " + jar);
         }
 
+        if (config.seed().enabled() && config.dashboardInstalled() && !config.dashboard().canRestart())
+        {
+            problems.add("environment '" + config.env() + "' seeds a dashboard the harness does not run, and no way to "
+                + "restart it is set (dashboard.stopCommand and startCommand, or dashboard.restartCommand): a run would "
+                + "stop before wiping anything");
+        }
+        if (blank(config.dashboard().stopCommand()) != blank(config.dashboard().startCommand()))
+        {
+            problems.add("dashboard.stopCommand and dashboard.startCommand go together: only one is set");
+        }
+        for (String pattern : List.of(String.valueOf(config.dashboard().runningPattern()),
+            String.valueOf(config.scheduler().agentRunningPattern())))
+        {
+            try
+            {
+                java.util.regex.Pattern.compile(pattern);
+            }
+            catch (java.util.regex.PatternSyntaxException e)
+            {
+                problems.add("the running pattern '" + pattern + "' is not a regular expression: " + e.getDescription());
+            }
+        }
+        if (blank(config.dashboard().statusCommand()) != blank(config.dashboard().runningPattern()))
+        {
+            problems.add("dashboard.statusCommand and dashboard.runningPattern go together: only one is set");
+        }
+        if (blank(config.scheduler().agentStatusCommand()) != blank(config.scheduler().agentRunningPattern()))
+        {
+            problems.add("scheduler.agentStatusCommand and scheduler.agentRunningPattern go together: only one is set");
+        }
+        if (blank(config.scheduler().agentStopCommand()) != blank(config.scheduler().agentStartCommand()))
+        {
+            problems.add("scheduler.agentStopCommand and scheduler.agentStartCommand go together: only one is set");
+        }
+        if (config.ssh().enabled() && config.ssh().identityFile() != null && !config.ssh().identityFile().isBlank())
+        {
+            Path key = Path.of(config.ssh().identityFile().replaceFirst("^~", System.getProperty("user.home")));
+            if (!Files.isRegularFile(key))
+            {
+                problems.add("ssh.identityFile " + key + " does not exist");
+            }
+        }
+        if (config.scheduler().real() && config.scheduler().keepPlanAgents() && !bundles.isEmpty())
+        {
+            java.util.Set<String> agents = new java.util.TreeSet<>();
+            bundles.values().forEach(b -> agents.addAll(b.agents()));
+            System.out.println("[harness] agents        the job plans run on " + agents + ": each must be registered with the dashboard");
+        }
+
         if (!problems.isEmpty())
         {
             problems.forEach(p -> System.out.println("[harness] PROBLEM  " + p));
@@ -371,6 +589,36 @@ public final class HarnessCli
                 + String.join("\n  ", problems));
         }
         System.out.println("[harness] nothing wrong found");
+    }
+
+    /** Run a status command (it changes nothing) and say whether its running pattern finds the process running. */
+    private static void checkStatus(String what, HarnessConfig config, String command, String pattern, List<String> problems)
+    {
+        try
+        {
+            String output = org.ikasan.testharness.support.RestartCommand.status(config, command);
+            String shown = output.strip().replaceAll("\\s*\\n\\s*", " | ");
+            if (java.util.regex.Pattern.compile(pattern).matcher(output).find())
+            {
+                System.out.println("[harness] '" + command + "' shows the " + what + " running (" + shown + ")");
+            }
+            else
+            {
+                System.out.println("[harness] PROBLEM  '" + command + "' printed: " + shown);
+                problems.add("the " + what + " is up, but its running pattern '" + pattern + "' is not found in what '"
+                    + command + "' prints (" + shown + "): fix the pattern, or a run will think it never started");
+            }
+        }
+        catch (RuntimeException e)
+        {
+            System.out.println("[harness] PROBLEM  '" + command + "': " + e.getMessage());
+            problems.add("the " + what + "'s status command '" + command + "' failed: " + e.getMessage());
+        }
+    }
+
+    private static boolean blank(String s)
+    {
+        return s == null || s.isBlank();
     }
 
     /** The message of the cause that says most: a parser's line and column rather than its wrapper. */
@@ -386,6 +634,11 @@ public final class HarnessCli
 
     private static void stack(HarnessConfig config, String action)
     {
+        if (!config.compose().enabled())
+        {
+            throw new IllegalStateException("environment '" + config.env() + "' uses no docker (compose.enabled is false): "
+                + "there is no stack to start or stop. 'check' looks at the dashboard and datastore it uses.");
+        }
         Compose compose = new Compose(config);
         switch (action)
         {

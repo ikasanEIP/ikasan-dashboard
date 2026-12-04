@@ -19,6 +19,58 @@ dashboard:
   restPassword: admin
   # how long to wait for /actuator/health to report UP
   startupTimeoutSeconds: 300
+  # A dashboard the harness neither runs in docker nor as a local process (config/environments/remote-*.yaml) keeps
+  # job plans, agents and modules in memory, so after seeding the harness restarts it with this command: a program
+  # and its arguments, run without a shell, e.g. [sudo, systemctl, restart, ikasan-dashboard] or
+  # [ssh, dashboard-host, sudo systemctl restart ikasan-dashboard]. In the environment: comma separated,
+  # HARNESS_DASHBOARD_RESTARTCOMMAND=sudo,systemctl,restart,ikasan-dashboard
+  restartCommand: []
+  # how long the restart may take, until /actuator/health reports UP again
+  restartTimeoutSeconds: 300
+  # Instead of restartCommand: a command that stops the dashboard and one that starts it, run on the ssh host below
+  # (or, without one, by this machine's shell), e.g.
+  #   stopCommand:  "cd /opt/ikasan/dashboard && ./ikasan.sh stop-dashboard"
+  #   startCommand: "cd /opt/ikasan/dashboard && ./ikasan.sh start-dashboard"
+  # The stop command may return before the dashboard has stopped (ikasan.sh only signals the process).
+  stopCommand: ""
+  startCommand: ""
+  # Optional, and better: a command that shows whether the dashboard's process runs, and a regular expression found
+  # in its output while it does, e.g.
+  #   statusCommand:  "cd /opt/ikasan/dashboard && ./ikasan.sh ps"
+  #   runningPattern: "ikasan-dashboard running on PID"
+  # With them the harness waits after the stop until the process has gone, starts it once, and stops at once if the
+  # process dies before the dashboard is up. Without them it waits until the dashboard stops answering, and runs the
+  # start command again every 20 seconds until it is up: the start must then do nothing while the dashboard still
+  # runs, as ikasan.sh does. 'check' runs the status command while the dashboard is up, and says if the pattern misses.
+  statusCommand: ""
+  runningPattern: ""
+
+# The host of an installed dashboard and its agent (config/environments/remote-*.yaml), where the stop, start and
+# status commands run. The harness logs in with ssh itself (no ssh client is needed, and nothing is ever asked) as
+# 'user', with the key 'identityFile' or the 'password'. The host's key must be in 'knownHosts': log in once by hand
+# from this machine to record it. An unknown or changed host key is refused.
+ssh:
+  host: ""
+  user: ""
+  port: 22
+  # a private key on this machine (OpenSSH or PEM, without a passphrase); ~ is expanded
+  identityFile: ""
+  # the user's password, instead of a key: write it encrypted, ENC(...) (see secrets below), never in clear
+  password: ""
+  knownHosts: ~/.ssh/known_hosts
+
+# Encrypted settings. Any setting may be written ENC(...): encrypted with an RSA public key, as Ikasan modules encrypt
+# their properties (the Ikasan developer guide, "Encrypting Clear Text Passwords"; the same key pair and values work
+# in both). The harness decrypts them with the private key. Make a key pair once:
+#   openssl genpkey -algorithm RSA -out harness.pem -pkeyopt rsa_keygen_bits:2048
+#   openssl rsa -pubout -in harness.pem -out harness_pub.pem
+# and a value with: mvn -q exec:java -Dexec.args="encrypt harness_pub.pem"   (it asks for the value, unshown)
+secrets:
+  # the private key (PEM, -----BEGIN PRIVATE KEY-----), as an Ikasan module's jasypt.encryptor.private-key-location.
+  # Keep it out of the project, readable only by the user running the tests.
+  privateKeyLocation: ""
+  # the public key the encrypt command uses when it is given none
+  publicKeyLocation: ""
 
 # mongo | solr
 backend: mongo
@@ -103,6 +155,21 @@ scheduler:
   # JobPlanRunIT uploads every plan of data/jobplans and checks that its jobs are provisioned to their agents.
   # false leaves the plans to the tests that use them.
   checkEveryPlan: true
+  # real mode: where the jobs of an uploaded plan run
+  #   one  - every job goes to agentName: the one agent container of the docker stack
+  #   keep - the plan is uploaded as it is; every agent it names must be registered with the dashboard
+  planAgents: one
+  # real mode, an agent the harness does not run (config/environments/remote-*.yaml): the command that restarts it,
+  # run once the dashboard is up again after seeding (the agent registers itself with the dashboard when it starts).
+  # A program and its arguments, run without a shell; empty = the harness only waits for the agents to register.
+  agentRestartCommand: []
+  # Instead of agentRestartCommand: commands that stop and start the agent, run on the ssh host as the dashboard's
+  # are, with the same optional status command and running pattern. Without a status command the start is run again
+  # every 20 seconds until the agents have registered, so it must do nothing while the agent is running.
+  agentStopCommand: ""
+  agentStartCommand: ""
+  agentStatusCommand: ""
+  agentRunningPattern: ""
 
 expectations:
   # directories searched (in order, later wins) for expectation files;
@@ -132,6 +199,9 @@ run:
   # 0 = automatic: 3 when the environment variable CI is true (Travis, GitHub Actions, ...), otherwise 1.
   # Override with HARNESS_RUN_TIMEOUT_SCALE=4 or -Dharness.run.timeoutScale=4.
   timeoutScale: 0
+  # let the browser accept a dashboard certificate it cannot check, e.g. one signed by a private certificate
+  # authority. The harness's own REST calls use the JVM's trust store (-Djavax.net.ssl.trustStore=...).
+  ignoreHttpsErrors: false
 
 report:
   # the Reporting Labs HTML report of the end-to-end tests: target/reporting-labs/index.html, with each test's steps

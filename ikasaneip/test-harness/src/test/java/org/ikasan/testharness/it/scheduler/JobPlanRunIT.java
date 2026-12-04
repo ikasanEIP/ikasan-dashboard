@@ -111,11 +111,15 @@ class JobPlanRunIT
         }
     }
 
-    /** The plan's bundle as it is uploaded: on a real agent every job is moved to the one agent container. */
+    /**
+     * The plan's bundle as it is uploaded: on the docker stack's real agent every job is moved to its one container;
+     * otherwise (the fake agent, or an installed dashboard's own agents) the plan is uploaded as it is.
+     */
     private static PlanBundle bundle(String plan, HarnessSession session)
     {
         PlanBundle bundle = PlanBundle.read(plan);
-        return session.config().scheduler().real() ? bundle.onAgent(session.config().scheduler().agentName()) : bundle;
+        String agent = session.config().scheduler().uploadAgent();
+        return agent != null ? bundle.onAgent(agent) : bundle;
     }
 
     private static PlanRun.Ui ui(ContextInstancePage instance)

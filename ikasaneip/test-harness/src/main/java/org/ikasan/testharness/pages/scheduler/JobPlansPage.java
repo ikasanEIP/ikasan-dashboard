@@ -59,10 +59,11 @@ public class JobPlansPage
     /** Upload a job plan fixture (data/jobplans/&lt;plan&gt;) and confirm provisioning. */
     public void upload(String plan)
     {
-        // on a real agent every job runs on the one agent container, whatever agents the plan names
+        // on the docker stack's real agent every job runs on its one container, whatever agents the plan names;
+        // an installed dashboard's plans keep their agents (scheduler.planAgents)
         org.ikasan.testharness.config.HarnessConfig.Scheduler scheduler =
             org.ikasan.testharness.junit.HarnessSession.current().config().scheduler();
-        upload(JobPlans.zip(plan, scheduler.real() ? scheduler.agentName() : null), "Successfully provisioned context!");
+        upload(JobPlans.zip(plan, scheduler.uploadAgent()), "Successfully provisioned context!");
         grid().waitForText(plan);
     }
 

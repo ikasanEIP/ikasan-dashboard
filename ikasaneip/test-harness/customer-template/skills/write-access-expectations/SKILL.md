@@ -13,6 +13,8 @@ description: Write what each persona of data/personas.yaml may open and search. 
 
 A persona is a test user with a set of policies. These expectations state what that user **should** be allowed to do. That is a decision about access, so most of it comes from the person, not from the data.
 
+The harness writes the personas, as users and roles, into the dashboard's datastore when a test first needs one. With Docker that dashboard is a throwaway one. Without Docker (`remote-solr`, `remote-mongo`) it is the person's installed test dashboard: the personas are added to its own users and roles, and stay there between runs. Say so in your report when the project runs without Docker.
+
 ## Steps
 
 ### 1. Read the personas and the data

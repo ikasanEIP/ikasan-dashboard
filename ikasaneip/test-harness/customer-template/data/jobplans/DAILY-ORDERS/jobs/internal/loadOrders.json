@@ -1,0 +1,19 @@
+{
+  "agentName": "orders-agent",
+  "jobName": "loadOrders",
+  "contextName": "DAILY-ORDERS",
+  "childContextNames": [
+    "DAILY-ORDERS-1"
+  ],
+  "startupControlType": "AUTOMATIC",
+  "identifier": "orders-agent-loadOrders",
+  "successfulReturnCodes": [
+    "0"
+  ],
+  "workingDirectory": "",
+  "commandLine": "/opt/orders/bin/load-orders.sh",
+  "minExecutionTime": 0,
+  "maxExecutionTime": 600000,
+  "contextParameters": [],
+  "jobDescription": "loadOrders"
+}

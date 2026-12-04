@@ -112,6 +112,7 @@ class SkillsTest
     {
         assertThat(documents().keySet()).contains("AGENTS.md", "skills/write-search-expectations/SKILL.md",
             "skills/write-job-plan-runs/SKILL.md", "skills/write-access-expectations/SKILL.md", "skills/check-and-run/SKILL.md",
+            "skills/set-up-the-harness/SKILL.md",
             "skills/reference/expectations.md", "skills/reference/plan-runs.md");
         // each skill is reachable from the entry point
         String agents = documents().get("AGENTS.md");
@@ -128,6 +129,37 @@ class SkillsTest
             assertThat(files.map(f -> f.getFileName().toString()).filter(f -> f.endsWith(".md")).toList())
                 .as("the Markdown files at the top of the template").containsExactlyInAnyOrder("AGENTS.md", "README.md");
         }
+    }
+
+    /**
+     * Setting a project up asks for every setting the harness has, for the way it runs, with Docker or without: the
+     * set-up skill names each setting of harness.default.yaml, as a question or as one it leaves as it is, with the
+     * reason. A setting added to the harness and not to the skill fails here.
+     */
+    @Test
+    void theSetUpSkillCoversEverySetting() throws IOException
+    {
+        String skill = documents().get("skills/set-up-the-harness/SKILL.md");
+        assertThat(skill).as("skills/set-up-the-harness/SKILL.md").isNotNull();
+        tools.jackson.databind.JsonNode defaults = YAML.readTree(
+            Files.readString(REPOSITORY.resolve("config/harness.default.yaml")));
+        List<String> missing = new ArrayList<>();
+        defaults.properties().forEach(section -> {
+            if (section.getValue().isObject())
+            {
+                section.getValue().propertyNames().forEach(key -> {
+                    if (!skill.contains("`" + section.getKey() + "." + key))
+                    {
+                        missing.add(section.getKey() + "." + key);
+                    }
+                });
+            }
+            else if (!skill.contains("`" + section.getKey()))
+            {
+                missing.add(section.getKey());
+            }
+        });
+        assertThat(missing).as("settings of harness.default.yaml the set-up skill does not name").isEmpty();
     }
 
     @Test

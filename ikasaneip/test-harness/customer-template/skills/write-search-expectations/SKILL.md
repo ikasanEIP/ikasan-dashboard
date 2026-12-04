@@ -23,6 +23,8 @@ Note the line `datasetLoadedByRuns`: that is the dataset the tests run on. Note 
 
 If the dataset you were asked about is not the one in `datasetLoadedByRuns`, **ask the person** whether `seed.dataset` in `config/harness.yaml` should change. Do not change it yourself.
 
+These expectations hold only when a run loads that dataset into an otherwise empty datastore: `total` and `rowsExact` count every event there is. That is so with Docker and without it (`remote-solr`, `remote-mongo`). It is not so in the `external` environment, which loads nothing: if the project runs there, **tell the person** that these expectations will not hold, before you write them.
+
 ### 2. Read the dataset as the dashboard shows it
 
 ```bash

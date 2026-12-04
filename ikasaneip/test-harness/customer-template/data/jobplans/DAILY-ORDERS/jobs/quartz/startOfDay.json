@@ -1,0 +1,18 @@
+{
+  "agentName": "orders-agent",
+  "jobName": "startOfDay",
+  "contextName": "DAILY-ORDERS",
+  "childContextNames": [
+    "DAILY-ORDERS-1"
+  ],
+  "startupControlType": "AUTOMATIC",
+  "cronExpression": "0 0 0 1 1 ? *",
+  "ignoreMisfire": true,
+  "eager": false,
+  "maxEagerCallbacks": 0,
+  "passthroughProperties": {},
+  "persistentRecovery": true,
+  "recoveryTolerance": 1800000,
+  "identifier": "orders-agent-startOfDay",
+  "jobDescription": "startOfDay"
+}

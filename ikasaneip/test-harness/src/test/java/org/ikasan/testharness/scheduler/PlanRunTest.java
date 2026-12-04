@@ -32,16 +32,33 @@ class PlanRunTest
         assertThat(bundle.jobNames("scheduler-agent")).containsExactly("okA", "trigger");
     }
 
+    /**
+     * A plan is a folder (the template's DAILY-ORDERS) or a zip exported from a dashboard, whose entries are under the
+     * plan's own directory: the zip of the folder, made as an export is, reads the same.
+     */
     @Test
-    void anExportedZipReadsTheSameAsAFolder() throws Exception
+    void anExportedZipReadsTheSameAsTheFolder(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception
     {
-        Path zip = ConfigLoader.harnessRoot().resolve("customer-template/data/jobplans/DAILY-ORDERS.zip");
+        Path folder = ConfigLoader.harnessRoot().resolve("customer-template/data/jobplans/DAILY-ORDERS");
+        Path zip = dir.resolve("DAILY-ORDERS.zip");
+        try (java.util.zip.ZipOutputStream out = new java.util.zip.ZipOutputStream(java.nio.file.Files.newOutputStream(zip));
+             java.util.stream.Stream<Path> files = java.nio.file.Files.walk(folder))
+        {
+            for (Path file : files.filter(java.nio.file.Files::isRegularFile).sorted().toList())
+            {
+                out.putNextEntry(new java.util.zip.ZipEntry("DAILY-ORDERS/" + folder.relativize(file).toString().replace('\\', '/')));
+                java.nio.file.Files.copy(file, out);
+                out.closeEntry();
+            }
+        }
 
-        PlanBundle bundle = PlanBundle.ofZip("DAILY-ORDERS", zip);
+        PlanBundle fromFolder = PlanBundle.ofFolder("DAILY-ORDERS", folder);
+        PlanBundle fromZip = PlanBundle.ofZip("DAILY-ORDERS", zip);
 
-        assertThat(bundle.agents()).containsExactly("orders-agent");
-        assertThat(bundle.jobs()).extracting(PlanBundle.Job::name).containsExactlyInAnyOrder("startOfDay", "loadOrders", "publishOrders");
-        assertThat(bundle.job("DAILY-ORDERS-1/loadOrders").toString()).isEqualTo("DAILY-ORDERS-1/loadOrders");
+        assertThat(fromFolder.agents()).containsExactly("orders-agent");
+        assertThat(fromFolder.jobs()).extracting(PlanBundle.Job::name).containsExactlyInAnyOrder("startOfDay", "loadOrders", "publishOrders");
+        assertThat(fromFolder.job("DAILY-ORDERS-1/loadOrders").toString()).isEqualTo("DAILY-ORDERS-1/loadOrders");
+        assertThat(fromZip.jobs()).isEqualTo(fromFolder.jobs());
     }
 
     /** A real agent run: the stack has one agent, so a plan on two is uploaded with every job on that one. */

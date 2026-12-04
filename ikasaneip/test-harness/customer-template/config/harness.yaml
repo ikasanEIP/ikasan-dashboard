@@ -6,12 +6,44 @@ seed:
   dataset: sample
 
 scheduler:
-  # The harness stands in for the agents of the plans in data/jobplans. Every job succeeds unless a scenario gives it
-  # another outcome (the default, commandLine, reads 'exit 3' and 'sleep 300' in a command, which suits the harness's
-  # own plans only).
+  # With docker, the harness stands in for the agents of the plans in data/jobplans. Every job succeeds unless a
+  # scenario gives it another outcome (the default, commandLine, reads 'exit 3' and 'sleep 300' in a command, which
+  # suits the harness's own plans only). Without docker (remote-*), the plans run on your own agents instead.
   fakeOutcomes: succeed
 
-# Your own MongoDB or Solr instead of the docker ones (see the harness README, "Your own MongoDB and Solr"):
+# Without docker: your installed dashboard, its datastore and its scheduler agent (README.md, "Without Docker"),
+# run with -Dharness.env=remote-solr | remote-mongo. Give the urls and credentials in the environment, not here:
+# HARNESS_DASHBOARD_URL, HARNESS_DASHBOARD_USERNAME / _PASSWORD / _RESTUSERNAME / _RESTPASSWORD,
+# HARNESS_SOLR_URL / _CORE / _USERNAME / _PASSWORD, or HARNESS_MONGO_URI / _DATABASE.
+# ssh:
+#   # the dashboard's host, logged in to as this user, with an encrypted password (or identityFile: a key). The
+#   # host's key must be in ~/.ssh/known_hosts: log in once by hand from this machine to record it.
+#   host: dashboard-test.example.com
+#   user: ikasan
+#   password: ENC(...)              # mvn -q exec:java -Dexec.args="encrypt ~/.ikasan/harness_pub.pem"
+# secrets:
+#   # decrypts every ENC(...) value (README.md, "Encrypted passwords"); keep it outside this project
+#   privateKeyLocation: ~/.ikasan/harness.pem
+# dashboard:
+#   # run on that host after the datastore is reloaded. The stop may return before the dashboard has gone: the status
+#   # command shows when it has, and the start then runs once.
+#   stopCommand: "cd /opt/ikasan/dashboard && ./ikasan.sh stop-dashboard"
+#   startCommand: "cd /opt/ikasan/dashboard && ./ikasan.sh start-dashboard"
+#   statusCommand: "cd /opt/ikasan/dashboard && ./ikasan.sh ps"
+#   runningPattern: "ikasan-dashboard running on PID"     # in what ps prints while the dashboard runs; 'check' tests it
+#   restartTimeoutSeconds: 300
+# scheduler:
+#   # run once the dashboard is back: the agent registers itself with the dashboard when it starts. Use the agent's
+#   # own actions of your ikasan.sh, or its own install folder, and its own running line.
+#   agentStopCommand: "cd /opt/ikasan/scheduler-agent && ./ikasan.sh stop"
+#   agentStartCommand: "cd /opt/ikasan/scheduler-agent && ./ikasan.sh start"
+#   agentStatusCommand: "cd /opt/ikasan/scheduler-agent && ./ikasan.sh ps"
+#   agentRunningPattern: "scheduler-agent running on PID"
+# seed:
+#   # the datastore to wipe before every run: copy the line 'check' prints when it refuses
+#   allowWipe: ["https://solr-test.example.com:8983/solr/ikasan"]
+
+# Your own MongoDB or Solr, with the dashboard run by the harness (see the harness README, "Your own MongoDB and Solr"):
 # run with -Dharness.env=local-mongo | local-solr (dashboard as a local java process)
 #          or hybrid-mongo | hybrid-solr (dashboard in docker).
 # Give credentials in the environment, not here: HARNESS_MONGO_URI, HARNESS_SOLR_USERNAME, HARNESS_SOLR_PASSWORD.

@@ -10,6 +10,7 @@ You need two abilities only: reading and writing files in this project, and runn
 
 | When | Read |
 |---|---|
+| The project is new, or how the tests run changes (Docker or not, Solr or MongoDB, which dashboard, datastore, agents or host) | `skills/set-up-the-harness/SKILL.md` |
 | A dataset was added or changed under `data/baseline/` | `skills/write-search-expectations/SKILL.md` |
 | A job plan was added or changed under `data/jobplans/` | `skills/write-job-plan-runs/SKILL.md` |
 | `data/personas.yaml` was added or changed | `skills/write-access-expectations/SKILL.md` |
@@ -28,8 +29,15 @@ mvn -q exec:java -Dexec.args="describe dataset"         # every event as the das
 mvn -q exec:java -Dexec.args="describe plan <NAME>"     # a job plan's jobs and what each waits for
 mvn -q exec:java -Dexec.args="describe personas"        # the personas and their policies
 mvn -q exec:java -Dexec.args="validate"                 # check every file of the project; run it after every change
-mvn verify                                              # run the tests (minutes; needs Docker)
+mvn -q exec:java -Dexec.args="check" -Dharness.env=remote-solr   # without Docker: can the installed dashboard be used? changes nothing
+mvn verify                                              # run the tests (minutes): see below for which way
 ```
+
+A run takes one of two ways, chosen once for the project (`README.md`, "Choose how the tests run"):
+- **With Docker** (`compose-mongo`, the default, or `compose-solr`): the harness starts a throwaway datastore and dashboard, and stands in for the job plans' agents.
+- **Without Docker** (`remote-solr` or `remote-mongo`): an installed dashboard, its datastore and its real scheduler agent, set aside for testing. The harness wipes and reloads the datastore, then restarts the dashboard and the agent with the project's commands. Job plans run their real commands.
+
+`skills/check-and-run/SKILL.md` says how to tell which one this project uses.
 
 Add `--json` inside the quotes of a `describe` command for JSON output.
 
@@ -41,5 +49,6 @@ The commands need Java 25 and Maven, and a Maven repository that holds the harne
 2. **Run `validate` after every file you write or change.** Do not go on while it reports a problem.
 3. **An expectation states what should happen.** It is not a record of what the dashboard happened to do. When a test fails, do not edit the expectation to make it pass. Follow `skills/check-and-run/SKILL.md`.
 4. **Ask the person when the data cannot tell you.** Each skill marks those points with "Ask the person".
-5. **Write only under `expectations/`.** Do not change `data/`, `config/` or `pom.xml` unless the person asks you to.
-6. **Do not put real secrets in any file.** Credentials are given in the environment (see `README.md`).
+5. **Write only under `expectations/`.** Do not change `data/`, `config/` or `pom.xml` unless the person asks you to. Asking you to set the harness up is such a request, for `config/harness.yaml` and `pom.xml` only (`skills/set-up-the-harness/SKILL.md`).
+6. **Do not put real secrets in any file.** A password in a file is only ever encrypted, `ENC(...)` (`README.md`, "Encrypted passwords"); keys and clear passwords stay in the environment or outside the project. Never ask the person for a password, and never print one in a report.
+7. **Never start a run without Docker without asking the person.** It wipes the datastore of an installed dashboard and restarts the dashboard and its agent.

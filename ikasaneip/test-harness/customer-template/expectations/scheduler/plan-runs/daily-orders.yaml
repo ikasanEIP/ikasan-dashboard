@@ -1,4 +1,4 @@
-# Runs of the job plan data/jobplans/DAILY-ORDERS.zip (JobPlanRunIT). No command is really run: the harness stands in
+# Runs of the job plan data/jobplans/DAILY-ORDERS/ (JobPlanRunIT). No command is really run: the harness stands in
 # for the plan's agents, every job succeeds unless a scenario says otherwise, and the scenario states what must happen.
 #
 # input:  plan; parameters (the instance's own values); outcomes (job: succeed | running | { fail: <return code> });

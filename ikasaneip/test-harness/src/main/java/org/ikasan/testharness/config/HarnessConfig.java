@@ -8,6 +8,8 @@ import java.util.Map;
  *
  * @param env          name of the active environment (config/environments/&lt;env&gt;.yaml)
  * @param dashboard    the dashboard under test
+ * @param ssh          how the harness reaches the host of an installed dashboard and its agent, to stop and start them
+ * @param secrets      the keys of encrypted settings, {@code ENC(...)} (see {@link Encryption})
  * @param backend      datastore the dashboard runs on: {@code mongo} or {@code solr}
  * @param mongo        Mongo connection, used by the seeder
  * @param solr         Solr connection, used by the seeder
@@ -22,6 +24,8 @@ import java.util.Map;
 public record HarnessConfig(
     String env,
     Dashboard dashboard,
+    Ssh ssh,
+    Secrets secrets,
     Backend backend,
     Mongo mongo,
     Solr solr,
@@ -51,8 +55,95 @@ public record HarnessConfig(
         }
     }
 
+    /**
+     * @param restartCommand        for a dashboard the harness neither runs in docker nor as a local process (the
+     *                              {@code remote-*} environments): the command that restarts it, run after seeding so
+     *                              the dashboard reloads what it keeps in memory; a program and its arguments, run
+     *                              without a shell; empty = none
+     * @param restartTimeoutSeconds how long the restart may take, until /actuator/health reports UP again
+     * @param stopCommand           instead of restartCommand: the command that stops the dashboard, run on the
+     *                              {@link Ssh} host (or, without one, by this machine's shell), e.g.
+     *                              {@code cd /opt/ikasan/dashboard && ./ikasan.sh stop-dashboard}; it may return before
+     *                              the dashboard has stopped
+     * @param startCommand          the command that starts it again. Without a statusCommand it is run again until
+     *                              the dashboard is up, so it must do nothing while the dashboard is still running (as
+     *                              ikasan.sh does)
+     * @param statusCommand         optional: a command that says whether the dashboard's process runs, e.g.
+     *                              {@code cd /opt/ikasan/dashboard && ./ikasan.sh ps}; the harness then waits after the
+     *                              stop until the process has gone, starts it once, and stops at once if it dies
+     * @param runningPattern        a regular expression found in statusCommand's output while the dashboard's process
+     *                              runs, and not otherwise, e.g. {@code ikasan-dashboard running on PID}
+     */
     public record Dashboard(String url, String username, String password, String restUsername, String restPassword,
-                            int startupTimeoutSeconds) {}
+                            int startupTimeoutSeconds, List<String> restartCommand, int restartTimeoutSeconds,
+                            String stopCommand, String startCommand, String statusCommand, String runningPattern)
+    {
+        /** Whether the dashboard's process can be seen with {@link #statusCommand} and {@link #runningPattern}. */
+        public boolean hasStatus()
+        {
+            return statusCommand != null && !statusCommand.isBlank() && runningPattern != null && !runningPattern.isBlank();
+        }
+
+        public List<String> restartCommand()
+        {
+            return restartCommand == null ? List.of() : restartCommand;
+        }
+
+        /** Whether the dashboard is stopped and started with {@link #stopCommand} and {@link #startCommand}. */
+        public boolean stopsAndStarts()
+        {
+            return stopCommand != null && !stopCommand.isBlank() && startCommand != null && !startCommand.isBlank();
+        }
+
+        /** Whether the harness has a way to restart an installed dashboard. */
+        public boolean canRestart()
+        {
+            return stopsAndStarts() || !restartCommand().isEmpty();
+        }
+    }
+
+    /**
+     * The host of an installed dashboard and its agent, where its stop, start and status commands run. The harness logs
+     * in with ssh itself (JSch: no ssh client is needed, and nothing is ever asked), as {@code user}, with the key
+     * {@code identityFile} or the {@code password}, which may be encrypted ({@code ENC(...)}, see {@link Encryption}). The
+     * host's key must be in {@code knownHosts}: an unknown or changed host key is refused.
+     *
+     * @param host         the host; empty = the commands run on this machine, in its shell
+     * @param user         the user to log in as
+     * @param port         the ssh port
+     * @param identityFile a private key on this machine, OpenSSH or PEM, without a passphrase ({@code ~} is expanded)
+     * @param password     the user's password, instead of a key or as well; ENC(...) to keep it encrypted
+     * @param knownHosts   the known_hosts file the host's key is checked against
+     */
+    public record Ssh(String host, String user, int port, String identityFile, String password, String knownHosts)
+    {
+        public boolean enabled()
+        {
+            return host != null && !host.isBlank();
+        }
+
+        /** {@code user@host}, or the host alone. */
+        public String destination()
+        {
+            return user == null || user.isBlank() ? host : user + "@" + host + (port > 0 && port != 22 ? ":" + port : "");
+        }
+    }
+
+    /**
+     * @param privateKeyLocation the private key (PEM, PKCS#8) that decrypts every {@code ENC(...)} setting, as an
+     *                           Ikasan module's {@code jasypt.encryptor.private-key-location}; {@code ~} is expanded
+     * @param publicKeyLocation  the public key (PEM) the {@code encrypt} command encrypts with
+     */
+    public record Secrets(String privateKeyLocation, String publicKeyLocation) {}
+
+    /**
+     * Whether the dashboard is one the harness neither starts nor restarts on its own: not in docker, not a local
+     * process. After seeding it is restarted with {@link Dashboard#restartCommand()}.
+     */
+    public boolean dashboardInstalled()
+    {
+        return !compose.enabled() && !dashboardProcess.enabled();
+    }
 
     public record Mongo(String uri, String database, String collection, boolean applyIndexes, boolean atlasSearch) {}
 
@@ -115,10 +206,56 @@ public record HarnessConfig(
      * @param realAgentJar  the scheduler-agent Spring Boot jar the real agent container runs
      * @param fakeOutcomes  how the fake agent ends a job no test scripted: commandLine (exit N, sleep S) | succeed
      * @param checkEveryPlan whether JobPlanRunIT uploads every plan of data/jobplans and checks its provisioning
+     * @param planAgents    real mode: {@code one} moves every job of an uploaded plan onto {@code agentName} (the one
+     *                      agent container of the docker stack); {@code keep} uploads plans as they are, so every
+     *                      agent they name must be registered with the dashboard
+     * @param agentRestartCommand real mode, for an agent the harness does not run: the command that restarts it, run
+     *                      once the dashboard is up again after seeding (the agent registers itself when it starts); a
+     *                      program and its arguments, run without a shell; empty = none, the harness only waits for
+     *                      the agents to register
+     * @param agentStopCommand  instead of agentRestartCommand: the command that stops the agent, run on the ssh host
+     *                      as dashboard.stopCommand is
+     * @param agentStartCommand the command that starts it; without a status command, run again until the agents
+     *                      have registered
+     * @param agentStatusCommand  optional, as dashboard.statusCommand: says whether the agent's process runs
+     * @param agentRunningPattern found in agentStatusCommand's output while the agent's process runs
      */
     public record Scheduler(String agent, String agentName, int fakeAgentPort, String fakeAgentHost,
-                            String realAgentUrl, String realAgentJar, String fakeOutcomes, boolean checkEveryPlan)
+                            String realAgentUrl, String realAgentJar, String fakeOutcomes, boolean checkEveryPlan,
+                            String planAgents, List<String> agentRestartCommand, String agentStopCommand,
+                            String agentStartCommand, String agentStatusCommand, String agentRunningPattern)
     {
+        /** Whether the agent's process can be seen with {@link #agentStatusCommand} and {@link #agentRunningPattern}. */
+        public boolean agentHasStatus()
+        {
+            return agentStatusCommand != null && !agentStatusCommand.isBlank() && agentRunningPattern != null
+                && !agentRunningPattern.isBlank();
+        }
+
+        /** Whether the agent is stopped and started with {@link #agentStopCommand} and {@link #agentStartCommand}. */
+        public boolean agentStopsAndStarts()
+        {
+            return agentStopCommand != null && !agentStopCommand.isBlank() && agentStartCommand != null
+                && !agentStartCommand.isBlank();
+        }
+
+        public List<String> agentRestartCommand()
+        {
+            return agentRestartCommand == null ? List.of() : agentRestartCommand;
+        }
+
+        /** Whether uploaded plans keep the agents they name (otherwise, in real mode, all go to {@code agentName}). */
+        public boolean keepPlanAgents()
+        {
+            return "keep".equalsIgnoreCase(planAgents);
+        }
+
+        /** The agent to move every job of an uploaded plan onto, or null to upload the plan as it is. */
+        public String uploadAgent()
+        {
+            return real() && !keepPlanAgents() ? agentName : null;
+        }
+
         public boolean outcomesFromCommandLine()
         {
             return !"succeed".equalsIgnoreCase(fakeOutcomes);
@@ -155,10 +292,13 @@ public record HarnessConfig(
      * @param timezone              browser and time-token time zone; empty = the system default
      * @param timeoutScale          multiplies every timeout and wait (Playwright's and the harness's own); 0 or unset =
      *                              automatic: 3 on a CI server (environment variable CI=true, as Travis sets), else 1
+     * @param ignoreHttpsErrors     let the browser accept a dashboard certificate it cannot check (e.g. one signed by a
+     *                              private certificate authority); the harness's own REST calls still use the JVM's
+     *                              trust store
      */
     public record Run(String browser, boolean headless, int slowMoMillis, int timeoutSeconds, int expectTimeoutSeconds,
                       List<String> include, List<String> exclude, boolean traceOnFailure, String timezone,
-                      double timeoutScale)
+                      double timeoutScale, boolean ignoreHttpsErrors)
     {
         /**
          * The configured time zone, or the system default. Every name for UTC (Etc/UTC, as Linux and CI servers

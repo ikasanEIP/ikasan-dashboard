@@ -259,7 +259,43 @@ public final class ConfigLoader
                 array.set(i, array.get(i).asString().replace("${env}", envName));
             }
         }
+        decryptSecrets(merged);
         return JSON.treeToValue(merged, HarnessConfig.class);
+    }
+
+    /**
+     * Every setting written {@code ENC(...)} (in a file or in the environment) is decrypted with
+     * {@code secrets.privateKeyLocation}, as Ikasan modules decrypt theirs ({@link Encryption}). A run that has such a
+     * setting and no key stops here, naming the setting but never its value.
+     */
+    private static void decryptSecrets(ObjectNode merged)
+    {
+        String key = merged.path("secrets").path("privateKeyLocation").asString("");
+        merged.properties().forEach(section -> {
+            if (section.getValue() instanceof ObjectNode values)
+            {
+                values.properties().forEach(setting -> {
+                    JsonNode value = setting.getValue();
+                    if (value.isString() && Encryption.isEncrypted(value.asString()))
+                    {
+                        String name = section.getKey() + "." + setting.getKey();
+                        if (key.isBlank())
+                        {
+                            throw new IllegalStateException(name + " is encrypted (ENC(...)) and secrets.privateKeyLocation "
+                                + "is not set: give the private key's file, e.g. HARNESS_SECRETS_PRIVATEKEYLOCATION=~/.ikasan/harness.pem");
+                        }
+                        try
+                        {
+                            values.put(setting.getKey(), Encryption.decrypt(value.asString(), Encryption.path(key)));
+                        }
+                        catch (IllegalStateException e)
+                        {
+                            throw new IllegalStateException(name + ": " + e.getMessage(), e);
+                        }
+                    }
+                });
+            }
+        });
     }
 
     /**
@@ -383,7 +419,9 @@ public final class ConfigLoader
         }
         if (current != null && current.isNumber())
         {
-            return f.numberNode(Long.parseLong(raw.trim()));
+            // a decimal (e.g. run.timeoutScale=1.5) stays one
+            return current.isIntegralNumber() && !raw.contains(".") ? f.numberNode(Long.parseLong(raw.trim()))
+                : f.numberNode(Double.parseDouble(raw.trim()));
         }
         return f.stringNode(raw);
     }

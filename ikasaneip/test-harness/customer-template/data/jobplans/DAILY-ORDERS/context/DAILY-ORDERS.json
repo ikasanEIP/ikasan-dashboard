@@ -1,0 +1,59 @@
+{
+  "name": "DAILY-ORDERS",
+  "description": "Sample job plan: a scheduled start, then two command jobs in order",
+  "timezone": "Europe/London",
+  "timeWindowStart": "0 0 0 1 1 ? *",
+  "contextTtlMilliseconds": 86400000,
+  "ableToRunConcurrently": true,
+  "endJobPlanUponCompletion": true,
+  "contexts": [
+    {
+      "name": "DAILY-ORDERS-1",
+      "scheduledJobs": [
+        {
+          "agentName": "orders-agent",
+          "jobName": "startOfDay",
+          "startupControlType": "AUTOMATIC",
+          "identifier": "orders-agent-startOfDay"
+        },
+        {
+          "agentName": "orders-agent",
+          "jobName": "loadOrders",
+          "startupControlType": "AUTOMATIC",
+          "identifier": "orders-agent-loadOrders"
+        },
+        {
+          "agentName": "orders-agent",
+          "jobName": "publishOrders",
+          "startupControlType": "AUTOMATIC",
+          "identifier": "orders-agent-publishOrders"
+        }
+      ],
+      "jobDependencies": [
+        {
+          "jobIdentifier": "orders-agent-startOfDay"
+        },
+        {
+          "jobIdentifier": "orders-agent-loadOrders",
+          "logicalGrouping": {
+            "and": [
+              {
+                "identifier": "orders-agent-startOfDay"
+              }
+            ]
+          }
+        },
+        {
+          "jobIdentifier": "orders-agent-publishOrders",
+          "logicalGrouping": {
+            "and": [
+              {
+                "identifier": "orders-agent-loadOrders"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
