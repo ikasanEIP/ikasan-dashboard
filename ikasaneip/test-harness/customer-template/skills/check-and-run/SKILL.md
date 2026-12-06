@@ -112,6 +112,7 @@ sent to the agent, in order: [loadOrders, publishOrders]
 → Stop and ask the person. Show them the scenario and what happened.
 
 **D. The run itself broke**, before any test ran. The message says which:
+- every way: the browser did not start (run `check`: it says why, e.g. Linux libraries missing or no browser downloaded without internet; README.md, "The browser");
 - with Docker: Docker is not running, a port is in use, the dashboard did not start;
 - without Docker: no way to restart the dashboard is set, `The harness will not wipe`, ssh could not log in, a stop or start command failed, the dashboard did not stop or did not come back up (what the commands printed is in `target/restart-dashboard.log` and `target/restart-agent.log`), or `scheduler agents not registered with the dashboard`. `README.md`, "When a run without Docker fails before the tests", says what each means.
 

@@ -351,7 +351,7 @@ public final class Audit
             {
                 continue;
             }
-            for (String line : read(yaml).split("\n"))
+            for (String line : read(yaml).split("\\R"))
             {
                 Matcher m = scenario.matcher(line);
                 if (!m.find())

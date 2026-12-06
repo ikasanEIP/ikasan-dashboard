@@ -23,7 +23,7 @@ import java.util.List;
 
 /**
  * Runs a stop, start or status command on the host of an installed dashboard: over ssh when {@code ssh.host} is set,
- * otherwise in this machine's shell ({@code sh -c}, or {@code cmd /c} on Windows).
+ * otherwise in this machine's shell ({@code sh -c}, or {@code cmd /s /c} on Windows).
  *
  * <p>ssh is spoken by the harness itself (JSch), so no ssh client is needed and nothing is ever asked: the user logs
  * in with {@code ssh.identityFile} or {@code ssh.password} (which may be {@code ENC(...)}, decrypted when the
@@ -60,8 +60,7 @@ public final class HostCommand
         {
             return ssh(config.ssh(), command, out);
         }
-        return local(System.getProperty("os.name", "").startsWith("Windows") ? List.of("cmd", "/c", command)
-            : List.of("sh", "-c", command), out);
+        return local(shell(command), out);
     }
 
     /** Start a program with its arguments on this machine, without a shell (dashboard.restartCommand). */
@@ -74,9 +73,34 @@ public final class HostCommand
     public static Result run(HarnessConfig config, String command, Duration timeout)
     {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        Running running = config.ssh().enabled() ? ssh(config.ssh(), command, out)
-            : local(System.getProperty("os.name", "").startsWith("Windows") ? List.of("cmd", "/c", command)
-                : List.of("sh", "-c", command), out);
+        return waitFor(config.ssh().enabled() ? ssh(config.ssh(), command, out) : local(shell(command), out), out,
+            command, timeout);
+    }
+
+    /** Run the command in this machine's shell to its end, or until the timeout, and return what it printed. */
+    static Result runHere(String command, Duration timeout)
+    {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        return waitFor(local(shell(command), out), out, command, timeout);
+    }
+
+    /**
+     * This machine's shell, running the command as one line: {@code sh -c} on Linux and macOS, {@code cmd /s /c} on
+     * Windows. On Windows the line is put in quotes, which {@code /s} takes off again, so that quotes inside it (a
+     * path with spaces, say) reach cmd as they were written.
+     */
+    static List<String> shell(String command)
+    {
+        return windows() ? List.of("cmd", "/s", "/c", "\"" + command + "\"") : List.of("sh", "-c", command);
+    }
+
+    static boolean windows()
+    {
+        return System.getProperty("os.name", "").startsWith("Windows");
+    }
+
+    private static Result waitFor(Running running, ByteArrayOutputStream out, String command, Duration timeout)
+    {
         long deadline = System.nanoTime() + timeout.toNanos();
         while (running.isAlive())
         {

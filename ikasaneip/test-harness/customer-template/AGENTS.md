@@ -29,7 +29,7 @@ mvn -q exec:java -Dexec.args="describe dataset"         # every event as the das
 mvn -q exec:java -Dexec.args="describe plan <NAME>"     # a job plan's jobs and what each waits for
 mvn -q exec:java -Dexec.args="describe personas"        # the personas and their policies
 mvn -q exec:java -Dexec.args="validate"                 # check every file of the project; run it after every change
-mvn -q exec:java -Dexec.args="check" -Dharness.env=remote-solr   # without Docker: can the installed dashboard be used? changes nothing
+mvn -q exec:java -Dexec.args="check" -Dharness.env=remote-solr   # does the browser start here; without Docker: can the installed dashboard be used? changes nothing
 mvn verify                                              # run the tests (minutes): see below for which way
 ```
 
@@ -40,6 +40,8 @@ A run takes one of two ways, chosen once for the project (`README.md`, "Choose h
 `skills/check-and-run/SKILL.md` says how to tell which one this project uses.
 
 Add `--json` inside the quotes of a `describe` command for JSON output.
+
+The commands are shown for a Unix shell; they run the same on Windows. In PowerShell, quote each `-D` argument whole (`mvn -q exec:java "-Dexec.args=describe"`, `mvn verify "-Dharness.env=remote-solr"`), or PowerShell splits it at its dots. `README.md`, "On Windows", has the other forms (environment variables, paths).
 
 The commands need Java 25 and Maven, and a Maven repository that holds the harness (see `README.md`). If a command fails before printing anything from the harness (a Java version error, or a dependency that cannot be found), that is the machine's setup, not your work: stop and tell the person what it printed.
 
