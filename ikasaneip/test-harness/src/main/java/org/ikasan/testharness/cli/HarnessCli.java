@@ -45,7 +45,7 @@ public final class HarnessCli
         "securityPrincipal", "securityAuthenticationMethod");
 
     /** The commands: the first word of {@code -Dexec.args}. The project skills name them (SkillsTest checks they exist). */
-    public static final List<String> COMMANDS = List.of("validate", "describe", "audit", "check", "seed", "stack", "capture", "export", "encrypt");
+    public static final List<String> COMMANDS = List.of("validate", "describe", "audit", "check", "seed", "stack", "capture", "export", "encrypt", "browser");
 
     private HarnessCli() {}
 
@@ -83,6 +83,11 @@ public final class HarnessCli
             encrypt(args.length > 1 ? args[1] : null);
             return;
         }
+        if (command.equals("browser"))
+        {
+            Browser.run(ConfigLoader.get(), Arrays.asList(args).subList(1, args.length));
+            return;
+        }
         if (command.equals("export"))
         {
             if (args.length < 3 || !args[1].equals("solr-configset"))
@@ -109,7 +114,7 @@ public final class HarnessCli
                 capture(config, args[1], args.length > 2 ? Arrays.asList(args[2].split(",")) : List.of());
             }
             default -> System.out.println("usage: audit | validate | describe [dataset [name] | plan <name> | personas] [--json] | check | seed | stack up|down | capture <dataset> [type,type...]"
-                + " | export solr-configset <directory> | encrypt [public-key.pem]");
+                + " | export solr-configset <directory> | encrypt [public-key.pem] | browser install|install-deps");
         }
     }
 
@@ -186,6 +191,7 @@ public final class HarnessCli
      * The datastore: that it answers, its version, what is wrong with it, and whether the baseline would be allowed
      * to wipe it. An installed dashboard (one the harness does not start: remote-*, external): that it is up, that the
      * REST login works, that the restart commands a run needs are set, and which scheduler agents are registered.
+     * Then the browser: that it is on this machine (downloaded if not, as a run would) and starts.
      */
     static void check(HarnessConfig config)
     {
@@ -195,6 +201,7 @@ public final class HarnessCli
         {
             checkInstalledDashboard(config, problems);
         }
+        Browser.check(config, problems);
         if (!problems.isEmpty())
         {
             throw new IllegalStateException(problems.size() + " problem(s):\n  " + String.join("\n  ", problems));
@@ -569,7 +576,7 @@ public final class HarnessCli
         }
         if (config.ssh().enabled() && config.ssh().identityFile() != null && !config.ssh().identityFile().isBlank())
         {
-            Path key = Path.of(config.ssh().identityFile().replaceFirst("^~", System.getProperty("user.home")));
+            Path key = org.ikasan.testharness.config.Encryption.path(config.ssh().identityFile());
             if (!Files.isRegularFile(key))
             {
                 problems.add("ssh.identityFile " + key + " does not exist");

@@ -3,19 +3,23 @@ package org.ikasan.testharness.support;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * The restart of an installed dashboard: it counts once health has left UP and come back. The commands are small
- * shell programs; health is a stand-in that answers from a script of states.
+ * The restart of an installed dashboard: it counts once health has left UP and come back. The commands are stand-ins
+ * that run in this JVM (so the tests are the same on Windows and Unix): each takes a while, does something, prints a
+ * line and ends with an exit code. Health is a stand-in that answers from a script of states.
  */
 class RestartCommandTest
 {
@@ -32,40 +36,109 @@ class RestartCommandTest
         };
     }
 
-    private void restart(List<String> command, Duration timeout, Duration stopGrace, Supplier<String> health)
+    private Path log()
     {
-        Path log = dir.resolve("restart.log");
-        RestartCommand.restart("dashboard", () -> HostCommand.startHere(command, log), command, timeout, stopGrace, health, log);
+        return dir.resolve("restart.log");
     }
 
-    /** A stop then start, each a command in this machine's shell, with or without a status ("running"). */
-    private void stopThenStart(String stop, String start, Duration timeout, java.util.function.BooleanSupplier stopped,
-                               java.util.function.BooleanSupplier up, java.util.function.BooleanSupplier running)
+    /** A command that, after {@code takes}, does {@code effect}, prints {@code output} and ends with {@code exit}. */
+    private Supplier<HostCommand.Running> command(Duration takes, Runnable effect, String output, int exit)
     {
-        Path log = dir.resolve("restart.log");
-        RestartCommand.stopThenStart("dashboard", () -> HostCommand.startHere(List.of("sh", "-c", stop), log),
-            () -> HostCommand.startHere(List.of("sh", "-c", start), log), timeout, Duration.ofSeconds(1), stopped, up,
-            running, log);
+        return () -> {
+            Thread thread = Thread.ofVirtual().start(() -> {
+                try
+                {
+                    Thread.sleep(takes);
+                    effect.run();
+                    Files.writeString(log(), output + "\n", StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+                }
+                catch (InterruptedException | IOException e)
+                {
+                    // stopped, or the test has ended and its folder is gone
+                }
+            });
+            return new HostCommand.Running()
+            {
+                @Override
+                public boolean isAlive()
+                {
+                    return thread.isAlive();
+                }
+
+                @Override
+                public int exitValue()
+                {
+                    return exit;
+                }
+
+                @Override
+                public void destroy()
+                {
+                    thread.interrupt();
+                }
+            };
+        };
+    }
+
+    private Supplier<HostCommand.Running> command(String output, int exit)
+    {
+        return command(Duration.ZERO, () -> {}, output, exit);
+    }
+
+    private void restart(Supplier<HostCommand.Running> command, Duration timeout, Duration stopGrace, Supplier<String> health)
+    {
+        RestartCommand.restart("dashboard", command, List.of("restart-it"), timeout, stopGrace, health, log());
+    }
+
+    /** A stop then start, with or without a status ("running"). */
+    private void stopThenStart(Supplier<HostCommand.Running> stop, Supplier<HostCommand.Running> start, Duration timeout,
+                               BooleanSupplier stopped, BooleanSupplier up, BooleanSupplier running)
+    {
+        RestartCommand.stopThenStart("dashboard", stop, start, timeout, Duration.ofSeconds(1), stopped, up, running, log());
+    }
+
+    private static void append(Path file, String line)
+    {
+        try
+        {
+            Files.writeString(file, line + "\n", StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+        }
+        catch (IOException e)
+        {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static int lines(Path file)
+    {
+        try
+        {
+            return Files.exists(file) ? Files.readAllLines(file).size() : 0;
+        }
+        catch (IOException e)
+        {
+            throw new IllegalStateException(e);
+        }
     }
 
     @Test
     void aCommandThatReturnsAtOnceCountsOnceTheDashboardWasDownAndIsBack()
     {
         Supplier<String> health = downFor(3);
-        restart(List.of("true"), Duration.ofSeconds(20), Duration.ofSeconds(5), health);
+        restart(command("", 0), Duration.ofSeconds(20), Duration.ofSeconds(5), health);
         assertThat(health.get()).isEqualTo(DashboardApi.UP);
     }
 
     @Test
     void aCommandThatWaitsUntilTheDashboardIsBackWorksToo()
     {
-        restart(List.of("sh", "-c", "sleep 1"), Duration.ofSeconds(20), Duration.ofSeconds(5), downFor(2));
+        restart(command(Duration.ofSeconds(1), () -> {}, "", 0), Duration.ofSeconds(20), Duration.ofSeconds(5), downFor(2));
     }
 
     @Test
     void aCommandThatDoesNotRestartTheDashboardFails()
     {
-        assertThatThrownBy(() -> restart(List.of("sh", "-c", "echo did nothing"), Duration.ofSeconds(20),
+        assertThatThrownBy(() -> restart(command("did nothing", 0), Duration.ofSeconds(20),
             Duration.ofSeconds(1), () -> DashboardApi.UP))
             .hasMessageContaining("never stopped answering").hasMessageContaining("did nothing");
     }
@@ -73,7 +146,7 @@ class RestartCommandTest
     @Test
     void aFailingCommandFailsWithItsOutput()
     {
-        assertThatThrownBy(() -> restart(List.of("sh", "-c", "echo no permission; exit 4"), Duration.ofSeconds(20),
+        assertThatThrownBy(() -> restart(command("no permission", 4), Duration.ofSeconds(20),
             Duration.ofSeconds(5), downFor(100)))
             .hasMessageContaining("exit code 4").hasMessageContaining("no permission");
     }
@@ -81,15 +154,15 @@ class RestartCommandTest
     @Test
     void aDashboardThatDoesNotComeBackFails()
     {
-        assertThatThrownBy(() -> restart(List.of("true"), Duration.ofSeconds(2), Duration.ofSeconds(5), () -> "HTTP 503"))
+        assertThatThrownBy(() -> restart(command("", 0), Duration.ofSeconds(2), Duration.ofSeconds(5), () -> "HTTP 503"))
             .hasMessageContaining("it stopped, but did not come back").hasMessageContaining("HTTP 503");
     }
 
     @Test
     void aCommandThatCannotRunSaysSo()
     {
-        assertThatThrownBy(() -> restart(List.of("no-such-program-for-the-harness"), Duration.ofSeconds(2),
-            Duration.ofSeconds(1), () -> DashboardApi.UP))
+        assertThatThrownBy(() -> restart(() -> HostCommand.startHere(List.of("no-such-program-for-the-harness"), log()),
+            Duration.ofSeconds(2), Duration.ofSeconds(1), () -> DashboardApi.UP))
             .hasMessageContaining("cannot run the command");
     }
 
@@ -103,8 +176,13 @@ class RestartCommandTest
     {
         Path starts = dir.resolve("starts");
         Path up = dir.resolve("up");
-        stopThenStart("echo stopping", "echo start >> " + starts + "; [ $(wc -l < " + starts + ") -ge 2 ] && touch " + up
-            + "; true", Duration.ofSeconds(30), () -> true, () -> Files.exists(up), null);
+        stopThenStart(command("stopping", 0), command(Duration.ZERO, () -> {
+            append(starts, "start");
+            if (lines(starts) >= 2)
+            {
+                append(up, "up");
+            }
+        }, "", 0), Duration.ofSeconds(30), () -> true, () -> Files.exists(up), null);
         assertThat(Files.readAllLines(starts)).hasSize(2);
         assertThat(Files.readString(dir.resolve("restart.log"))).contains("stopping");
     }
@@ -119,8 +197,25 @@ class RestartCommandTest
         Path process = dir.resolve("process");
         Path starts = dir.resolve("starts");
         Files.writeString(process, "running");
-        stopThenStart("(sleep 1; rm " + process + ") &", "echo start >> " + starts + "; echo running > " + process,
-            Duration.ofSeconds(30), () -> !Files.exists(process), () -> Files.exists(starts), () -> Files.exists(process));
+        // the stop only signals: it returns at once, and the process goes a second later
+        Supplier<HostCommand.Running> stop = () -> {
+            Thread.ofVirtual().start(() -> {
+                try
+                {
+                    Thread.sleep(1000);
+                    Files.delete(process);
+                }
+                catch (InterruptedException | IOException e)
+                {
+                    throw new IllegalStateException(e);
+                }
+            });
+            return command("", 0).get();
+        };
+        stopThenStart(stop, command(Duration.ZERO, () -> {
+            append(starts, "start");
+            append(process, "running");
+        }, "", 0), Duration.ofSeconds(30), () -> !Files.exists(process), () -> Files.exists(starts), () -> Files.exists(process));
         assertThat(Files.readAllLines(starts)).as("started once").hasSize(1);
         assertThat(process).as("started after the old process had gone, so its file is the new one").exists();
     }
@@ -129,7 +224,7 @@ class RestartCommandTest
     void withAStatusAProcessThatDiesWhileStartingFailsAtOnce()
     {
         long started = System.nanoTime();
-        assertThatThrownBy(() -> stopThenStart("true", "echo started", Duration.ofSeconds(60), () -> true, () -> false,
+        assertThatThrownBy(() -> stopThenStart(command("", 0), command("started", 0), Duration.ofSeconds(60), () -> true, () -> false,
             () -> false))
             .hasMessageContaining("process is not running after its start command").hasMessageContaining("started");
         assertThat(Duration.ofNanos(System.nanoTime() - started)).as("not the whole timeout").isLessThan(Duration.ofSeconds(20));
@@ -138,7 +233,7 @@ class RestartCommandTest
     @Test
     void aStartThatFailsFailsWithItsOutput()
     {
-        assertThatThrownBy(() -> stopThenStart("true", "echo ikasan.sh: no such file; exit 127", Duration.ofSeconds(10),
+        assertThatThrownBy(() -> stopThenStart(command("", 0), command("ikasan.sh: no such file", 127), Duration.ofSeconds(10),
             () -> true, () -> false, null))
             .hasMessageContaining("start command").hasMessageContaining("exit code 127").hasMessageContaining("no such file");
     }
@@ -146,7 +241,7 @@ class RestartCommandTest
     @Test
     void aStopThatFailsFailsBeforeAnyStart()
     {
-        assertThatThrownBy(() -> stopThenStart("echo denied; exit 1", "echo must not run", Duration.ofSeconds(10),
+        assertThatThrownBy(() -> stopThenStart(command("denied", 1), command("must not run", 0), Duration.ofSeconds(10),
             () -> true, () -> false, null))
             .hasMessageContaining("stop command").hasMessageContaining("denied").hasMessageNotContaining("must not run");
     }
@@ -154,7 +249,7 @@ class RestartCommandTest
     @Test
     void aDashboardThatKeepsAnsweringAfterItsStopFails()
     {
-        assertThatThrownBy(() -> stopThenStart("true", "true", Duration.ofSeconds(2), () -> false, () -> true, null))
+        assertThatThrownBy(() -> stopThenStart(command("", 0), command("", 0), Duration.ofSeconds(2), () -> false, () -> true, null))
             .hasMessageContaining("still answering").hasMessageContaining("was not stopped");
     }
 
@@ -163,7 +258,7 @@ class RestartCommandTest
     void aStatusIsAskedAtMostOncePerInterval()
     {
         AtomicInteger asked = new AtomicInteger();
-        java.util.function.BooleanSupplier status = RestartCommand.every(Duration.ofSeconds(60), () -> asked.incrementAndGet() > 0);
+        BooleanSupplier status = RestartCommand.every(Duration.ofSeconds(60), () -> asked.incrementAndGet() > 0);
         for (int i = 0; i < 10; i++)
         {
             assertThat(status.getAsBoolean()).isTrue();

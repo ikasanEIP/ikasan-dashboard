@@ -321,8 +321,9 @@ public final class RestartCommand
     {
         try
         {
-            HostCommand.Result result = HostCommand.run(config, "true", Duration.ofSeconds(60));
-            return result.exitCode() == 0 ? "" : "ssh to " + config.ssh().destination() + " logged in, but 'true' "
+            // echo: the same in a Unix shell, cmd and PowerShell, whichever the host's user logs in to
+            HostCommand.Result result = HostCommand.run(config, "echo ikasan-harness", Duration.ofSeconds(60));
+            return result.exitCode() == 0 ? "" : "ssh to " + config.ssh().destination() + " logged in, but 'echo' "
                 + "ended with exit code " + result.exitCode() + ": " + result.output().strip();
         }
         catch (IllegalStateException e)

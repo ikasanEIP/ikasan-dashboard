@@ -28,7 +28,8 @@ If `validate` fails before printing anything from the harness (a Java version er
 ### 2. Ask the questions that decide the rest
 
 **Ask the person:**
-1. **Does this machine have Docker, and may the tests use it?** (`docker compose version` shows whether it is installed.)
+0. **Which system runs the tests: Windows, Linux or macOS, and which shell (bash, `cmd`, PowerShell)?** The harness runs the same on each; you need the answer to give commands and environment lines in the form their shell takes (README.md, "On Windows"): in PowerShell every `-D` argument is quoted whole, e.g. `mvn -q exec:java "-Dexec.args=check"`. Use that form in everything you tell them from here on. On Linux, the browser needs system libraries (step 6).
+1. **Does this machine have Docker, and may the tests use it?** (`docker compose version` shows whether it is installed. On Windows, Docker is Docker Desktop, with Linux containers.)
 2. **Solr or MongoDB?** The datastore the dashboard under test uses: `backend: solr` or `backend: mongo`. With MongoDB it must have Atlas Search.
 3. **Which dashboard?** Choose with them:
 
@@ -63,8 +64,9 @@ For `compose-*` go to step 6.
 3. **The dashboard's host, and how to log in to it with ssh** (for `remote-*`). After the datastore is reloaded, the harness stops and starts the dashboard and its agent there. The tests may run on another machine.
    - `ssh.host`, `ssh.user`, and `ssh.port` if it is not 22.
    - **Password or key?** A password: `ssh.password`, encrypted (see 5). A key: `ssh.identityFile`, the path of a private key on this machine, without a passphrase, whose public key is in that user's `authorized_keys`.
-   - **Is the host's key known on this machine?** It must be in `~/.ssh/known_hosts` (or the file in `ssh.knownHosts`). If not, the person logs in once by hand (`ssh user@host`) and checks the fingerprint with whoever runs the host. You do not do this for them.
-   - If the tests run on the dashboard's own host, leave `ssh.host` empty: the commands then run in this machine's shell.
+   - **Is the host's key known on this machine?** It must be in `~/.ssh/known_hosts` (on Windows `%USERPROFILE%\.ssh\known_hosts`; or the file in `ssh.knownHosts`). `~` in a setting is the user's home folder on every system. If not, the person logs in once by hand (`ssh user@host`) and checks the fingerprint with whoever runs the host. You do not do this for them.
+   - If the tests run on the dashboard's own host, leave `ssh.host` empty: the commands then run in this machine's shell (`sh`, or `cmd` on Windows).
+   - **Is the dashboard's host Linux or Windows?** The commands run in the shell of the user ssh logs in as, so they are written as that user would type them there: `ikasan.sh` on Linux, the dashboard's own scripts on Windows (through its OpenSSH server).
 4. **The commands that stop, start and show the dashboard and its agent**, as that user would type them on the host:
    - `dashboard.stopCommand` and `dashboard.startCommand`, e.g. `cd /opt/ikasan/dashboard && ./ikasan.sh stop-dashboard` and `... start-dashboard`;
    - `dashboard.statusCommand`, e.g. `cd /opt/ikasan/dashboard && ./ikasan.sh ps`, and `dashboard.runningPattern`: **ask the person to run the status command on the host and show you what it prints while the dashboard runs.** Take the part of the running line that names the dashboard, e.g. `ikasan-dashboard running on PID` (a regular expression; leave out the process number);
@@ -96,7 +98,8 @@ Then step 5 (their datastore).
 2. **Which time zone are the times shown in?** `run.timezone`; empty is this machine's. Expected times are written in it.
 3. **Is this machine slow, or busy?** `run.timeoutScale` multiplies every timeout (e.g. `2`); empty or `0` is automatic (3 on a CI server).
 4. **Which tests?** The template runs the portable ones (`run.include` from `harness.include` in `pom.xml`: `portable`). Narrow with e.g. `portable,search`, or exclude some (`run.exclude`). Usually leave it.
-5. **Can this machine reach the internet?** Playwright downloads its browser on the first run. If not: `PLAYWRIGHT_BROWSERS_PATH` (a folder holding Playwright's Chromium, copied from a machine that has it) and `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1` in the list for the environment.
+5. **Can this machine reach the internet?** The tests drive a browser on this machine (not on the dashboard's host), which Playwright downloads on the first run (README.md, "The browser"). If not: `PLAYWRIGHT_BROWSERS_PATH` (Playwright's whole browser folder, copied from a machine of the same system that has it) and `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1` in the list for the environment.
+6. **On Linux only: may the browser's system libraries be installed?** A server often lacks some. `check` (step 11) lists any that are missing; installing them needs root (README.md, "The browser"). Tell the person; you do not install them.
 
 ### 7. Settings left as they are
 
@@ -161,7 +164,7 @@ Then run `validate`. It must end with `nothing wrong found`; fix what it reports
 
 ### 10. Tell the person what to set in the environment
 
-Give them the list for the environment, as lines they complete and set themselves, in their shell profile or their CI's secret settings, never in this project. For example:
+Give them the list for the environment, as lines they complete and set themselves, in their shell profile, the system's environment variables or their CI's secret settings, never in this project. Write the lines in the form their shell takes (step 2, question 0). For example, for bash:
 
 ```
 export HARNESS_DASHBOARD_PASSWORD=...           # the browser login's password
@@ -170,6 +173,8 @@ export HARNESS_SOLR_PASSWORD=...
 export HARNESS_SECRETS_PRIVATEKEYLOCATION=~/.ikasan/harness.pem
 ```
 
+for `cmd`, `set HARNESS_SOLR_PASSWORD=...` (a value with spaces or `&&`: `set "NAME=value"`); for PowerShell, `$env:HARNESS_SOLR_PASSWORD = '...'`.
+
 Do not ask them to tell you the values, and do not check them by reading their environment.
 
 ### 11. Check
@@ -177,7 +182,8 @@ Do not ask them to tell you the values, and do not check them by reading their e
 Once the person says the environment is set:
 
 - **Without Docker:** run `mvn -q exec:java -Dexec.args="check" -Dharness.env=<environment>`. It changes nothing and restarts nothing. Go through what it prints with the person, as `skills/check-and-run/SKILL.md` step 1b says: ssh, the status patterns (it tells you if a pattern misses the running line), the agents, and whether the datastore may be wiped (`allowWipe`, step 5). Repeat until it ends with `nothing wrong found`.
-- **With Docker:** `check` has nothing to look at for a throwaway datastore. For `hybrid-*` it checks their datastore: run it.
+- **With Docker:** run it too. It has nothing to look at for a throwaway datastore, but checks their datastore for `hybrid-*`, and for every environment whether the browser starts on this machine.
+- **The browser** (every environment): if `check` says it does not start, it says why. A browser not downloaded: `mvn -q exec:java -Dexec.args="browser install"`, or the folder from step 6 question 5. Missing Linux libraries: it lists them; the person installs them as root.
 
 Do not start a run yourself. A run is the next step, and the person decides when: `skills/check-and-run/SKILL.md`.
 
@@ -193,3 +199,4 @@ Say which way the tests run (the environment), what you wrote to `config/harness
 - **`allowWipe` written without asking.** It lets every run delete that datastore's data.
 - **Renaming the agents in a job plan** to match an installed one. Ask the person; the plans are theirs.
 - **Changing a setting of step 7** without the person asking.
+- **Unix commands for a Windows shell.** `export`, `chmod`, an unquoted `-Dexec.args=...` in PowerShell: give the form their shell takes.
