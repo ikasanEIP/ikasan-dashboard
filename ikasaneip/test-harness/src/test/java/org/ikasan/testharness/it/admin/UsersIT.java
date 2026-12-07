@@ -155,6 +155,9 @@ class UsersIT
 
         Vaadin.expectNotification(page, String.valueOf(s.expect().get("notification")));
         Vaadin.button(dialog, "Cancel").click();
+        // closed on the server before the page is reloaded: the view is @PreserveOnRefresh, so a dialog the reload
+        // overtakes stays open and comes back after it
+        assertThat(dialog).isHidden();
 
         Grid users = admin.open("userManagement");
         users.filterBy(0, username);

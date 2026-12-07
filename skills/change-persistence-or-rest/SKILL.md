@@ -43,6 +43,7 @@ The dashboard runs on MongoDB **or** Solr. Each kind of data has two data access
 
 - **MongoDB's search index is about a second behind a write.** Text search goes through Atlas Search. Code that reads back what it has just written must query the collection, not search. `MongoSchedulerJobInstanceDaoImpl` shows both.
 - **A new field** needs adding to the Solr schema (`persistence/solr/solr-distribution/src/main/resources/ikasan/conf/`), and to the MongoDB index definitions if it is searched or filtered (`persistence/mongo/src/main/resources/mongo/indexes/`).
+- **The test harness keeps a copy of the Solr configset** (`test-harness/src/main/resources/harness-defaults/solr-conf/`), so that it builds in its own folder. After changing the configset, copy it over the harness's: `cp -R persistence/solr/solr-distribution/src/main/resources/ikasan/conf/ test-harness/src/main/resources/harness-defaults/solr-conf/`. The audit reports the copy when it differs. The MongoDB index definitions need no copy: the harness takes them from the installed `ikasan-mongo` jar, so install `persistence/mongo` after changing them.
 - **The data a new dashboard starts with** (users, roles, policies) is in `persistence/persistence-initialisation/`. The end-to-end expectations for the administration grids are a copy of it: change both together.
 
 ## Part B: a REST endpoint

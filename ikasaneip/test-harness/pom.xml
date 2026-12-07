@@ -4,6 +4,8 @@
 
   Not part of the default build. Run with:
     mvn -Pall,e2e verify -pl test-harness -am
+  or in this folder alone, taking the dashboard and ikasan-mongo from the Maven repository:
+    mvn clean install
   Options:
     -Dharness.skip=true            skip the end-to-end run
     -Dharness.env=compose-mongo    harness environment (compose-mongo | compose-solr | external)
@@ -31,7 +33,19 @@
     <description>Playwright end-to-end test harness for the Ikasan Dashboard</description>
 
     <properties>
-        <version.com.microsoft.playwright>1.55.0</version.com.microsoft.playwright>
+        <!--
+            Each Playwright version uses one browser build, downloaded on first use: 1.63.0 uses Chrome for Testing
+            153.0.8010.12 (chromium-1243, chromium_headless_shell-1243). Changing the version means a new download on
+            every test machine, and a new copy where there is no internet: say so in README.md and
+            customer-template/README.md (The browser). Browser.java uses Playwright's internal Driver class.
+
+            Not above 1.63: 1.64 changed Tracing.start to return AutoCloseable, and reporting-labs-playwright (0.1.37
+            and earlier, built against Playwright 1.47) calls the old void one. It catches the NoSuchMethodError, so
+            the tests pass but a failed test's report has no trace. Upgrade past 1.63 only with a Reporting Labs built
+            against 1.64 or later. A version change also needs mvn clean: classes compiled against another version can
+            fail with NoSuchMethodError (addInitScript changed its return type in 1.59).
+        -->
+        <version.com.microsoft.playwright>1.63.0</version.com.microsoft.playwright>
         <version.com.github.mwiede.jsch>0.2.17</version.com.github.mwiede.jsch>
         <version.org.mongodb.driver-sync>5.8.1</version.org.mongodb.driver-sync>
         <version.tools.jackson.dataformat.yaml>3.1.0</version.tools.jackson.dataformat.yaml>
@@ -48,17 +62,35 @@
         <harness.it.includes>**/*IT.java</harness.it.includes>
         <harness.report.title>Ikasan Dashboard end-to-end (${harness.env})</harness.report.title>
         <harness.report.env>${harness.env}</harness.report.env>
+        <!-- the dashboard jar the stack runs (compose.dashboardJar, dashboardProcess.dashboardJar): copied from the
+             Maven repository, or this build's reactor, to target/ikasan-dashboard.jar. To run another jar:
+             -Ddashboard.copy.skip=true -Dharness.compose.dashboardJar=/path/to/it.jar -->
+        <dashboard.copy.skip>false</dashboard.copy.skip>
     </properties>
 
     <dependencies>
         <!--
-            Only here so that -am builds the dashboard jar first (the compose stack runs that jar).
+            Only here so that -am builds the dashboard jar first (the compose stack runs that jar, copied below).
             Its transitive dependencies are excluded: the harness needs none of them, and they would
             fail the parent's dependencyConvergence enforcer rule.
         -->
         <dependency>
             <groupId>org.ikasan</groupId>
             <artifactId>ikasan-dashboard</artifactId>
+            <version>${project.version}</version>
+            <scope>provided</scope>
+            <exclusions>
+                <exclusion>
+                    <groupId>*</groupId>
+                    <artifactId>*</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+
+        <!-- likewise for ikasan-mongo, whose index definitions the harness bundles (unpacked below) -->
+        <dependency>
+            <groupId>org.ikasan</groupId>
+            <artifactId>ikasan-mongo</artifactId>
             <version>${project.version}</version>
             <scope>provided</scope>
             <exclusions>
@@ -186,6 +218,8 @@
             repository. Baseline data and expectations are never bundled: they are each project's own.
         -->
         <resources>
+            <!-- also harness-defaults/solr-conf: Ikasan's Solr configset, a copy of
+                 persistence/solr/solr-distribution/src/main/resources/ikasan/conf (the audit reports when they differ) -->
             <resource>
                 <directory>src/main/resources</directory>
             </resource>
@@ -198,16 +232,60 @@
                     <include>docker/**</include>
                 </includes>
             </resource>
+            <!-- the MongoDB indexes and Atlas Search definitions, unpacked from the ikasan-mongo jar (below) -->
             <resource>
-                <directory>${project.basedir}/../persistence/mongo/src/main/resources/mongo/indexes</directory>
+                <directory>${project.build.directory}/datastore-definitions/mongo/indexes</directory>
                 <targetPath>harness-defaults/mongo-indexes</targetPath>
-            </resource>
-            <resource>
-                <directory>${project.basedir}/../persistence/solr/solr-distribution/src/main/resources/ikasan/conf</directory>
-                <targetPath>harness-defaults/solr-conf</targetPath>
             </resource>
         </resources>
         <plugins>
+            <!-- what the harness takes from the rest of the dashboard's build, from the Maven repository (or this
+                 build's reactor), never by a path into the repository: so it builds in this folder alone -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <!-- the parent's 2.1 has no skip, nor includes per artifact -->
+                <version>3.8.1</version>
+                <executions>
+                    <execution>
+                        <id>datastore-definitions</id>
+                        <phase>generate-resources</phase>
+                        <goals>
+                            <goal>unpack</goal>
+                        </goals>
+                        <configuration>
+                            <artifactItems>
+                                <artifactItem>
+                                    <groupId>org.ikasan</groupId>
+                                    <artifactId>ikasan-mongo</artifactId>
+                                    <version>${project.version}</version>
+                                    <includes>mongo/indexes/**</includes>
+                                </artifactItem>
+                            </artifactItems>
+                            <outputDirectory>${project.build.directory}/datastore-definitions</outputDirectory>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>dashboard-jar</id>
+                        <phase>pre-integration-test</phase>
+                        <goals>
+                            <goal>copy</goal>
+                        </goals>
+                        <configuration>
+                            <skip>${dashboard.copy.skip}</skip>
+                            <artifactItems>
+                                <artifactItem>
+                                    <groupId>org.ikasan</groupId>
+                                    <artifactId>ikasan-dashboard</artifactId>
+                                    <version>${project.version}</version>
+                                    <outputDirectory>${project.build.directory}</outputDirectory>
+                                    <destFileName>ikasan-dashboard.jar</destFileName>
+                                </artifactItem>
+                            </artifactItems>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
             <!-- the end-to-end tests as a jar (classifier tests): a project on its own data runs them from it with
                  failsafe's dependenciesToScan (customer-template/pom.xml) -->
             <plugin>

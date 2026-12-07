@@ -54,8 +54,8 @@ public class Compose
             "HARNESS_MONGO_ATLASSEARCH", String.valueOf(config.mongo().atlasSearch()),
             "HARNESS_SOLR_PORT", port(config.solr().url(), "8993"),
             // the datastore definitions: this repository's, else the copies bundled in the harness jar
-            "HARNESS_MONGO_INDEXES", ConfigLoader.resolveOrDefault(MONGO_INDEXES, "mongo-indexes").toString(),
-            "HARNESS_SOLR_CONF", ConfigLoader.resolveOrDefault(SOLR_CONF, "solr-conf").toString()));
+            "HARNESS_MONGO_INDEXES", ConfigLoader.bundledPath(MONGO_INDEXES).toString(),
+            "HARNESS_SOLR_CONF", ConfigLoader.bundledPath(SOLR_CONF).toString()));
         // for the paths of a project's docker/compose.agent.yml: compose resolves relative ones against the stack's file
         env.put("HARNESS_ROOT", ConfigLoader.harnessRoot().toString());
         // what the dashboard container connects to: the datastore container, unless the datastore is somebody's own
@@ -88,9 +88,13 @@ public class Compose
     /** Optional, in the project: a compose file merged over the stack's, for the {@code scheduler-agent} service. */
     public static final String AGENT_OVERRIDE = "docker/compose.agent.yml";
 
-    /** The Mongo index definitions and the Solr configset, relative to the harness module in this repository. */
-    public static final String MONGO_INDEXES = "../persistence/mongo/src/main/resources/mongo/indexes";
-    public static final String SOLR_CONF = "../persistence/solr/solr-distribution/src/main/resources/ikasan/conf";
+    /**
+     * The Mongo index definitions and the Solr configset, as the harness bundles them (harness-defaults/): the
+     * indexes from the ikasan-mongo jar, the configset a copy in its sources. Nothing reaches into the rest of the
+     * dashboard's repository, so the harness builds and runs in its own folder.
+     */
+    public static final String MONGO_INDEXES = "mongo-indexes";
+    public static final String SOLR_CONF = "solr-conf";
 
     private String run(List<String> args, boolean quiet)
     {
@@ -177,6 +181,7 @@ public class Compose
      */
     public void upStore()
     {
+        ConfigLoader.bundled(config.backend() == HarnessConfig.Backend.mongo ? MONGO_INDEXES : SOLR_CONF);
         String b = config.backend().name();
         String other = config.backend().other().name();
         run(concat(profiles(other, other + "-dashboard"), "rm", "-sf", other, "dashboard-" + other), true);
@@ -208,9 +213,21 @@ public class Compose
         run(concat(profiles(other, other + "-dashboard"), "rm", "-sf", "dashboard-" + other), true);
     }
 
+    /** Docker would mount a jar that is not there as an empty folder, and the dashboard would fail obscurely. */
+    private void requireDashboardJar()
+    {
+        java.nio.file.Path jar = ConfigLoader.resolve(config.compose().dashboardJar());
+        if (!java.nio.file.Files.isRegularFile(jar))
+        {
+            throw new IllegalStateException("dashboard jar " + jar + " not found: the build copies org.ikasan:ikasan-dashboard "
+                + "there from the Maven repository (mvn install -DskipTests, or mvn verify), or set compose.dashboardJar");
+        }
+    }
+
     /** (Re)start the dashboard so it boots against the freshly seeded store. */
     public void restartDashboard()
     {
+        requireDashboardJar();
         String b = config.backend().name();
         String svc = "dashboard-" + b;
         run(concat(profiles(b, b + "-dashboard"), "rm", "-sf", svc), true);

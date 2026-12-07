@@ -221,10 +221,16 @@ public class SchedulerApi
             "job " + jobIdentifier + " of instance " + contextInstanceId, timeout);
     }
 
-    /** Wait until the instance reaches the status; {@code ENDED} means it has left the live cache. */
+    /**
+     * Wait until the instance reaches the status. {@code ENDED} means it has left the live cache, not that the live
+     * instance says ENDED: the dashboard sets ENDED on the live instance, then stores it, then removes it from the
+     * cache, so a live "ENDED" can come before the store has it (on Solr, with its commit, long enough for a view
+     * opened then to show the instance as still running).
+     */
     public void waitForInstance(String contextInstanceId, String status, Duration timeout)
     {
-        waitFor(() -> instanceStatus(contextInstanceId).orElse("ENDED"), status, "instance " + contextInstanceId, timeout);
+        waitFor(() -> instanceStatus(contextInstanceId).map(live -> "ENDED".equals(live) ? "ENDED (not yet stored)" : live)
+            .orElse("ENDED"), status, "instance " + contextInstanceId, timeout);
     }
 
     private static void waitFor(Supplier<String> current, String wanted, String what, Duration timeout)

@@ -361,7 +361,7 @@ public final class HarnessCli
     /** Write the Ikasan Solr configset bundled with the harness, for creating the core the harness and dashboard use. */
     static void exportSolrConfigset(Path directory) throws IOException
     {
-        Path source = ConfigLoader.resolveOrDefault(Compose.SOLR_CONF, "solr-conf");
+        Path source = ConfigLoader.bundled(Compose.SOLR_CONF);
         if (!Files.isDirectory(source))
         {
             throw new IllegalStateException("the Ikasan Solr configset is not bundled with this harness (" + source + ")");

@@ -101,6 +101,28 @@ public final class ConfigLoader
         return resolveOrDefault(path, path);
     }
 
+    /**
+     * A file only the harness itself supplies (harness-defaults/{@code name}), such as the datastore definitions.
+     * Fails, naming it, when it is not there.
+     */
+    public static Path bundled(String name)
+    {
+        Path path = bundledPath(name);
+        if (!Files.exists(path))
+        {
+            throw new IllegalStateException("the harness has no " + name + " bundled (" + path + "): build the harness "
+                + "(mvn install), or use a harness jar that has it");
+        }
+        return path;
+    }
+
+    /** Where {@link #bundled(String)} would find it, whether or not it is there. */
+    public static Path bundledPath(String name)
+    {
+        Path defaults = defaultsDir();
+        return (defaults != null ? defaults : resolve("target/" + DEFAULTS)).resolve(name).normalize();
+    }
+
     /** As {@link #resolveOrDefault(String)}, for a file bundled under another name than its path in this repository. */
     public static Path resolveOrDefault(String path, String bundledPath)
     {

@@ -179,7 +179,7 @@ public class MongoSeeder implements Seeder
         else
         {
             // no container to run mongosh in (an Atlas deployment, say): apply the same files with the driver
-            applyIndexes(org.ikasan.testharness.config.ConfigLoader.resolveOrDefault(INDEX_DIR, "mongo-indexes"), mongo.atlasSearch());
+            applyIndexes(org.ikasan.testharness.config.ConfigLoader.bundled(INDEX_DIR), mongo.atlasSearch());
         }
         if (mongo.atlasSearch())
         {

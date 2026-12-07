@@ -11,12 +11,15 @@ End-to-end tests for the Ikasan Dashboard, written with **Playwright for Java** 
 
 - Docker. The harness runs `docker compose` itself. (Without Docker, see [Without Docker](#without-docker).)
 - Java 25 and Maven.
-- The dashboard jar. `-am` builds it, or build it once yourself:
+- The dashboard jar, `org.ikasan:ikasan-dashboard`, in the Maven repository (local, or a remote one such as the snapshots repository). The build copies it to `target/ikasan-dashboard.jar`, which the stack runs. `-am` builds and installs it, or install it once yourself:
   ```
-  mvn -Pall package -pl visualisation/dashboard -DskipTests
+  mvn -Pall install -pl visualisation/dashboard -DskipTests
   ```
+  To run another jar: `-Ddashboard.copy.skip=true -Dharness.compose.dashboardJar=/path/to/it.jar`.
 
-Playwright downloads its browser on first use, on the machine that runs the tests: on Linux it also needs system libraries (`check` lists any that are missing; `mvn -q exec:java -Dexec.args="browser install-deps"` installs them on Debian or Ubuntu, as root).
+The harness takes nothing from the rest of the repository by path, so it also builds and runs in its own folder: `cd test-harness && mvn clean install` (the end-to-end tests on `compose-mongo`; add `-DskipITs` for the build alone). What it bundles for the datastores comes from the Maven repository too (the MongoDB indexes, from the `ikasan-mongo` jar), or from its own sources (the Solr configset, a copy of `persistence/solr/solr-distribution`'s that the audit keeps in step).
+
+Playwright downloads its browser on first use, on the machine that runs the tests. Each Playwright version uses one browser build: 1.63.0 uses Chrome for Testing 153 (`chromium-1243`, `chromium_headless_shell-1243`), so changing the version (in `pom.xml`, which says why it is not newer) means a new download everywhere. On Linux it also needs system libraries (`check` lists any that are missing; `mvn -q exec:java -Dexec.args="browser install-deps"` installs them on Debian or Ubuntu, as root).
 
 The harness runs on Linux, macOS and Windows. Commands here are written for a Unix shell; in PowerShell quote each `-D` argument whole (`mvn verify "-Dharness.env=compose-solr"`). Commands it runs itself (`dashboard.stopCommand` and the like, without ssh) go to `sh -c`, or `cmd /s /c` on Windows; `~` in a path setting is the user's home folder on each.
 
@@ -71,7 +74,7 @@ mvn -q exec:java -Dexec.args="stack down"    # remove the stack (and its volumes
 1. **The baseline.** `support/Baseline`:
    1. Starts the datastore with `docker compose --profile <backend>`.
    2. Wipes it and loads the dataset, then checks the document count per type.
-      For Mongo it also applies the repo's index definitions (`persistence/mongo/src/main/resources/mongo/indexes/apply-indexes.js`) and waits for Atlas Search to be queryable.
+      For Mongo it also applies the index definitions (`mongo/indexes/apply-indexes.js` of the `ikasan-mongo` jar, bundled in the harness) and waits for Atlas Search to be queryable.
    3. (Re)starts the dashboard container so its in-memory caches load from the fresh store.
       The wipe removes the `dashboardPlatformSetup` marker, so the dashboard re-creates the baseline security data on start-up. That gives the user `admin` / `admin`.
    4. Waits for `/actuator/health`.
@@ -165,7 +168,7 @@ The wipe keeps the marker, and `capture` leaves it out. Personas (users and role
 
 **The dashboard**
 - *`hybrid-*`:* the dashboard container is started against your datastore. An address on this machine (`localhost`) is passed to the container as `host.docker.internal`.
-- *`local-*`:* the dashboard jar runs as a local Java process with the same harness properties as the container (`dashboardProcess`), on the port of `dashboard.url`. Build the jar first (`mvn -Pall package -pl visualisation/dashboard -DskipTests`), or point `dashboardProcess.dashboardJar` at one. It runs on the harness's JVM unless `dashboardProcess.java` names another `java`. Its console output goes to `target/dashboard-<backend>.log`, and its last lines are logged if it fails to start.
+- *`local-*`:* the dashboard jar runs as a local Java process with the same harness properties as the container (`dashboardProcess`), on the port of `dashboard.url`. It runs `target/ikasan-dashboard.jar`, which the build copies from the Maven repository, or the jar `dashboardProcess.dashboardJar` names. It runs on the harness's JVM unless `dashboardProcess.java` names another `java`. Its console output goes to `target/dashboard-<backend>.log`, and its last lines are logged if it fails to start.
   It is told to report to itself on that port (`ikasan.dashboard.extract.base.url`), or its own system events and flow states never arrive.
   Everything it writes stays in `target/dashboard-<backend>/` (its scheduler queues and transaction store, emptied at each start, and its logs). The dashboard's own default for the queues is a fixed path, `/opt/data/bigqueue`, which a dashboard really installed on the machine uses too; the harness overrides it (`DashboardProcessTest`).
 - Either way the harness restarts the dashboard after seeding, and stops it when the run ends.
@@ -272,7 +275,7 @@ mvn verify -Dharness.env=compose-solr
 
 - **What the project gets from the harness.** Two artifacts: `org.ikasan:ikasan-test-harness` (page objects, seeders, the JUnit extension) and its `tests` jar (the `*IT` classes, which failsafe runs with `dependenciesToScan`).
   The main jar also carries, under `harness-defaults/`, what a project need not supply: `config/harness.default.yaml` and the environments, the docker stack (`docker/**`), the Mongo index definitions and the Solr configset.
-  A file of the same path in the project wins (`ConfigLoader#resolveOrDefault`). Otherwise the bundled copy is used, unpacked to `target/harness-defaults/` because docker mounts real files.
+  A file of the same path in the project wins (`ConfigLoader#resolveOrDefault`), except the datastore definitions, which are always the bundled ones (`ConfigLoader#bundled`). Otherwise the bundled copy is used, unpacked to `target/harness-defaults/` because docker mounts real files.
 - **What is never bundled.** Baseline data, personas, job plans and expectations are read from the project only. This repository's baseline cannot leak into another project's run.
 - **The dashboard under test.** With Docker (and `local-*`), the template fetches `org.ikasan:ikasan-dashboard` at `ikasan.version` from the Maven repository. To use a jar on disk: `-Ddashboard.jar=/path/to.jar -Ddashboard.copy.skip=true`. Without Docker (`remote-*`, `external`), the dashboard is the installed one, and the template's profiles of the same names skip the jar.
   Keep the harness and the dashboard at the same version: the harness finds elements by that dashboard's ids.
@@ -579,7 +582,7 @@ Fixture rules learnt the hard way:
   mvn -q exec:java -Dexec.args="audit"      # from test-harness
   ```
   - *Out of date:* a view with no README, a test or scenario not described, a description of a test that is gone, a wrong count, a broken link; a text missing from the English or Japanese translations; a project skill that names a file or command that does not exist.
-  - *Out of date, continued:* the totals stated here and in the index (views, test methods, test classes, scenarios).
+  - *Out of date, continued:* the totals stated here and in the index (views, test methods, test classes, scenarios); a copy the harness keeps that differs from its original (the Solr configset, `src/main/resources/harness-defaults/solr-conf/`, against `persistence/solr/solr-distribution`'s).
   - *To look at* (prompts, not verdicts): an element id a test uses that nothing under `visualisation/` sets; a view with a route and no check of the user's authorities that it can find. A view that is meant to be open says `Open to every logged in user on purpose` in its class comment, and is then not listed.
 - **Working on the dashboard with an AI agent:** the repository's [`AGENTS.md`](../../AGENTS.md) and [`skills/`](../../skills) say how to change the dashboard and then bring these tests and READMEs in line. They are for work on this repository; `customer-template/` has its own, for customers.
 

@@ -33,7 +33,7 @@ x-dashboard: &dashboard
   ports:
     - "${HARNESS_DASHBOARD_PORT:-9190}:9090"
   volumes:
-    - ${HARNESS_DASHBOARD_JAR:-../../visualisation/dashboard/target/ikasan-dashboard-5.0.0-SNAPSHOT.jar}:/app/dashboard.jar:ro
+    - ${HARNESS_DASHBOARD_JAR:?the harness sets it, from compose.dashboardJar}:/app/dashboard.jar:ro
     - ./dashboard:/app/harness-config:ro
     # the business stream designer's integrated system images (integrated.systems.image.path): the designer cannot
     # open without the directory
@@ -54,7 +54,7 @@ services:
     ports:
       - "${HARNESS_MONGO_PORT:-27117}:27017"
     volumes:
-      - ${HARNESS_MONGO_INDEXES:-../../persistence/mongo/src/main/resources/mongo/indexes}:/indexes:ro
+      - ${HARNESS_MONGO_INDEXES:?the harness sets it, to the indexes it bundles}:/indexes:ro
     # Use the image's own health check: Atlas Local restarts mongod while it wires up mongot (search),
     # so a plain ping reports healthy too early. Only the timing is tightened here.
     healthcheck:
@@ -73,7 +73,7 @@ services:
     ports:
       - "${HARNESS_SOLR_PORT:-8993}:8983"
     volumes:
-      - ${HARNESS_SOLR_CONF:-../../persistence/solr/solr-distribution/src/main/resources/ikasan/conf}:/opt/ikasan-configset/conf:ro
+      - ${HARNESS_SOLR_CONF:?the harness sets it, to the configset it bundles}:/opt/ikasan-configset/conf:ro
     healthcheck:
       test: ["CMD-SHELL", "curl -fs 'http://localhost:8983/solr/ikasan/admin/ping' | grep -q OK"]
       interval: 3s

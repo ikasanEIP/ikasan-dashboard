@@ -44,7 +44,7 @@ mvn -Pall install -pl job-orchestration/<module> -DskipTests
 ### 3. Rebuild the dashboard jar and run the scheduler's end-to-end tests
 
 ```bash
-mvn -Pall package -pl visualisation/dashboard -DskipTests
+mvn -Pall install -pl visualisation/dashboard -DskipTests
 mvn -Pall,e2e verify -pl test-harness -Dharness.include=scheduler
 mvn -Pall,e2e verify -pl test-harness -Dharness.include=scheduler -Dharness.env=compose-solr
 ```

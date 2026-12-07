@@ -207,6 +207,26 @@ class AuditTest
 
     /** A customer's project has no dashboard sources: the audit says it does not apply, and reads nothing. */
     @Test
+    void aCopyTheHarnessKeepsThatDiffersFromItsOriginalIsReported() throws IOException
+    {
+        String original = "ikasaneip/persistence/solr/solr-distribution/src/main/resources/ikasan/conf/";
+        String copy = "ikasaneip/test-harness/src/main/resources/harness-defaults/solr-conf/";
+        write(original + "managed-schema.xml", "<schema name=\"ikasan\" version=\"2\"/>");
+        write(original + "lang/stopwords_en.txt", "a\n");
+        write(copy + "managed-schema.xml", "<schema name=\"ikasan\" version=\"1\"/>");
+        write(copy + "lang/stopwords_en.txt", "a\n");
+        Audit audit = new Audit(harness);
+        audit.copies();
+        assertThat(Audit.report(audit.findingsSoFar())).contains("solr-conf is not the same as " + original.replaceAll("/$", ""))
+            .contains("(managed-schema.xml)").doesNotContain("stopwords");
+
+        write(copy + "managed-schema.xml", "<schema name=\"ikasan\" version=\"2\"/>");
+        audit = new Audit(harness);
+        audit.copies();
+        assertThat(audit.findingsSoFar()).as("the same again").isEmpty();
+    }
+
+    @Test
     void theAuditOnlyAppliesInTheDashboardRepository()
     {
         assertThat(new Audit(repository.resolve("somewhere/else")).applies()).isFalse();

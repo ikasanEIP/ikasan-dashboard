@@ -180,8 +180,8 @@ public final class DashboardProcess
         Path jar = ConfigLoader.resolve(settings.dashboardJar());
         if (!Files.isRegularFile(jar))
         {
-            throw new IllegalStateException("dashboard jar " + jar + " not found: build it first "
-                + "(mvn -Pall package -pl visualisation/dashboard -DskipTests) or set dashboardProcess.dashboardJar");
+            throw new IllegalStateException("dashboard jar " + jar + " not found: the build copies org.ikasan:ikasan-dashboard "
+                + "there from the Maven repository (mvn install -DskipTests, or mvn verify), or set dashboardProcess.dashboardJar");
         }
         Path harnessConfig = ConfigLoader.resolveOrDefault("docker/dashboard");
         List<String> command = new ArrayList<>();
