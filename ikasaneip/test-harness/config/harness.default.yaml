@@ -99,8 +99,9 @@ compose:
   project: ikasan-harness
   # tear the stack down after the run
   teardown: false
-  # dashboard jar mounted into the container (relative to the harness module)
-  dashboardJar: ../visualisation/dashboard/target/ikasan-dashboard-5.0.0-SNAPSHOT.jar
+  # dashboard jar mounted into the container (relative to the harness root). The build copies
+  # org.ikasan:ikasan-dashboard from the Maven repository there (pom.xml, execution dashboard-jar)
+  dashboardJar: target/ikasan-dashboard.jar
   # other docker images than the compose file's, e.g. from a private registry:
   #   images: { jre: registry.example/eclipse-temurin:25-jre, mongo: ..., solr: ..., agentJre: ... }
   images: {}
@@ -111,7 +112,8 @@ dashboardProcess:
   enabled: false
   # the java executable; empty = the JVM running the harness
   java: ""
-  dashboardJar: ../visualisation/dashboard/target/ikasan-dashboard-5.0.0-SNAPSHOT.jar
+  # as compose.dashboardJar
+  dashboardJar: target/ikasan-dashboard.jar
   jvmArgs: [-Xmx1g]
   # the dashboard's console output
   log: target/dashboard.log

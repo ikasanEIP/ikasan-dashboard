@@ -173,7 +173,7 @@ public record HarnessConfig(
      *
      * @param enabled      run the dashboard as a local process
      * @param java         the java executable; empty = the one running the harness
-     * @param dashboardJar the dashboard jar (relative to the harness module)
+     * @param dashboardJar the dashboard jar (relative to the harness root; the build copies it to target/ikasan-dashboard.jar)
      * @param jvmArgs      extra JVM arguments, e.g. -Xmx2g
      * @param log          the dashboard's console log (relative to the harness module)
      */

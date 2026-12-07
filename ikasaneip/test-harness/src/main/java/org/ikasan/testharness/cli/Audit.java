@@ -36,6 +36,15 @@ public final class Audit
 
     public static final String DOCUMENTATION = "Documentation (test-harness/docs/views)";
     public static final String DASHBOARD = "Dashboard";
+    public static final String COPIES = "Copies the harness keeps (test-harness/src/main/resources/harness-defaults)";
+
+    /**
+     * Files the harness keeps a copy of, so that it builds in its own folder: its copy, and the original in the
+     * repository. Ikasan's Solr configset (the Mongo indexes come from the ikasan-mongo jar, so need no copy).
+     */
+    static final Map<String, String> KEPT_COPIES = Map.of(
+        "ikasaneip/test-harness/src/main/resources/harness-defaults/solr-conf",
+        "ikasaneip/persistence/solr/solr-distribution/src/main/resources/ikasan/conf");
     public static final String SKILLS = "Skills (AGENTS.md, skills/)";
 
     /** The areas of docs/views that are not a view of the dashboard. */
@@ -74,6 +83,13 @@ public final class Audit
         elementIds();
         authorityChecks();
         skills();
+        copies();
+        return List.copyOf(findings);
+    }
+
+    /** What the checks run so far have found (the tests run one check at a time). */
+    List<Finding> findingsSoFar()
+    {
         return List.copyOf(findings);
     }
 
@@ -85,6 +101,38 @@ public final class Audit
     private void look(String section, String message)
     {
         findings.add(new Finding(section, true, message));
+    }
+
+    /** Each copy the harness keeps must be the same as its original: a file added, removed or changed is reported. */
+    void copies()
+    {
+        KEPT_COPIES.forEach((copy, original) -> {
+            Path from = repository.resolve(original);
+            Path to = repository.resolve(copy);
+            if (!Files.isDirectory(from) && !Files.isDirectory(to))
+            {
+                return;
+            }
+            if (!Files.isDirectory(from))
+            {
+                found(COPIES, original + " is not there: the harness's copy " + copy + " has no original to follow."
+                    + " Find where it went, and update KEPT_COPIES in Audit.java");
+                return;
+            }
+            Set<String> names = new java.util.TreeSet<>();
+            files(from, "").forEach(f -> names.add(from.relativize(f).toString().replace('\\', '/')));
+            files(to, "").forEach(f -> names.add(to.relativize(f).toString().replace('\\', '/')));
+            List<String> differ = names.stream().filter(name -> {
+                Path a = from.resolve(name);
+                Path b = to.resolve(name);
+                return !Files.isRegularFile(a) || !Files.isRegularFile(b) || !read(a).equals(read(b));
+            }).toList();
+            if (!differ.isEmpty())
+            {
+                found(COPIES, copy + " is not the same as " + original + " (" + String.join(", ", differ) + "): copy "
+                    + "the original over it, so the harness tests with what the dashboard ships");
+            }
+        });
     }
 
     // ---------------------------------------------------------------------------------------------- reading

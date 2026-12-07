@@ -24,11 +24,11 @@ Run every command from `ikasaneip/`, unless a step says otherwise.
    mvn -Pall install -pl <module path> -DskipTests
    ```
    Modules this applies to: `persistence/mongo`, `persistence/solr/solr-client`, `rest/rest-dashboard`, and those under `job-orchestration/`.
-4. **The tests run the dashboard jar, not the source.** After any change to the dashboard or to a module it uses, rebuild the jar before running end-to-end tests. It takes about ten minutes:
+4. **The tests run the dashboard jar from the local Maven repository, not the source.** The harness takes nothing from the rest of the repository by path: its build copies `org.ikasan:ikasan-dashboard` from the Maven repository to `test-harness/target/ikasan-dashboard.jar`, and the MongoDB index definitions from the `ikasan-mongo` jar. So after any change to the dashboard or to a module it uses, **install** the jar (not only package it) before running end-to-end tests. It takes about ten minutes:
    ```bash
-   mvn -Pall package -pl visualisation/dashboard -DskipTests
+   mvn -Pall install -pl visualisation/dashboard -DskipTests
    ```
-   A change to the test harness alone needs no rebuild of the jar.
+   A change to the MongoDB index definitions needs `persistence/mongo` installed the same way. A change to the test harness alone needs neither. The harness also builds on its own, in its folder: `cd test-harness && mvn clean install`.
 
 ## Steps
 

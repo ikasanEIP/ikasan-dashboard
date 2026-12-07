@@ -96,6 +96,9 @@ class RolesIT
             if (dialog.count() > 0 && Vaadin.button(dialog, "Cancel").isVisible())
             {
                 Vaadin.button(dialog, "Cancel").click();
+                // closed on the server before the page is reloaded: the view is @PreserveOnRefresh, so a dialog the
+                // reload overtakes stays open, comes back after it and covers the grid
+                assertThat(dialog).isHidden();
             }
 
             Grid reloaded = openRoles(page);

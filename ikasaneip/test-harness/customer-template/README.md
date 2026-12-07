@@ -212,7 +212,7 @@ The dataset `sample` and its expectations are a starting point: replace them wit
 
 ## The browser
 
-The browser runs on the machine that runs the tests; nothing is needed on the dashboard's host. Playwright downloads it the first time, into a folder of the user's own, and uses it from then on:
+The browser runs on the machine that runs the tests; nothing is needed on the dashboard's host. Playwright downloads it the first time, into a folder of the user's own, and uses it from then on. Each harness version uses one browser build (this one: Playwright 1.63.0, Chrome for Testing 153, in the folders `chromium-1243` and `chromium_headless_shell-1243`), so a newer harness downloads it again, and a copied folder must be copied again:
 
 | System | The folder | What else it needs |
 |---|---|---|
