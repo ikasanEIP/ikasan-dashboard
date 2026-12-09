@@ -76,7 +76,9 @@ import org.springframework.context.annotation.ImportResource;
     "classpath:topology-conf.xml",
     "classpath:datasource-conf.xml",
     "classpath:security-service-boot-conf.xml",
-    "classpath:springapp-servlet-boot.xml",
+    // not springapp-servlet-boot.xml: the old webconsole's Spring MVC and Webflow beans, which nothing here uses. It
+    // came from ikasan-webconsole-jar, which no longer has it from 5.1.1-SNAPSHOT of 8 December 2026, and this class
+    // (ahead of ikasan-builder's own on the classpath) then stopped the dashboard starting.
 } )
 @Import({ IkasanTransactionConfiguration.class, IkasanModuleAutoConfiguration.class,
     IkasanRestAutoConfiguration.class, IkasanMonitorAutoConfiguration.class, ErrorReportingAutoConfiguration.class,
