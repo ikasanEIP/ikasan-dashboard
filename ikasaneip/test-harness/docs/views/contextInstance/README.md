@@ -12,7 +12,7 @@ The view shows one instance of a job plan: its details and status in a header, a
 
 ## Tests
 
-39 test methods.
+41 test methods.
 
 - [`scheduler/JobPlanInstanceRunIT`](#schedulerjobplaninstancerunit)
 - [`scheduler/JobInstanceActionsIT`](#schedulerjobinstanceactionsit)
@@ -173,6 +173,22 @@ Opens the Job Plan Tree tab, refreshes it and opens every collapsed row. The tre
 - **Expectations:** `expectations/scheduler/instance-tabs.yaml`, scenario `tree`
 - **Job plan:** `E2E-FAILURE`
 - **Agent:** needs the fake scheduler agent
+
+#### `treeHoldsAndReleasesTheJobsOfNestedChildPlans`
+
+Opens the Job Plan Tree tab of an `E2E-DEEP` instance and clicks "Hold all nested command execution jobs" in the row of the child plan `E2E-DEEP-1`, which has no jobs of its own, then confirms. "All jobs have successfully placed on hold." must be shown, `okA` in the nested child plan `E2E-DEEP-1-1` must be `ON_HOLD` over REST, and the scheduled job `trigger` must stay `WAITING`. "Release all nested command execution jobs" in the same row must then ask for confirmation with "This will release all held jobs in the job plan and all nested child job plans."; once confirmed, "All held jobs have been successfully released." must be shown and `okA` must be `WAITING` again.
+
+- **Tags:** `scheduler`, `mutating`
+- **Expectations:** `expectations/scheduler/instance-tabs.yaml`, scenario `tree hold and release all nested jobs`
+- **Job plan:** `E2E-DEEP` (child `E2E-DEEP-1`, with no jobs, holding child `E2E-DEEP-1-1`: `trigger`, then `okA`)
+
+#### `treeReleaseAllWithNothingHeldSaysThereIsNothingToRelease`
+
+On a new `E2E-DEEP` instance, with no job held, clicks "Release all nested command execution jobs" in the tree row of the child plan `E2E-DEEP-1`. "There are no jobs to release!" must be shown, no confirmation may be asked, and `okA` must still be `WAITING` over REST.
+
+- **Tags:** `scheduler`, `mutating`
+- **Expectations:** `expectations/scheduler/instance-tabs.yaml`, scenario `tree release all with nothing held`
+- **Job plan:** `E2E-DEEP`
 
 #### `visualisationDagAndRawJsonShowTheInstance`
 
@@ -394,5 +410,5 @@ Creates the instance from the Job Plans grid with "Update Parameters Prior to In
 - A file watcher job's replacement pairs and SpEL settings.
 - Links that open the instance on a given tab for one job or one job status (`/contextInstance/job/<id>/<tab>/<job name>` and `/contextInstance/<id>/<tab>/<job status>`), as the monitoring view and the job search build them.
 - Job row actions no test clicks: Enable Job, View error log file, Job statistics, Download Job, Open Visualisation, the scheduled process event and process execution details, and the job dialog opened by double-clicking a row.
-- The Job Plan Tree tab's actions on a child plan (hold, release, skip, enable, disable or reinstate all its jobs) and its Collapse button.
+- The Job Plan Tree tab's other actions on a child plan (skip, enable, disable or reinstate all its jobs), and its Collapse button.
 - The Job Locks and Help buttons of the instance.

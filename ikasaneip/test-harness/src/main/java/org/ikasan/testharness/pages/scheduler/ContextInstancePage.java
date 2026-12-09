@@ -28,6 +28,10 @@ public class ContextInstancePage
     public static final String RESET = "Reset Job";
     public static final String ACKNOWLEDGE_ERROR = "Acknowledge Error";
 
+    /** Action icons of a child plan's row in the Job Plan Tree tab, by title. */
+    public static final String HOLD_ALL_NESTED = "Hold all nested command execution jobs";
+    public static final String RELEASE_ALL_NESTED = "Release all nested command execution jobs";
+
     private final Page page;
     private final String id;
 
@@ -113,6 +117,17 @@ public class ContextInstancePage
             }
         }
         return grid;
+    }
+
+    /**
+     * Click an action icon in a child plan's row of the Job Plan Tree tab (refreshed and opened first). The row is the
+     * one whose name cell is exactly the child plan, not that of a nested plan whose name starts with it. Whatever the
+     * click opens (a confirmation, a notification) is left to the caller.
+     */
+    public void treeAction(String childPlan, String iconTitle)
+    {
+        tree().inRowWithCell(childPlan, "vaadin-icon[title='" + iconTitle + "']").click();
+        Vaadin.waitForVaadin(page);
     }
 
     /** The Audit tab's grid (one row per scheduled process event), refreshed. */

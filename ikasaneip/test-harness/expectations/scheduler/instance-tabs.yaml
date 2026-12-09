@@ -1,6 +1,7 @@
 # The tabs of a job plan instance (ContextInstanceTabsIT), route contextInstance/<id>_scheduledContextInstance,
 # and the management view's Job Plan Instances tab.
-# The instance under test is E2E-FAILURE after its trigger completed and failJob failed: it stays live.
+# Unless a scenario names another plan, the instance under test is E2E-FAILURE after its trigger completed and
+# failJob failed: it stays live.
 patterns:
   timestamp: '/\d{2}/\d{2}/\d{4} \d{2}:\d{2}:\d{2}\.\d{3} \[.+ - .+\]/'
 
@@ -17,6 +18,19 @@ scenarios:
       headers: [Job Plan Name/Job Name, Actions, Scheduled Time, Timezone, Fire Time, Status, Completion Time, Manually Submitted By]
       # job name -> status, as the tree shows them under the child plan
       jobs: { trigger: COMPLETE, failJob: ERROR, after: WAITING }
+
+  # E2E-DEEP: the child plan E2E-DEEP-1 has no jobs of its own, only the nested child plan E2E-DEEP-1-1 (trigger, okA)
+  - name: tree hold and release all nested jobs
+    input: { plan: E2E-DEEP, child: E2E-DEEP-1, nested: E2E-DEEP-1-1, job: okA, scheduled: trigger }
+    expect:
+      held: "All jobs have successfully placed on hold."
+      confirm: "This will release all held jobs in the job plan and all nested child job plans."
+      released: "All held jobs have been successfully released."
+
+  - name: tree release all with nothing held
+    input: { plan: E2E-DEEP, child: E2E-DEEP-1, nested: E2E-DEEP-1-1, job: okA }
+    expect:
+      notification: "There are no jobs to release!"
 
   - name: visualisation and dag
     input: { plan: E2E-FAILURE }

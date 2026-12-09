@@ -1155,15 +1155,12 @@ public class ContextInstanceTreeViewWidget extends AbstractGridSchedulerJobInsta
             releaseCountFilter.setStatus(InstanceStatus.ON_HOLD.name());
             long releaseCount = schedulerJobInstanceService
                 .getScheduledContextInstancesByFilter(releaseCountFilter, -1, -1, null, null)
-                .getResultList().stream()
-                .filter(record -> contextInstance.getName().equals(record.getChildContextName()))
-                .count();
+                .getResultList().size();
 
             if(releaseCount > 0) {
                 ConfirmDialog confirmDialog = new ConfirmDialog();
                 confirmDialog.setHeader(getTranslation("confirm-dialog.release-jobs-header", UI.getCurrent().getLocale()));
-                confirmDialog.setText(String.format(getTranslation("confirm-dialog.release-jobs-body", UI.getCurrent().getLocale())
-                    , releaseCount));
+                confirmDialog.setText(String.format(getTranslation("confirm-dialog.release-jobs-body", UI.getCurrent().getLocale())));
                 confirmDialog.setConfirmText(getTranslation("button.ok"));
                 confirmDialog.setCancelText(getTranslation("button.cancel"));
                 confirmDialog.setCancelable(true);

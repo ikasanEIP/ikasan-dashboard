@@ -100,6 +100,50 @@ class ContextInstanceTabsIT
             assertThat(treeRow(rows, job).get("Status")).as("tree status of " + job).isEqualTo(status));
     }
 
+    /**
+     * Hold all and Release all in the tree row of a child plan with no jobs of its own act on the jobs of the plan
+     * nested in it. Release all used to count only the child plan's own held jobs, so it found none to release.
+     */
+    @Test
+    void treeHoldsAndReleasesTheJobsOfNestedChildPlans(JobPlansPage jobPlans, SchedulerApi api)
+    {
+        Scenario s = Scenarios.one("scheduler/instance-tabs", "tree hold and release all nested jobs");
+        String child = String.valueOf(s.input().get("child"));
+        String nested = String.valueOf(s.input().get("nested"));
+        String job = String.valueOf(s.input().get("job"));
+        ContextInstancePage instance = Instances.start(jobPlans, api, plan(s));
+        Page page = instance.page();
+
+        instance.treeAction(child, ContextInstancePage.HOLD_ALL_NESTED);
+        Vaadin.confirm(page);
+        Vaadin.expectNotification(page, String.valueOf(s.expect().get("held")));
+        Instances.waitForJob(api, instance, nested, job, "ON_HOLD");
+        assertThat(api.jobStatus(instance.id(), nested, Instances.job(String.valueOf(s.input().get("scheduled")))))
+            .as("scheduled job not held").contains("WAITING");
+
+        instance.treeAction(child, ContextInstancePage.RELEASE_ALL_NESTED);
+        Locator confirm = page.locator("vaadin-confirm-dialog[opened]").last();
+        assertThat(confirm).containsText(String.valueOf(s.expect().get("confirm")));
+        Vaadin.confirm(page);
+        Vaadin.expectNotification(page, String.valueOf(s.expect().get("released")));
+        Instances.waitForJob(api, instance, nested, job, "WAITING");
+    }
+
+    /** Release all in a child plan's tree row, when no job of the instance is held, says so and asks nothing. */
+    @Test
+    void treeReleaseAllWithNothingHeldSaysThereIsNothingToRelease(JobPlansPage jobPlans, SchedulerApi api)
+    {
+        Scenario s = Scenarios.one("scheduler/instance-tabs", "tree release all with nothing held");
+        ContextInstancePage instance = Instances.start(jobPlans, api, plan(s));
+        Page page = instance.page();
+
+        instance.treeAction(String.valueOf(s.input().get("child")), ContextInstancePage.RELEASE_ALL_NESTED);
+        Vaadin.expectNotification(page, String.valueOf(s.expect().get("notification")));
+        assertThat(page.locator("vaadin-confirm-dialog[opened]")).hasCount(0);
+        assertThat(api.jobStatus(instance.id(), String.valueOf(s.input().get("nested")),
+            Instances.job(String.valueOf(s.input().get("job"))))).as("job left as it was").contains("WAITING");
+    }
+
     @Test
     @SuppressWarnings("unchecked")
     void visualisationDagAndRawJsonShowTheInstance(JobPlansPage jobPlans, SchedulerApi api, FakeSchedulerAgent agent)
