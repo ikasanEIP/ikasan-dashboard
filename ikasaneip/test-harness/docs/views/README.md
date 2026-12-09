@@ -4,7 +4,7 @@
 
 One README for each view of the dashboard, and for each area that is not a view. Each describes the functional tests of the harness for it: what every test does and what must be true afterwards.
 
-- **Counts.** The harness has 181 test methods. 12 of them are data-driven: one method run once for each scenario of a YAML file. The "Scenarios" column counts those: 87 in all.
+- **Counts.** The harness has 183 test methods. 12 of them are data-driven: one method run once for each scenario of a YAML file. The "Scenarios" column counts those: 87 in all.
 - **Two tests appear under several views.** `AdminGridsIT.grid` and `AdminNavigationIT.menuItemOpensView` each have one scenario per administration view, so each is listed under every view it has a scenario for. Every other test is described in exactly one README.
 - **"No tests"** means no test is about that view. Its README says which tests of other views pass through it, if any.
 - **Keeping these true.** They are written by hand. When a test is added, changed or removed, update the README of its view, and the counts here. A new view of the dashboard gets a folder and a row. The steps are in [`skills/document-the-tests`](../../../../skills/document-the-tests/SKILL.md), and `mvn -q exec:java -Dexec.args="audit"` (run in `test-harness`) lists what is out of date.
@@ -38,7 +38,7 @@ One README for each view of the dashboard, and for each area that is not a view.
 | [Scheduler](scheduler/README.md) | `/scheduler` | The Scheduler view: agents, the Job Plans grid, uploading, creating and enabling plans, job search. | 20 |  |
 | [Job plan management](contextTemplateManagement/README.md) | `/contextTemplateManagement/<plan>` | One job plan: its settings, jobs, parameters, child plans and exports. | 9 |  |
 | [Job plan editor](jobTemplateManagement/README.md) | `/jobTemplateManagement/<plan>/<child plan>` | The visual editor of a job plan's jobs and dependencies. | 14 |  |
-| [Job plan instance](contextInstance/README.md) | `/contextInstance/<instance id>_scheduledContextInstance` | One job plan instance: its jobs, the operator actions on them, its tabs and history. | 39 |  |
+| [Job plan instance](contextInstance/README.md) | `/contextInstance/<instance id>_scheduledContextInstance` | One job plan instance: its jobs, the operator actions on them, its tabs and history. | 41 |  |
 | [Job plan instance monitoring](contextInstanceMonitoring/README.md) | `/contextInstanceMonitoring` | The live, prepared and completed job plan instances. | 6 |  |
 | [Scheduler job log file](schedulerJobLogFile/README.md) | `/schedulerJobLogFile/<...>` | A job's log file, reached from a notification email. | **no tests** |  |
 
