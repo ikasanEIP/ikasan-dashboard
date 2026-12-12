@@ -2,6 +2,7 @@ package org.ikasan.persistence.initialisation;
 
 import org.ikasan.persistence.initialisation.core.DataJob;
 import org.ikasan.persistence.initialisation.core.DataJobManager;
+import org.ikasan.persistence.initialisation.security.BaselinePolicyTopUpJob;
 import org.ikasan.persistence.initialisation.security.BaselineSecurityDataLoader;
 import org.ikasan.spec.persistence.service.SetupService;
 import org.ikasan.spec.security.dao.IkasanPrincipalDao;
@@ -30,8 +31,9 @@ public class PersistenceInitialisationAutoConfiguration     {
     private SetupService setupService;
 
     @Bean
-    public DataJobManager solrDataJobManager(List<DataJob> solrDataJobs) {
-        return new DataJobManager(this.setupService, solrDataJobs);
+    public DataJobManager solrDataJobManager() {
+        // the list below, in its order: a List<DataJob> parameter would be filled by Spring with every DataJob bean
+        return new DataJobManager(this.setupService, this.solrDataJobs());
     }
 
     @Bean
@@ -40,9 +42,16 @@ public class PersistenceInitialisationAutoConfiguration     {
     }
 
     @Bean
+    public DataJob baselinePolicyTopUpJob() {
+        return new BaselinePolicyTopUpJob(this.policyDao);
+    }
+
+    @Bean
     public List<DataJob> solrDataJobs() {
         ArrayList<DataJob> solrDataJobs = new ArrayList<>();
         solrDataJobs.add(this.baselineSecurityDataLoader());
+        // after the baseline: on a new installation it finds every policy there; on an upgraded one it adds the new
+        solrDataJobs.add(this.baselinePolicyTopUpJob());
 
         return solrDataJobs;
     }

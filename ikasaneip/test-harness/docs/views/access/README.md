@@ -12,11 +12,11 @@ These tests log in as personas and check what the dashboard offers them. A perso
 
 ## Tests
 
-9 test methods, 12 scenarios.
+9 test methods, 13 scenarios.
 
 ### `access/AccessViewsIT`
 
-Which views each persona may open, and whether the side menu offers exactly those. The views checked are the `views:` list of `expectations/access/views.yaml`: the dashboard, `Search`, `scheduler`, the ten administration views and `contextInstanceMonitoring`, each with its menu item (if it has one) and a marker that only that view shows. The class's other test, about a user with no landing page, is described in [`noaccess`](../noaccess/README.md).
+Which views each persona may open, and whether the side menu offers exactly those. The views checked are the `views:` list of `expectations/access/views.yaml`: the dashboard, `Search`, `scheduler`, the ten administration views, `moduleDesigner` and `contextInstanceMonitoring`, each with its menu item (if it has one) and a marker that only that view shows. The class's other test, about a user with no landing page, is described in [`noaccess`](../noaccess/README.md).
 
 #### `aPersonaIsOfferedExactlyTheViewsItMayOpen` (data-driven)
 
@@ -32,6 +32,7 @@ Logs in as the scenario's persona and opens the dashboard. For every view with a
   - `access-no-modules`: the dashboard and `Search`
   - `access-admin-reader`: the dashboard, `adminSupportView`, `adminSearchView`, `userManagement`, `groupManagement`, `roleManagement`, `policyManagement`
   - `access-search-writer`: the dashboard and `Search`
+  - `access-module-designer`: the dashboard and `moduleDesigner`
 
 ### `access/AccessSearchIT`
 

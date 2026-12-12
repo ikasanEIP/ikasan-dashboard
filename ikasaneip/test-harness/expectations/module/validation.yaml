@@ -1,0 +1,161 @@
+# The module designer's Validate action (ModuleDesignerView, ModuleDesignToModuleMetaDataAdapter): each design is
+# stored as a moduleDesign record, opened, and validated; the problems dialog must list exactly these rows, in order.
+# input:  module (the module's name), flows: each with its name (flow), components (id: used only in this file, type:
+#         ModuleComponentType, name, class: implementing class) and connections (from, to: component ids; route: a
+#         route's name, for connections leaving a router)
+# expect: problems, each the row's Flow, Where and Problem as the dialog shows them
+scenarios:
+  - name: Module without a name or a flow
+    tags: [smoke]
+    input: { module: "", flows: [] }
+    expect:
+      problems:
+        - { flow: "", where: Module, problem: "The module needs a name." }
+        - { flow: "", where: Module, problem: "The module needs at least one flow." }
+
+  - name: Two flows with one name
+    input:
+      module: orders-module
+      flows:
+        - flow: Order Intake
+          components: [ { id: in, type: CONSUMER, name: In, class: com.acme.In }, { id: out, type: PRODUCER, name: Out, class: com.acme.Out } ]
+          connections: [ { from: in, to: out } ]
+        - flow: order intake
+          components: [ { id: in, type: CONSUMER, name: In, class: com.acme.In }, { id: out, type: PRODUCER, name: Out, class: com.acme.Out } ]
+          connections: [ { from: in, to: out } ]
+    expect:
+      problems:
+        - { flow: order intake, where: Flow, problem: "Another flow of this module has the same name." }
+
+  - name: Flow without a consumer
+    input:
+      module: orders-module
+      flows:
+        - flow: Order Intake
+          components: [ { id: out, type: PRODUCER, name: Out, class: com.acme.Out } ]
+    expect:
+      problems:
+        - { flow: Order Intake, where: Flow, problem: "The flow needs a consumer." }
+
+  - name: Flow with two consumers
+    input:
+      module: orders-module
+      flows:
+        - flow: Order Intake
+          components:
+            - { id: in1, type: CONSUMER, name: Web In, class: com.acme.WebIn }
+            - { id: in2, type: CONSUMER, name: File In, class: com.acme.FileIn }
+            - { id: out1, type: PRODUCER, name: Web Out, class: com.acme.WebOut }
+            - { id: out2, type: PRODUCER, name: File Out, class: com.acme.FileOut }
+          connections: [ { from: in1, to: out1 }, { from: in2, to: out2 } ]
+    expect:
+      problems:
+        - { flow: Order Intake, where: Flow, problem: "The flow has 2 consumers; it needs exactly one." }
+
+  - name: Component without a name or a class
+    input:
+      module: orders-module
+      flows:
+        - flow: Order Intake
+          components:
+            - { id: in, type: CONSUMER, name: In, class: com.acme.In }
+            - { id: middle, type: CONVERTER, name: "", class: "" }
+            - { id: out, type: PRODUCER, name: Out, class: com.acme.Out }
+          connections: [ { from: in, to: middle }, { from: middle, to: out } ]
+    expect:
+      problems:
+        - { flow: Order Intake, where: Converter without a name, problem: "The component needs a name." }
+        - { flow: Order Intake, where: Converter without a name, problem: "The component needs the class that implements it." }
+
+  - name: Converter sending to two components
+    input:
+      module: orders-module
+      flows:
+        - flow: Order Intake
+          components:
+            - { id: in, type: CONSUMER, name: In, class: com.acme.In }
+            - { id: middle, type: CONVERTER, name: To Order, class: com.acme.ToOrder }
+            - { id: a, type: PRODUCER, name: A, class: com.acme.A }
+            - { id: b, type: PRODUCER, name: B, class: com.acme.B }
+          connections: [ { from: in, to: middle }, { from: middle, to: a }, { from: middle, to: b } ]
+    expect:
+      problems:
+        - { flow: Order Intake, where: To Order, problem: "The component sends to 2 components; it can send to one only. Use a router to send to more." }
+
+  - name: Router routes without a name or with one name
+    input:
+      module: orders-module
+      flows:
+        - flow: Order Intake
+          components:
+            - { id: in, type: CONSUMER, name: In, class: com.acme.In }
+            - { id: router, type: SINGLE_RECIPIENT_ROUTER, name: By Region, class: com.acme.ByRegion }
+            - { id: a, type: PRODUCER, name: A, class: com.acme.A }
+            - { id: b, type: PRODUCER, name: B, class: com.acme.B }
+            - { id: c, type: PRODUCER, name: C, class: com.acme.C }
+          connections:
+            - { from: in, to: router }
+            - { from: router, to: a, route: europe }
+            - { from: router, to: b }
+            - { from: router, to: c, route: europe }
+    expect:
+      problems:
+        - { flow: Order Intake, where: "By Region → B", problem: "The route needs a name." }
+        - { flow: Order Intake, where: "By Region → C", problem: "Another route of this router has the same name." }
+
+  - name: Component receiving from two components
+    input:
+      module: orders-module
+      flows:
+        - flow: Order Intake
+          components:
+            - { id: in, type: CONSUMER, name: In, class: com.acme.In }
+            - { id: router, type: MULTI_RECIPIENT_ROUTER, name: Copies, class: com.acme.Copies }
+            - { id: a, type: CONVERTER, name: A, class: com.acme.A }
+            - { id: b, type: CONVERTER, name: B, class: com.acme.B }
+            - { id: out, type: PRODUCER, name: Out, class: com.acme.Out }
+          connections:
+            - { from: in, to: router }
+            - { from: router, to: a, route: a }
+            - { from: router, to: b, route: b }
+            - { from: a, to: out }
+            - { from: b, to: out }
+    expect:
+      problems:
+        - { flow: Order Intake, where: Out, problem: "The component receives from 2 components; it can receive from one only." }
+
+  - name: Components not reached from the consumer
+    input:
+      module: orders-module
+      flows:
+        - flow: Order Intake
+          components:
+            - { id: in, type: CONSUMER, name: In, class: com.acme.In }
+            - { id: out, type: PRODUCER, name: Out, class: com.acme.Out }
+            - { id: island, type: FILTER, name: Island, class: com.acme.Island }
+            - { id: islandOut, type: PRODUCER, name: Island Out, class: com.acme.IslandOut }
+          connections: [ { from: in, to: out }, { from: island, to: islandOut } ]
+    expect:
+      problems:
+        - { flow: Order Intake, where: Island, problem: "The component cannot be reached from the consumer." }
+        - { flow: Order Intake, where: Island Out, problem: "The component cannot be reached from the consumer." }
+
+  - name: Components in a loop
+    input:
+      module: orders-module
+      flows:
+        - flow: Order Intake
+          components:
+            - { id: in, type: CONSUMER, name: In, class: com.acme.In }
+            - { id: router, type: SINGLE_RECIPIENT_ROUTER, name: Router, class: com.acme.Router }
+            - { id: again, type: CONVERTER, name: Again, class: com.acme.Again }
+            - { id: out, type: PRODUCER, name: Out, class: com.acme.Out }
+          connections:
+            - { from: in, to: router }
+            - { from: router, to: out, route: out }
+            - { from: router, to: again, route: again }
+            - { from: again, to: router }
+    expect:
+      problems:
+        - { flow: Order Intake, where: Router, problem: "The component receives from 2 components; it can receive from one only." }
+        - { flow: Order Intake, where: Router, problem: "The component is part of a loop." }

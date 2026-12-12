@@ -128,6 +128,12 @@
             <artifactId>ikasan-spec-metadata</artifactId>
         </dependency>
 
+        <!-- the module designer's store of designs (ModuleDesignDao), which MongoDB implements as well -->
+        <dependency>
+            <groupId>org.ikasan</groupId>
+            <artifactId>ikasan-esb-service</artifactId>
+        </dependency>
+
         <dependency>
             <groupId>org.ikasan</groupId>
             <artifactId>ikasan-spec-entity</artifactId>

@@ -9,6 +9,8 @@ import com.mongodb.client.MongoClients;
 import java.util.ArrayList;
 import java.util.List;
 import org.ikasan.mongo.persistence.business.stream.metadata.dao.MongoBusinessStreamMetadataDaoImpl;
+import org.ikasan.esb.service.module.design.ModuleDesignDao;
+import org.ikasan.mongo.persistence.module.design.dao.MongoModuleDesignDaoImpl;
 import org.ikasan.mongo.persistence.business.stream.metadata.repository.MongoBusinessStreamRepository;
 import org.ikasan.mongo.persistence.configuration.metadata.dao.MongoComponentConfigurationMetadataDaoImpl;
 import org.ikasan.mongo.persistence.configuration.metadata.repository.MongoComponentConfigurationMetadataRepository;
@@ -461,6 +463,11 @@ public class MongoPersistenceAutoConfiguration {
             MongoInternalEventDrivenJobRepository repository,
             MongoTemplate mongoTemplate) {
         return new MongoInternalEventDrivenJobTemplateDaoImpl(repository, mongoTemplate);
+    }
+
+    @Bean("moduleDesignDao")
+    public ModuleDesignDao moduleDesignDao(MongoTemplate mongoTemplate) {
+        return new MongoModuleDesignDaoImpl(mongoTemplate);
     }
 
     @Bean("businessStreamMetadataDao")

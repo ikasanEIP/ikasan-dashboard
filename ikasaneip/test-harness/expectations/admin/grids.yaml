@@ -37,7 +37,7 @@ scenarios:
     tags: [policies]
     input: { route: policyManagement }
     expect:
-      size: 104
+      size: 105
       headers: [Policy Name, Description]
       rowsExact: true
       rows:
@@ -124,6 +124,7 @@ scenarios:
       - { "Policy Name": "business-stream-read", "Description": "Business Stream read only policy." }
       - { "Policy Name": "business-stream-write", "Description": "Business Stream write policy." }
       - { "Policy Name": "business-stream-admin", "Description": "Business Stream admin policy." }
+      - { "Policy Name": "module-designer-admin", "Description": "Module designer admin policy." }
       - { "Policy Name": "wiretap_all_modules-read", "Description": "Wiretap read only policy." }
       - { "Policy Name": "wiretap_all_modules-write", "Description": "Wiretap write policy." }
       - { "Policy Name": "wiretap_all_modules-admin", "Description": "Wiretap admin policy." }

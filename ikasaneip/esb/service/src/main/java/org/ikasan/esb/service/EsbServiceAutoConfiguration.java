@@ -38,6 +38,9 @@ import org.ikasan.spec.wiretap.WiretapEvent;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.ikasan.esb.service.module.design.ModuleDesignDao;
+import org.ikasan.esb.service.module.design.ModuleDesignService;
+import org.ikasan.esb.service.module.design.ModuleDesignServiceImpl;
 
 @Configuration
 public class EsbServiceAutoConfiguration {
@@ -45,6 +48,11 @@ public class EsbServiceAutoConfiguration {
     @Bean
     public BusinessStreamMetaDataService businessStreamMetaDataService(BusinessStreamMetadataDao businessStreamMetadataDao) {
         return new BusinessStreamMetaDataServiceImpl(businessStreamMetadataDao);
+    }
+
+    @Bean
+    public ModuleDesignService moduleDesignService(ModuleDesignDao moduleDesignDao) {
+        return new ModuleDesignServiceImpl(moduleDesignDao);
     }
 
     @Bean({"componentConfigurationMetadataEntityService", "configurationMetadataService"})

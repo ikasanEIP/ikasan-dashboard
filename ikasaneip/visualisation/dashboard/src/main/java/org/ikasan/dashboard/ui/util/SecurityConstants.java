@@ -186,6 +186,9 @@ public class SecurityConstants
     public static String BUSINESS_STREAM_WRITE = "business-stream-write";
     public static String BUSINESS_STREAM_ADMIN = "business-stream-admin";
 
+    /** Who may design Ikasan modules in the module designer (with ALL). The name of a baseline policy. */
+    public static String MODULE_DESIGNER_ADMIN = "module-designer-admin";
+
 	public static List<String> SERVICE_VIEW_PERMISSIONS;
 
 	public static List<String> TOPOLOGY_VIEW_PERMISSIONS;

@@ -52,7 +52,7 @@ public class HarnessExtension implements BeforeAllCallback, BeforeEachCallback, 
     private static final Set<Class<?>> PAGE_OBJECTS = Set.of(LoginPage.class, SearchPage.class, AppLayout.class,
         AdminGridPage.class, org.ikasan.testharness.pages.scheduler.JobPlansPage.class,
         org.ikasan.testharness.pages.scheduler.SchedulerPage.class, org.ikasan.testharness.pages.HomePage.class,
-        org.ikasan.testharness.pages.DesignerPage.class);
+        org.ikasan.testharness.pages.DesignerPage.class, org.ikasan.testharness.pages.ModuleDesignerPage.class);
 
     /** JUnit's switch for extensions registered through their services entry, as Reporting Labs' is. */
     private static final String AUTODETECTION = "junit.jupiter.extensions.autodetection.enabled";

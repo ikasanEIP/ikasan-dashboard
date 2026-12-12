@@ -46,6 +46,8 @@ public class Designer extends VerticalLayout implements BeforeEnterObserver, Bef
     Logger logger = LoggerFactory.getLogger(Designer.class);
 
     private DesignerCanvas designerCanvas;
+    private Div canvasActions;
+    private final List<Runnable> newListeners = new ArrayList<>();
     private Accordion toolAccordion = new Accordion();
     private List<ItemPallet> itemPalettes;
     private ColorPicker paintButton = new ColorPicker();
@@ -116,7 +118,8 @@ public class Designer extends VerticalLayout implements BeforeEnterObserver, Bef
         tools.setId("canvas-palette");
         tools.add(toolLayout);
 
-        designerLayout.add(this.buildMenuBar(), this.initCanvasActions(), tools, this.designerCanvas);
+        this.canvasActions = this.initCanvasActions();
+        designerLayout.add(this.buildMenuBar(), this.canvasActions, tools, this.designerCanvas);
         this.add(designerLayout);
 
         this.initialised = true;
@@ -133,7 +136,10 @@ public class Designer extends VerticalLayout implements BeforeEnterObserver, Bef
         newDiagram.addClickListener((ComponentEventListener<ClickEvent<MenuItem>>) menuItemClickEvent -> {
             this.currentSource = CurrentSource.NONE;
             if(!this.designerCanvas.isSaved()) {
-                SavePromptDialog savePromptDialog = new SavePromptDialog(new IgnoreSaveAndNewAction(this.designerCanvas),
+                SavePromptDialog savePromptDialog = new SavePromptDialog(() -> {
+                        new IgnoreSaveAndNewAction(this.designerCanvas).execute();
+                        this.newListeners.forEach(Runnable::run);
+                    },
                     getTranslation("header.save-required", UI.getCurrent().getLocale()),
                     getTranslation("label.unsaved-diagram", UI.getCurrent().getLocale()),
                     getTranslation("button.continue", UI.getCurrent().getLocale()),
@@ -142,6 +148,7 @@ public class Designer extends VerticalLayout implements BeforeEnterObserver, Bef
             }
             else {
                 this.designerCanvas.clear();
+                this.newListeners.forEach(Runnable::run);
             }
         });
 
@@ -350,6 +357,29 @@ public class Designer extends VerticalLayout implements BeforeEnterObserver, Bef
             textFieldStringComponentValueChangeEvent -> {
                 this.designerCanvas.setBackgroundColor(textFieldStringComponentValueChangeEvent.getValue());
             });
+    }
+
+    /**
+     * Run after File &gt; New has cleared the canvas, for a view that keeps more of the diagram than the canvas holds.
+     * The open diagram's id, name and description are forgotten, as before.
+     */
+    public void addNewListener(Runnable listener) {
+        this.newListeners.add(listener);
+    }
+
+    /** The canvas the designer draws on, for a view that needs more of it than the designer offers. */
+    public DesignerCanvas getDesignerCanvas() {
+        return this.designerCanvas;
+    }
+
+    /** Add the view's own controls to the end of the designer's toolbar (#canvas-actions). */
+    public void addCanvasAction(Component... components) {
+        this.canvasActions.add(components);
+    }
+
+    /** Add the view's own control to the start of the designer's toolbar (#canvas-actions). */
+    public void addCanvasActionAtStart(Component component) {
+        this.canvasActions.addComponentAtIndex(0, component);
     }
 
     public void addItemToCanvas(DesignerPalletImageItem item) {

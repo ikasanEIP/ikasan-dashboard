@@ -1,0 +1,352 @@
+{
+  "formatVersion": 1,
+  "module": {
+    "moduleName": "orders-module",
+    "description": "Takes orders in",
+    "version": "1.0.0",
+    "moduleType": "INTEGRATION_MODULE"
+  },
+  "flows": [
+    {
+      "id": "flow-1",
+      "flowName": "Order Intake",
+      "configurationId": "orderIntake",
+      "flowStartupType": "AUTOMATIC",
+      "flowStartupComment": null,
+      "canvas": [
+        {
+          "type": "draw2d.shape.basic.Image",
+          "id": "MODULE_COMPONENT:CONSUMER:c1",
+          "x": 100,
+          "y": 100,
+          "width": 60,
+          "height": 60,
+          "alpha": 1,
+          "angle": 0,
+          "userData": {
+            "kind": "COMPONENT",
+            "componentType": "org.ikasan.spec.component.endpoint.Consumer",
+            "componentName": "Orders In",
+            "implementingClass": "com.acme.OrdersConsumer",
+            "description": null,
+            "configurationId": "ordersIn",
+            "invokerConfigurationId": null,
+            "caption": "Orders In"
+          },
+          "cssClass": "draw2d_shape_basic_Image",
+          "ports": [
+            {
+              "type": "draw2d.OutputPort",
+              "name": "output0",
+              "port": "draw2d.OutputPort",
+              "locator": "draw2d.layout.locator.RightLocator"
+            }
+          ],
+          "path": "frontend/images/x.png"
+        },
+        {
+          "type": "draw2d.shape.basic.Image",
+          "id": "MODULE_COMPONENT:CONVERTER:v1",
+          "x": 100,
+          "y": 100,
+          "width": 60,
+          "height": 60,
+          "alpha": 1,
+          "angle": 0,
+          "userData": {
+            "kind": "COMPONENT",
+            "componentType": "org.ikasan.spec.component.transformation.Converter",
+            "componentName": "To Order",
+            "implementingClass": "com.acme.ToOrder",
+            "description": null,
+            "configurationId": null,
+            "invokerConfigurationId": null,
+            "caption": "To Order"
+          },
+          "cssClass": "draw2d_shape_basic_Image",
+          "ports": [
+            {
+              "type": "draw2d.InputPort",
+              "name": "input0",
+              "port": "draw2d.InputPort",
+              "locator": "draw2d.layout.locator.LeftLocator"
+            },
+            {
+              "type": "draw2d.OutputPort",
+              "name": "output0",
+              "port": "draw2d.OutputPort",
+              "locator": "draw2d.layout.locator.RightLocator"
+            }
+          ],
+          "path": "frontend/images/x.png"
+        },
+        {
+          "type": "draw2d.shape.basic.Image",
+          "id": "MODULE_COMPONENT:SINGLE_RECIPIENT_ROUTER:r1",
+          "x": 100,
+          "y": 100,
+          "width": 60,
+          "height": 60,
+          "alpha": 1,
+          "angle": 0,
+          "userData": {
+            "kind": "COMPONENT",
+            "componentType": "org.ikasan.spec.component.routing.SingleRecipientRouter",
+            "componentName": "By Region",
+            "implementingClass": "com.acme.ByRegion",
+            "description": null,
+            "configurationId": null,
+            "invokerConfigurationId": null,
+            "caption": "By Region"
+          },
+          "cssClass": "draw2d_shape_basic_Image",
+          "ports": [
+            {
+              "type": "draw2d.InputPort",
+              "name": "input0",
+              "port": "draw2d.InputPort",
+              "locator": "draw2d.layout.locator.LeftLocator"
+            },
+            {
+              "type": "draw2d.OutputPort",
+              "name": "output0",
+              "port": "draw2d.OutputPort",
+              "locator": "draw2d.layout.locator.RightLocator"
+            }
+          ],
+          "path": "frontend/images/x.png"
+        },
+        {
+          "type": "draw2d.shape.basic.Image",
+          "id": "MODULE_COMPONENT:PRODUCER:p1",
+          "x": 100,
+          "y": 100,
+          "width": 60,
+          "height": 60,
+          "alpha": 1,
+          "angle": 0,
+          "userData": {
+            "kind": "COMPONENT",
+            "componentType": "org.ikasan.spec.component.endpoint.Producer",
+            "componentName": "Europe Out",
+            "implementingClass": "com.acme.EuropeProducer",
+            "description": null,
+            "configurationId": null,
+            "invokerConfigurationId": null,
+            "caption": "Europe Out"
+          },
+          "cssClass": "draw2d_shape_basic_Image",
+          "ports": [
+            {
+              "type": "draw2d.InputPort",
+              "name": "input0",
+              "port": "draw2d.InputPort",
+              "locator": "draw2d.layout.locator.LeftLocator"
+            }
+          ],
+          "path": "frontend/images/x.png"
+        },
+        {
+          "type": "draw2d.shape.basic.Image",
+          "id": "MODULE_COMPONENT:PRODUCER:p2",
+          "x": 100,
+          "y": 100,
+          "width": 60,
+          "height": 60,
+          "alpha": 1,
+          "angle": 0,
+          "userData": {
+            "kind": "COMPONENT",
+            "componentType": "org.ikasan.spec.component.endpoint.Producer",
+            "componentName": "Asia Out",
+            "implementingClass": "com.acme.AsiaProducer",
+            "description": null,
+            "configurationId": null,
+            "invokerConfigurationId": null,
+            "caption": "Asia Out"
+          },
+          "cssClass": "draw2d_shape_basic_Image",
+          "ports": [
+            {
+              "type": "draw2d.InputPort",
+              "name": "input0",
+              "port": "draw2d.InputPort",
+              "locator": "draw2d.layout.locator.LeftLocator"
+            }
+          ],
+          "path": "frontend/images/x.png"
+        },
+        {
+          "type": "draw2d.Connection",
+          "id": "t1",
+          "alpha": 1,
+          "angle": 0,
+          "userData": null,
+          "cssClass": "draw2d_Connection",
+          "stroke": 2,
+          "source": {
+            "node": "MODULE_COMPONENT:CONSUMER:c1",
+            "port": "output0"
+          },
+          "target": {
+            "node": "MODULE_COMPONENT:CONVERTER:v1",
+            "port": "input0"
+          },
+          "router": "draw2d.layout.connection.InteractiveManhattanConnectionRouter"
+        },
+        {
+          "type": "draw2d.Connection",
+          "id": "t2",
+          "alpha": 1,
+          "angle": 0,
+          "userData": null,
+          "cssClass": "draw2d_Connection",
+          "stroke": 2,
+          "source": {
+            "node": "MODULE_COMPONENT:CONVERTER:v1",
+            "port": "output0"
+          },
+          "target": {
+            "node": "MODULE_COMPONENT:SINGLE_RECIPIENT_ROUTER:r1",
+            "port": "input0"
+          },
+          "router": "draw2d.layout.connection.InteractiveManhattanConnectionRouter"
+        },
+        {
+          "type": "draw2d.Connection",
+          "id": "t3",
+          "alpha": 1,
+          "angle": 0,
+          "userData": {
+            "kind": "TRANSITION",
+            "transitionName": "europe",
+            "caption": "europe"
+          },
+          "cssClass": "draw2d_Connection",
+          "stroke": 2,
+          "source": {
+            "node": "MODULE_COMPONENT:SINGLE_RECIPIENT_ROUTER:r1",
+            "port": "output0"
+          },
+          "target": {
+            "node": "MODULE_COMPONENT:PRODUCER:p1",
+            "port": "input0"
+          },
+          "router": "draw2d.layout.connection.InteractiveManhattanConnectionRouter"
+        },
+        {
+          "type": "draw2d.Connection",
+          "id": "t4",
+          "alpha": 1,
+          "angle": 0,
+          "userData": {
+            "kind": "TRANSITION",
+            "transitionName": "asia",
+            "caption": "asia"
+          },
+          "cssClass": "draw2d_Connection",
+          "stroke": 2,
+          "source": {
+            "node": "MODULE_COMPONENT:SINGLE_RECIPIENT_ROUTER:r1",
+            "port": "output0"
+          },
+          "target": {
+            "node": "MODULE_COMPONENT:PRODUCER:p2",
+            "port": "input0"
+          },
+          "router": "draw2d.layout.connection.InteractiveManhattanConnectionRouter"
+        }
+      ]
+    },
+    {
+      "id": "flow-2",
+      "flowName": "Order Returns",
+      "configurationId": null,
+      "flowStartupType": "MANUAL",
+      "flowStartupComment": "started by hand",
+      "canvas": [
+        {
+          "type": "draw2d.shape.basic.Image",
+          "id": "MODULE_COMPONENT:CONSUMER:c2",
+          "x": 100,
+          "y": 100,
+          "width": 60,
+          "height": 60,
+          "alpha": 1,
+          "angle": 0,
+          "userData": {
+            "kind": "COMPONENT",
+            "componentType": "org.ikasan.spec.component.endpoint.Consumer",
+            "componentName": "Returns In",
+            "implementingClass": "com.acme.ReturnsConsumer",
+            "description": null,
+            "configurationId": null,
+            "invokerConfigurationId": null,
+            "caption": "Returns In"
+          },
+          "cssClass": "draw2d_shape_basic_Image",
+          "ports": [
+            {
+              "type": "draw2d.OutputPort",
+              "name": "output0",
+              "port": "draw2d.OutputPort",
+              "locator": "draw2d.layout.locator.RightLocator"
+            }
+          ],
+          "path": "frontend/images/x.png"
+        },
+        {
+          "type": "draw2d.shape.basic.Image",
+          "id": "MODULE_COMPONENT:PRODUCER:p3",
+          "x": 100,
+          "y": 100,
+          "width": 60,
+          "height": 60,
+          "alpha": 1,
+          "angle": 0,
+          "userData": {
+            "kind": "COMPONENT",
+            "componentType": "org.ikasan.spec.component.endpoint.Producer",
+            "componentName": "Returns Out",
+            "implementingClass": "com.acme.ReturnsProducer",
+            "description": null,
+            "configurationId": null,
+            "invokerConfigurationId": null,
+            "caption": "Returns Out"
+          },
+          "cssClass": "draw2d_shape_basic_Image",
+          "ports": [
+            {
+              "type": "draw2d.InputPort",
+              "name": "input0",
+              "port": "draw2d.InputPort",
+              "locator": "draw2d.layout.locator.LeftLocator"
+            }
+          ],
+          "path": "frontend/images/x.png"
+        },
+        {
+          "type": "draw2d.Connection",
+          "id": "t5",
+          "alpha": 1,
+          "angle": 0,
+          "userData": null,
+          "cssClass": "draw2d_Connection",
+          "stroke": 2,
+          "source": {
+            "node": "MODULE_COMPONENT:CONSUMER:c2",
+            "port": "output0"
+          },
+          "target": {
+            "node": "MODULE_COMPONENT:PRODUCER:p3",
+            "port": "input0"
+          },
+          "router": "draw2d.layout.connection.InteractiveManhattanConnectionRouter"
+        }
+      ]
+    }
+  ],
+  "currentFlowId": "flow-1",
+  "moduleMetaData": null,
+  "problems": 0
+}

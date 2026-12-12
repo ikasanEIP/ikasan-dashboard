@@ -17,6 +17,7 @@ You need two abilities only: reading and writing files, and running a shell comm
 | **After any change above:** bringing the tests in line | `skills/keep-the-test-harness-current/SKILL.md` |
 | **After any change to a test:** bringing its description in line | `skills/document-the-tests/SKILL.md` |
 | Finding where something is | `skills/reference/project-map.md` |
+| The module designer (work done in phases: read its plan and progress before continuing it) | `ikasaneip/developer/docs/module-designer/plan.md` |
 
 ## Rules that always apply
 

@@ -1,6 +1,8 @@
 package org.ikasan;
 
 import org.ikasan.business.stream.metadata.dao.SolrBusinessStreamMetadataDaoImpl;
+import org.ikasan.esb.service.module.design.ModuleDesignDao;
+import org.ikasan.module.design.dao.SolrModuleDesignDaoImpl;
 import org.ikasan.configuration.metadata.dao.SolrComponentConfigurationMetadataDaoImpl;
 import org.ikasan.error.reporting.dao.SolrErrorReportingServiceDaoImpl;
 import org.ikasan.exclusion.dao.SolrExclusionEventDao;
@@ -330,6 +332,14 @@ public class SolrClientAutoConfiguration {
     @Bean("moduleMetadataDao")
     public ModuleMetadataDao moduleMetadataDao() {
         SolrModuleMetadataDao dao = new SolrModuleMetadataDao();
+        initializeDao(dao, SolrDaoBase.DO_NOT_EXPIRE);
+
+        return dao;
+    }
+
+    @Bean("moduleDesignDao")
+    public ModuleDesignDao moduleDesignDao() {
+        SolrModuleDesignDaoImpl dao = new SolrModuleDesignDaoImpl();
         initializeDao(dao, SolrDaoBase.DO_NOT_EXPIRE);
 
         return dao;

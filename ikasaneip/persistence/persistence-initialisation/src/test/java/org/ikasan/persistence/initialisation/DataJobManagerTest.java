@@ -3,6 +3,7 @@ package org.ikasan.persistence.initialisation;
 import org.ikasan.persistence.initialisation.core.DataJob;
 import org.ikasan.persistence.initialisation.core.DataJobException;
 import org.ikasan.persistence.initialisation.core.DataJobManager;
+import org.ikasan.persistence.initialisation.core.EveryStartupDataJob;
 import org.ikasan.persistence.initialisation.core.InitialDataJobStatusConstants;
 import org.ikasan.persistence.initialisation.model.DashboardPlatformSetupImpl;
 import org.ikasan.persistence.initialisation.model.DashboardSetupItemImpl;
@@ -385,6 +386,82 @@ public class DataJobManagerTest {
         Assert.assertEquals(2, savedSetups.size());
         Assert.assertEquals(2, savedSetups.get(0).getPlatformSetupItems().size());
         Assert.assertEquals(2, savedSetups.get(1).getPlatformSetupItems().size());
+
+        mockery.assertIsSatisfied();
+    }
+
+    /** A setup that records this job as having completed. */
+    private static DashboardPlatformSetup completed(String jobName) {
+        DashboardPlatformSetup setup = new DashboardPlatformSetupImpl();
+        List<DashboardSetupItem> items = new ArrayList<>();
+        items.add(new DashboardSetupItemImpl(jobName, InitialDataJobStatusConstants.COMPLETE_SUCCESS, 1L));
+        setup.setPlatformSetupItems(items);
+        return setup;
+    }
+
+    @Test
+    public void an_every_startup_job_runs_even_when_recorded_complete_and_is_not_recorded() throws Exception {
+        final EveryStartupDataJob everyStartup = mockery.mock(EveryStartupDataJob.class, "everyStartup");
+        DataJobManager manager = new DataJobManager(mockSetupService, Arrays.asList(everyStartup));
+
+        mockery.checking(new Expectations() {{
+            oneOf(mockSetupService).getDashboardPlatformSetup();
+            will(returnValue(completed("EVERY_START")));
+            allowing(everyStartup).getJobName();
+            will(returnValue("EVERY_START"));
+
+            oneOf(everyStartup).execute();
+            never(mockSetupService).save(with(any(DashboardPlatformSetup.class)));
+        }});
+
+        manager.execute();
+
+        mockery.assertIsSatisfied();
+    }
+
+    @Test
+    public void a_failing_every_startup_job_does_not_stop_the_jobs_after_it() throws Exception {
+        final EveryStartupDataJob everyStartup = mockery.mock(EveryStartupDataJob.class, "everyStartup");
+        DataJobManager manager = new DataJobManager(mockSetupService, Arrays.asList(everyStartup, mockJob1));
+
+        mockery.checking(new Expectations() {{
+            oneOf(mockSetupService).getDashboardPlatformSetup();
+            will(returnValue(null));
+            allowing(everyStartup).getJobName();
+            will(returnValue("EVERY_START"));
+            oneOf(everyStartup).execute();
+            will(throwException(new DataJobException("store down")));
+
+            allowing(mockJob1).getJobName();
+            will(returnValue("JOB_1"));
+            oneOf(mockJob1).execute();
+            oneOf(mockSetupService).save(with(any(DashboardPlatformSetup.class)));
+        }});
+
+        manager.execute();
+
+        mockery.assertIsSatisfied();
+    }
+
+    @Test
+    public void a_once_only_job_recorded_complete_still_does_not_run_beside_an_every_startup_job() throws Exception {
+        final EveryStartupDataJob everyStartup = mockery.mock(EveryStartupDataJob.class, "everyStartup");
+        DataJobManager manager = new DataJobManager(mockSetupService, Arrays.asList(mockJob1, everyStartup));
+
+        mockery.checking(new Expectations() {{
+            oneOf(mockSetupService).getDashboardPlatformSetup();
+            will(returnValue(completed("JOB_1")));
+            allowing(mockJob1).getJobName();
+            will(returnValue("JOB_1"));
+            never(mockJob1).execute();
+
+            allowing(everyStartup).getJobName();
+            will(returnValue("EVERY_START"));
+            oneOf(everyStartup).execute();
+            never(mockSetupService).save(with(any(DashboardPlatformSetup.class)));
+        }});
+
+        manager.execute();
 
         mockery.assertIsSatisfied();
     }

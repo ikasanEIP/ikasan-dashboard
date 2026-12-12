@@ -49,6 +49,10 @@ personas:
     description: holds search write (not read) and wiretap read; Search must be both offered and open
     policies: [dashboard-read, search-write, wiretap_all_modules-read]
 
+  access-module-designer:
+    description: designs modules in the module designer, and otherwise only reads the dashboard
+    policies: [dashboard-read, module-designer-admin]
+
   access-nothing:
     description: may read system events but has neither the dashboard nor the scheduler to land on
     policies: [system_event-read]

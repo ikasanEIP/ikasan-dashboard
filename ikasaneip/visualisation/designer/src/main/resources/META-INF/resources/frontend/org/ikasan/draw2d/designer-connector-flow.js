@@ -512,7 +512,6 @@ window.Vaadin.Flow.designerConnector = {
             let _x = (_this.getScrollLeft() * _this.getZoom()) + (1000 * _this.getZoom());
             let _y = (_this.getScrollTop() * _this.getZoom()) + (500 * _this.getZoom());
 
-            debugger;
             let boundary =  new draw2d.shape.basic.Rectangle({
                 bgColor:"rgba(255,255,255,0)",
                 x: _x,
@@ -536,7 +535,6 @@ window.Vaadin.Flow.designerConnector = {
         }
 
         designer.$connector.addBoundaryStyledXY = function (id, x, y, h, w, dashArray, colour, stroke, radius) {
-            debugger;
             let boundary =  new draw2d.shape.basic.Rectangle({
                 bgColor:"rgba(255,255,255,0)",
                 x: x,
@@ -585,8 +583,29 @@ window.Vaadin.Flow.designerConnector = {
         }
 
 
-        designer.$connector.designer.on("dblclick", function(emitter, event){
+        /**
+         * The figure a mouse event is about: none on empty canvas; for a selection handle, the figure or connection it
+         * belongs to (a selected connection has a handle on each segment's middle, where a double-click lands); for a
+         * caption label (applyCaption), the figure it captions, so that double-clicking a component's name acts on
+         * the component.
+         */
+        let eventFigure = function (event) {
             let figure = event.figure;
+            if (figure != null && figure.isResizeHandle === true && figure.owner != null) {
+                figure = figure.owner;
+            }
+            if (figure != null && figure.getUserData() != null && figure.getUserData().captionOf != null
+                && figure.getParent() != null) {
+                return figure.getParent();
+            }
+            return figure;
+        }
+
+        designer.$connector.designer.on("dblclick", function(emitter, event){
+            let figure = eventFigure(event);
+            if (figure == null) {
+                return;
+            }
             let figureLite = new FigureLite(figure.id, $(':hover').last().offset().left, $(':hover').last().offset().top, figure.getWidth()
                 , figure.getHeight(), figure.NAME, figure.getPersistentAttributes(), figure.getUserData());
             let element = document.getElementById(canvasName);
@@ -594,7 +613,10 @@ window.Vaadin.Flow.designerConnector = {
         });
 
         designer.$connector.designer.on("click", function(emitter, event){
-            let figure = event.figure;
+            let figure = eventFigure(event);
+            if (figure == null) {
+                return;
+            }
             let figureLite = new FigureLite(figure.id, $(':hover').last().offset().left, $(':hover').last().offset().top, figure.getWidth()
                 , figure.getHeight(), figure.NAME, figure.getPersistentAttributes(), figure.getUserData());
             let element = document.getElementById(canvasName);
@@ -603,7 +625,10 @@ window.Vaadin.Flow.designerConnector = {
         });
 
         designer.$connector.designer.on("contextmenu", function(emitter, event){
-            let figure = event.figure;
+            let figure = eventFigure(event);
+            if (figure == null) {
+                return;
+            }
 
             let figureLite = new FigureLite(figure.id, $(':hover').last().offset().left, $(':hover').last().offset().top, figure.getWidth()
                 , figure.getHeight(), figure.NAME, figure.getPersistentAttributes(), figure.getUserData());
@@ -999,6 +1024,89 @@ window.Vaadin.Flow.designerConnector = {
             });
         }
 
+        /** The figure, or failing that the connection, with this id; null if there is neither. */
+        designer.$connector.findFigureOrLine = function (identifier) {
+            let found = _this.getFigure(identifier);
+            if (found == null) {
+                found = _this.getLine(identifier);
+            }
+            return found;
+        }
+
+        /**
+         * Replace the user data of a figure or connection, as one command the user can undo, then show its caption.
+         * The user data is a JSON string; its "caption", if any, is the text shown with the figure.
+         */
+        /**
+         * Move figures to new places, and give them a new size when one is given, all as one command, so that one
+         * Undo puts them all back.
+         * @param {string} placesJson - {"<figure id>": {"x": .., "y": .., "width": .., "height": ..}, ...}; width and
+         *   height may be left out; ids not on the canvas are ignored
+         */
+        designer.$connector.moveFigures = function (placesJson) {
+            let places = JSON.parse(placesJson);
+            let canvas = designer.$connector.designer;
+            let commands = new draw2d.command.CommandCollection();
+            Object.keys(places).forEach(function (id) {
+                let figure = canvas.getFigure(id);
+                if (figure != null) {
+                    let move = new draw2d.command.CommandMove(figure);
+                    move.setPosition(places[id].x, places[id].y);
+                    commands.add(move);
+                    if (places[id].width != null && places[id].height != null) {
+                        let resize = new draw2d.command.CommandResize(figure);
+                        resize.setDimension(places[id].width, places[id].height);
+                        commands.add(resize);
+                    }
+                }
+            });
+            if (!commands.commands.isEmpty()) {
+                canvas.getCommandStack().execute(commands);
+            }
+        }
+
+        designer.$connector.setUserDataOnFigure = function (identifier, userDataJson) {
+            let figure = designer.$connector.findFigureOrLine(identifier);
+            if (figure == null) {
+                return;
+            }
+            _this.getCommandStack().execute(new draw2d.command.CommandAttr(figure, {userData: JSON.parse(userDataJson)}));
+            designer.$connector.applyCaption(figure);
+        }
+
+        /**
+         * Show the caption in a figure's or connection's user data as a label it carries: below an image, in the middle
+         * of a connection. Labels are not saved with the canvas, so restoreCaptions puts them back after an import.
+         */
+        designer.$connector.applyCaption = function (figure) {
+            let userData = figure.getUserData();
+            if (userData == null || userData.caption == null || userData.captionOf != null) {
+                return;
+            }
+            let label = null;
+            figure.getChildren().each((i, child) => {
+                if (child.getUserData() != null && child.getUserData().captionOf === figure.getId()) {
+                    label = child;
+                }
+            });
+            if (label != null) {
+                label.setText(userData.caption);
+                return;
+            }
+            label = new draw2d.shape.basic.Label({text: userData.caption, stroke: 0, fontColor: "#0d0d0d",
+                fontFamily: "Roboto Mono", fontSize: 11, userData: {captionOf: figure.getId()}});
+            let locator = figure instanceof draw2d.Connection
+                ? new draw2d.layout.locator.ManhattanMidpointLocator()
+                : new draw2d.layout.locator.BottomLocator();
+            figure.add(label, locator);
+        }
+
+        /** Show the captions of every figure and connection on the canvas. */
+        designer.$connector.restoreCaptions = function () {
+            _this.getFigures().each((i, figure) => designer.$connector.applyCaption(figure));
+            _this.getLines().each((i, line) => designer.$connector.applyCaption(line));
+        }
+
         /**
          * Set the line type for the connector in the designer.
          * This method allows the designer to specify the type of line to be used for the connector.
@@ -1256,6 +1364,15 @@ window.Vaadin.Flow.designerConnector = {
 
             let element = document.getElementById(canvasName);
 
+            // the listener below is added on the first import only: each import used to add another, and every
+            // change was then reported to the server once for each import so far
+            if (designer.$connector.commandStackListenerAdded) {
+                console.log("finished import json " + performance.now());
+                element.$server.canvasInitialised();
+                return;
+            }
+            designer.$connector.commandStackListenerAdded = true;
+
             designer.$connector.designer.getCommandStack().addEventListener(function(e){
 
                 // every change the user makes (or undoes/redoes) is reported, so the server knows the diagram changed;
@@ -1442,6 +1559,13 @@ window.Vaadin.Flow.designerConnector = {
                 designer.$connector.designer.uninstallEditPolicy( new draw2d.policy.canvas.SnapToGeometryEditPolicy());
                 designer.$connector.designer.uninstallEditPolicy( new draw2d.policy.canvas.SnapToCenterEditPolicy());
                 designer.$connector.designer.uninstallEditPolicy( new draw2d.policy.canvas.SnapToInBetweenEditPolicy());
+                // installing a selection policy removes the canvas's own (the one that selects and drags figures):
+                // keep it, to put it back when the canvas is editable again
+                if (!designer.$connector.editSelectionPolicies) {
+                    designer.$connector.editSelectionPolicies = designer.$connector.designer.editPolicy.asArray()
+                        .filter(p => p instanceof draw2d.policy.canvas.SelectionPolicy
+                            && !(p instanceof draw2d.policy.canvas.ReadOnlySelectionPolicy));
+                }
                 designer.$connector.designer.installEditPolicy( new draw2d.policy.canvas.ReadOnlySelectionPolicy());
                 console.log("Successfully set readonly - " + readonly);
             }
@@ -1451,6 +1575,11 @@ window.Vaadin.Flow.designerConnector = {
                 designer.$connector.designer.installEditPolicy( new draw2d.policy.canvas.SnapToCenterEditPolicy());
                 designer.$connector.designer.installEditPolicy( new draw2d.policy.canvas.SnapToInBetweenEditPolicy());
                 designer.$connector.designer.uninstallEditPolicy( new draw2d.policy.canvas.ReadOnlySelectionPolicy());
+                // put back the selection policy read-only mode replaced; without it figures cannot be dragged
+                if (designer.$connector.editSelectionPolicies) {
+                    designer.$connector.editSelectionPolicies.forEach(p => designer.$connector.designer.installEditPolicy(p));
+                    designer.$connector.editSelectionPolicies = null;
+                }
                 console.log("Successfully set readonly - " + readonly);
             }
         }

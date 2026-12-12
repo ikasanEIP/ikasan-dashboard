@@ -1,0 +1,33 @@
+# The module designer's Components palette (ModuleDesignerView, ModuleComponentType): each type can be added with its
+# properties, and is drawn with its image and the ports its kind has (a consumer only sends, a producer only receives).
+# input:  type (the palette item, ModuleComponentType), and the properties typed into the component dialog
+# expect: componentType (the Ikasan interface stored in the figure's user data), image (file name), ports (left to right)
+scenarios:
+  - name: Consumer
+    tags: [smoke]
+    input: { type: CONSUMER, name: Orders In, implementingClass: com.acme.OrdersConsumer, description: Reads orders, configurationId: ordersIn, invokerConfigurationId: ordersInInvoker }
+    expect: { componentType: org.ikasan.spec.component.endpoint.Consumer, image: event-driven-consumer.png, ports: [output] }
+  - name: Converter
+    input: { type: CONVERTER, name: To Order, implementingClass: com.acme.ToOrder, description: Makes an order, configurationId: toOrder, invokerConfigurationId: toOrderInvoker }
+    expect: { componentType: org.ikasan.spec.component.transformation.Converter, image: message-translator.png, ports: [input, output] }
+  - name: Translator
+    input: { type: TRANSLATOR, name: Prices, implementingClass: com.acme.Prices, description: Fills in prices, configurationId: prices, invokerConfigurationId: pricesInvoker }
+    expect: { componentType: org.ikasan.spec.component.transformation.Translator, image: message-translator.png, ports: [input, output] }
+  - name: Broker
+    input: { type: BROKER, name: Stock Check, implementingClass: com.acme.StockBroker, description: Asks the stock system, configurationId: stock, invokerConfigurationId: stockInvoker }
+    expect: { componentType: org.ikasan.spec.component.endpoint.Broker, image: broker.png, ports: [input, output] }
+  - name: Filter
+    input: { type: FILTER, name: Duplicates, implementingClass: com.acme.Duplicates, description: Drops repeats, configurationId: duplicates, invokerConfigurationId: duplicatesInvoker }
+    expect: { componentType: org.ikasan.spec.component.filter.Filter, image: message-filter.png, ports: [input, output] }
+  - name: Splitter
+    input: { type: SPLITTER, name: Order Lines, implementingClass: com.acme.Lines, description: One event per line, configurationId: lines, invokerConfigurationId: linesInvoker }
+    expect: { componentType: org.ikasan.spec.component.splitting.Splitter, image: splitter.png, ports: [input, output] }
+  - name: Single Recipient Router
+    input: { type: SINGLE_RECIPIENT_ROUTER, name: By Region, implementingClass: com.acme.ByRegion, description: One route per region, configurationId: byRegion, invokerConfigurationId: byRegionInvoker }
+    expect: { componentType: org.ikasan.spec.component.routing.SingleRecipientRouter, image: message-router.png, ports: [input, output] }
+  - name: Multi Recipient Router
+    input: { type: MULTI_RECIPIENT_ROUTER, name: Copies, implementingClass: com.acme.Copies, description: Every interested party, configurationId: copies, invokerConfigurationId: copiesInvoker }
+    expect: { componentType: org.ikasan.spec.component.routing.MultiRecipientRouter, image: recipient-list-router.png, ports: [input, output] }
+  - name: Producer
+    input: { type: PRODUCER, name: Orders Out, implementingClass: com.acme.OrdersProducer, description: Sends orders on, configurationId: ordersOut, invokerConfigurationId: ordersOutInvoker }
+    expect: { componentType: org.ikasan.spec.component.endpoint.Producer, image: channel-adapter.png, ports: [input] }

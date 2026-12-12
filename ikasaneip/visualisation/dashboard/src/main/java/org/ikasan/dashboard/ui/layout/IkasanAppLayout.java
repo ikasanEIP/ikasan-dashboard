@@ -32,6 +32,7 @@ import org.ikasan.dashboard.ui.util.SecurityConstants;
 import org.ikasan.dashboard.ui.util.SystemEventConstants;
 import org.ikasan.dashboard.ui.util.SystemEventLogger;
 import org.ikasan.dashboard.ui.visualisation.view.BusinessStreamDesignerView;
+import org.ikasan.dashboard.ui.visualisation.view.ModuleDesignerView;
 import org.ikasan.security.service.authentication.IkasanAuthentication;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -71,6 +72,7 @@ public class IkasanAppLayout extends AppLayout {
     private SideNavItem policyManagementMenuItem;
     private SideNavItem userDirectoryManagementMenuItem;
     private SideNavItem businessStreamDesignerMenuItem;
+    private SideNavItem moduleDesignerMenuItem;
     private SideNavItem quartzSchedulerMenuItem;
     private SideNavItem sessionManagementMenuItem;
     private SideNavItem jobLockMenuItem;
@@ -255,6 +257,12 @@ public class IkasanAppLayout extends AppLayout {
         this.businessStreamDesignerMenuItem.setId("businessStreamDesignerMenuItem");
         this.businessStreamDesignerMenuItem.getElement().getThemeList().remove("spacing-s");
         adminMenuItem.addItem(this.businessStreamDesignerMenuItem);
+
+        this.moduleDesignerMenuItem = new SideNavItem(getTranslation("menu-item.module-designer",
+            getLocale()), ModuleDesignerView.class, VaadinIcon.CONNECT.create());
+        this.moduleDesignerMenuItem.setId("moduleDesignerMenuItem");
+        this.moduleDesignerMenuItem.getElement().getThemeList().remove("spacing-s");
+        adminMenuItem.addItem(this.moduleDesignerMenuItem);
     }
 
     @Override
@@ -310,6 +318,10 @@ public class IkasanAppLayout extends AppLayout {
 
             this.businessStreamDesignerMenuItem.setVisible(ComponentSecurityVisibility.hasAuthorisation(SecurityConstants.ALL_AUTHORITY
                 , SecurityConstants.BUSINESS_STREAM_ADMIN));
+
+            // the same authorities ModuleDesignerView checks on entry
+            this.moduleDesignerMenuItem.setVisible(ComponentSecurityVisibility.hasAuthorisation(SecurityConstants.ALL_AUTHORITY
+                , SecurityConstants.MODULE_DESIGNER_ADMIN));
 
             this.initialised = true;
         }

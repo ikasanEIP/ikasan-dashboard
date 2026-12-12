@@ -4,7 +4,7 @@
 
 One README for each view of the dashboard, and for each area that is not a view. Each describes the functional tests of the harness for it: what every test does and what must be true afterwards.
 
-- **Counts.** The harness has 183 test methods. 12 of them are data-driven: one method run once for each scenario of a YAML file. The "Scenarios" column counts those: 87 in all.
+- **Counts.** The harness has 224 test methods. 14 of them are data-driven: one method run once for each scenario of a YAML file. The "Scenarios" column counts those: 107 in all.
 - **Two tests appear under several views.** `AdminGridsIT.grid` and `AdminNavigationIT.menuItemOpensView` each have one scenario per administration view, so each is listed under every view it has a scenario for. Every other test is described in exactly one README.
 - **"No tests"** means no test is about that view. Its README says which tests of other views pass through it, if any.
 - **Keeping these true.** They are written by hand. When a test is added, changed or removed, update the README of its view, and the counts here. A new view of the dashboard gets a folder and a row. The steps are in [`skills/document-the-tests`](../../../../skills/document-the-tests/SKILL.md), and `mvn -q exec:java -Dexec.args="audit"` (run in `test-harness`) lists what is out of date.
@@ -19,6 +19,7 @@ One README for each view of the dashboard, and for each area that is not a view.
 | [Event life id](eventLifeId/README.md) | `/eventLifeId/<id>` | Deep link to everything recorded for one event life id. | 1 | 2 |
 | [Exclusion](exclusion/README.md) | `/exclusion/<id>` | Deep link to one exclusion. | 5 |  |
 | [Business stream designer](designer/README.md) | `/designer` | The business stream designer, and the business stream view. | 7 |  |
+| [Module designer](moduleDesigner/README.md) | `/moduleDesigner` | A no-code designer of Ikasan modules, one flow at a time. Built in phases. | 41 | 19 |
 | [Visualisation](visualisation/README.md) | `/visualisation` | The module graph. It has no menu item. | 1 |  |
 | [Visualisation deep link](visualisationTab/README.md) | `/visualisationTab/<type>:<name>` | Deep link to the graph of one module or business stream. | **no tests** |  |
 | [Map](map/README.md) | `/map` | A map drawn in the browser. It has no menu item. | **no tests** |  |
@@ -46,7 +47,7 @@ One README for each view of the dashboard, and for each area that is not a view.
 
 | Area | Route | What it is | Tests | Scenarios |
 |---|---|---|---|---|
-| [Access](access/README.md) | none | What each persona (a user with narrower access than admin) may open and do, across views. | 9 | 12 |
+| [Access](access/README.md) | none | What each persona (a user with narrower access than admin) may open and do, across views. | 9 | 13 |
 | [REST API](rest-api/README.md) | `/rest/...`, `/authenticate`, `/isAuthenticated` | The REST api: what each endpoint answers, and who is refused. | 4 | 22 |
 | [Ingestion](ingestion/README.md) | `PUT /rest/harvest/...` | Data sent to the dashboard as modules send it, and where it then shows. | 6 |  |
 | [Job plan runs](job-plan-runs/README.md) | none | Runs of job plans written as YAML scenarios, including a project's own plans. | 2 | 12 |

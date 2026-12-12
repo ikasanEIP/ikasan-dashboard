@@ -18,6 +18,7 @@ views:
   - { route: quartzSchedulerView, menuItem: quartzSchedulerViewMenuItem,    marker: { text: "Quartz Scheduler Jobs" } }
   - { route: sessionsView,        menuItem: sessionManagementViewMenuItem,  marker: { text: "Session Management" } }
   - { route: jobLockView,         menuItem: jobLockMenuItem,                marker: { text: "Job Lock Management" } }
+  - { route: moduleDesigner,      menuItem: moduleDesignerMenuItem,         marker: { selector: "#moduleDesignerTitle" } }
   # no menu item of its own (reached from the scheduler view)
   - { route: contextInstanceMonitoring,                                     marker: { selector: "#contextInstancesTab" } }
 
@@ -30,3 +31,4 @@ scenarios:
   - { name: access-no-modules,   expect: { views: ["", Search] } }
   - { name: access-admin-reader, expect: { views: ["", adminSupportView, adminSearchView, userManagement, groupManagement, roleManagement, policyManagement] } }
   - { name: access-search-writer, expect: { views: ["", Search] } }
+  - { name: access-module-designer, expect: { views: ["", moduleDesigner] } }

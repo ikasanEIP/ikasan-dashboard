@@ -18,5 +18,6 @@ views:
   - { route: quartzSchedulerView, menuItem: quartzSchedulerViewMenuItem,    marker: { text: "Quartz Scheduler Jobs" } }
   - { route: sessionsView,        menuItem: sessionManagementViewMenuItem,  marker: { text: "Session Management" } }
   - { route: jobLockView,         menuItem: jobLockMenuItem,                marker: { text: "Job Lock Management" } }
+  - { route: moduleDesigner,      menuItem: moduleDesignerMenuItem,         marker: { selector: "#moduleDesignerTitle" } }
   # no menu item of its own (reached from the scheduler view)
   - { route: contextInstanceMonitoring,                                     marker: { selector: "#contextInstancesTab" } }

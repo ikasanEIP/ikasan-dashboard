@@ -3,6 +3,7 @@ package org.ikasan.dashboard.ui.visualisation.model.flow;
 import org.ikasan.designer.pallet.DesignerItemIdentifier;
 
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
@@ -12,7 +13,7 @@ import java.util.Map;
  */
 public class SingleRecipientRouter extends AbstractMultiTransition
 {
-	private static final String IMAGE = "frontend/images/message-router.png";
+	public static final String IMAGE = "frontend/images/message-router.png";
 
 	/**
      * Constructs a new instance of {@code SingleRecipientRouter}.
@@ -25,7 +26,7 @@ public class SingleRecipientRouter extends AbstractMultiTransition
     public SingleRecipientRouter(DesignerItemIdentifier id, String name)
 	{
         super(id, name, IMAGE);
-		transitions = new HashMap<>();
+		transitions = new LinkedHashMap<>(); // routes in the order the module lists them
 	}
 
 	/**

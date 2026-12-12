@@ -30,7 +30,7 @@ import java.util.*;
 public class BaselineSecurityDataLoader implements DataJob {
     private static final Logger logger = LoggerFactory.getLogger(BaselineSecurityDataLoader.class);
 
-    private final JsonMapper objectMapper = JsonMapper.builder().build();
+    private static final JsonMapper objectMapper = JsonMapper.builder().build();
     private final PolicyDao policyDao;
     private final RoleDao roleDao;
     private final IkasanPrincipalDao principalDao;
@@ -191,10 +191,12 @@ public class BaselineSecurityDataLoader implements DataJob {
      * Reads each policy's details, including its name, description,
      * and associated roles, and converts them into a list of PolicyData objects.
      *
+     * Also read by {@link BaselinePolicyTopUpJob}, so both agree on what the baseline policies are.
+     *
      * @return a list of PolicyData objects populated with information from the JSON file
      * @throws IOException if an error occurs during file reading or parsing
      */
-    private List<PolicyData> loadPolicies() throws IOException {
+    static List<PolicyData> loadPolicies() throws IOException {
         logger.info("Loading policies from baseline-security/policies.json");
         List<PolicyData> policies = new ArrayList<>();
 

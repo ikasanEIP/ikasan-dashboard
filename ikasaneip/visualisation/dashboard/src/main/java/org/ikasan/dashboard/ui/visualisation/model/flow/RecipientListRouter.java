@@ -4,6 +4,7 @@ package org.ikasan.dashboard.ui.visualisation.model.flow;
 import org.ikasan.designer.pallet.DesignerItemIdentifier;
 
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
@@ -31,7 +32,7 @@ public class RecipientListRouter extends AbstractMultiTransition
     public RecipientListRouter(DesignerItemIdentifier id, String name)
 	{
         super(id, name, IMAGE);
-		this.transitions = new HashMap<>();
+		this.transitions = new LinkedHashMap<>(); // routes in the order the module lists them
 	}
 
 	/**

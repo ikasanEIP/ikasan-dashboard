@@ -43,7 +43,7 @@ Opens the scenario's route and waits for its grid to load. It then checks what t
 - **Tags:** `admin`, `portable`
 - **Expectations:** `expectations/admin/grids.yaml`
 - **Scenarios:**
-  - `policies view lists the baseline policies` (`policies`): 104 rows, the columns Policy Name and Description, and exactly the policies the dashboard creates on start-up, each with its description
+  - `policies view lists the baseline policies` (`policies`): 105 rows, the columns Policy Name and Description, and exactly the policies the dashboard creates on start-up, each with its description
 
 ### `admin/AdminNavigationIT`
 

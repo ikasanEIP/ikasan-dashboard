@@ -332,6 +332,10 @@
     "description": "Business Stream admin policy."
   },
   {
+    "name": "module-designer-admin",
+    "description": "Module designer admin policy."
+  },
+  {
     "name": "wiretap_all_modules-read",
     "description": "Wiretap read only policy."
   },

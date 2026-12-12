@@ -44,6 +44,18 @@ public class DataJobManager {
         DashboardPlatformSetup dashboardPlatformSetup = this.setupService.getDashboardPlatformSetup();
 
         for (DataJob dataJob : dataJobs) {
+            if(dataJob instanceof EveryStartupDataJob) {
+                // run on each start and not recorded; a failure must not stop the dashboard
+                try {
+                    dataJob.execute();
+                }
+                catch (DataJobException | RuntimeException e) {
+                    logger.error("An error has occurred executing the data job [{}], run on every start; "
+                        + "the dashboard starts without it and it runs again on the next start", dataJob.getJobName(), e);
+                }
+                continue;
+            }
+
             if(dashboardPlatformSetup == null || dashboardPlatformSetup.getPlatformSetupItems().stream()
                 .noneMatch(item ->
                     item.getName() != null &&

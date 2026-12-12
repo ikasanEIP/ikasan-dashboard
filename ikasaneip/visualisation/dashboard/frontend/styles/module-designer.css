@@ -1,0 +1,65 @@
+/*
+ * The module designer (ModuleDesignerView). The shared designer places its File menu (#canvas-menu) and toolbar
+ * (#canvas-actions) absolutely, for a view that is the designer alone, as the business stream designer is. Here the
+ * title and the flow bar come first, so the menu and toolbar are placed within the designer instead, in the space it
+ * leaves above its canvas.
+ */
+#moduleDesignerView .module-designer-designer {
+    position: relative;
+}
+
+#moduleDesignerView .module-designer-designer div#canvas-menu {
+    top: 7px;
+}
+
+#moduleDesignerView .module-designer-designer div#canvas-actions {
+    top: 37px;
+}
+
+/*
+ * The palette on the left can be hidden (the toolbar's first button, #moduleDesignerPaletteToggle). The canvas then
+ * takes the palette's width, and the menu and toolbar move left with it.
+ */
+#moduleDesignerView .module-designer-designer.module-designer-palette-hidden div#canvas-palette {
+    display: none;
+}
+
+#moduleDesignerView .module-designer-designer.module-designer-palette-hidden [id^='canvas-viewport-'] {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+#moduleDesignerView .module-designer-designer.module-designer-palette-hidden div#canvas-menu,
+#moduleDesignerView .module-designer-designer.module-designer-palette-hidden div#canvas-actions {
+    left: 0;
+}
+
+/*
+ * The module designer's dialogs (ModuleDesignerDialogButtons): below the header, the content takes the space that is
+ * left; in it the fields scroll if they must, and the buttons stay in view at the bottom centre.
+ */
+vaadin-dialog.module-designer-dialog::part(content) {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+vaadin-dialog.module-designer-dialog header {
+    flex: 0 0 auto;
+}
+
+vaadin-dialog.module-designer-dialog .dialog-content {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden;
+}
+
+vaadin-dialog.module-designer-dialog .module-designer-dialog-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+}
+
+vaadin-dialog.module-designer-dialog .module-designer-dialog-buttons {
+    flex: 0 0 auto;
+}

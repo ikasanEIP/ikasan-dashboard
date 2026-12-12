@@ -663,6 +663,51 @@ public class DesignerCanvas extends VerticalLayout implements HasSize, BeforeEnt
     }
 
     /**
+     * Replace the user data of a figure or connection, as one change the user can undo, and show the caption it holds
+     * (its "caption" value), below an image or in the middle of a connection.
+     *
+     * @param identifier the draw2d id of the figure or connection
+     * @param userDataJson the new user data, a JSON object
+     */
+    public void setUserData(String identifier, String userDataJson) {
+        runBeforeClientResponse(
+            ui -> getElement().callJsFunction("$connector.setUserDataOnFigure", identifier, userDataJson));
+        this.saved = false;
+    }
+
+    /**
+     * Move figures to new places, and resize them when a size is given, as one command: one Undo puts them all back.
+     *
+     * @param placesJson {"&lt;figure id&gt;": {"x": .., "y": .., "width": .., "height": ..}, ...}; the size may be
+     *                   left out; ids not on the canvas are ignored
+     */
+    public void moveFigures(String placesJson) {
+        runBeforeClientResponse(ui -> getElement().callJsFunction("$connector.moveFigures", placesJson));
+        this.saved = false;
+    }
+
+    /** Show the captions held in the user data of every figure and connection; labels are not saved with the canvas. */
+    public void restoreCaptions() {
+        runBeforeClientResponse(ui -> getElement().callJsFunction("$connector.restoreCaptions"));
+    }
+
+    /**
+     * Read the canvas as it is now, as draw2d JSON, and hand it to the callback once the browser has answered. Also
+     * kept as the canvas JSON, as {@link #exportJson()} does.
+     */
+    public void exportJson(SerializableConsumer<String> callback) {
+        getElement().callJsFunction("$connector.exportJson").then(String.class, canvasJson -> {
+            this.canvasJson = canvasJson;
+            callback.accept(canvasJson);
+        });
+    }
+
+    /** Record a change made outside the canvas (to what the diagram describes), so leaving asks to save it. */
+    public void markEdited() {
+        this.saved = false;
+    }
+
+    /**
      * Set the line type of the selected items.
      * @param pattern
      */
