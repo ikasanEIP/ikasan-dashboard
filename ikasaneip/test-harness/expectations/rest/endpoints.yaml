@@ -65,7 +65,7 @@ scenarios:
     input: { method: GET, path: "/rest/data-sharing/flowstates" }
 
   - name: job contexts of an agent
-    input: { method: GET, path: "/rest/jobContext/getByAgentName?agentName=scheduler-agent" }
+    input: { method: GET, path: "/rest/jobContext/getByAgentName?agentName={{agent:scheduler-agent}}" }
 
   - name: dashboard log download
     # produces application/octet-stream only: a client asking for JSON gets 406

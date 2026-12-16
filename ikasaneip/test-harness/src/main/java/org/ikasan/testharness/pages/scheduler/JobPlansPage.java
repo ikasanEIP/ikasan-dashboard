@@ -63,7 +63,7 @@ public class JobPlansPage
         // an installed dashboard's plans keep their agents (scheduler.planAgents)
         org.ikasan.testharness.config.HarnessConfig.Scheduler scheduler =
             org.ikasan.testharness.junit.HarnessSession.current().config().scheduler();
-        upload(JobPlans.zip(plan, scheduler.uploadAgent()), "Successfully provisioned context!");
+        upload(JobPlans.zip(plan, scheduler), "Successfully provisioned context!");
         grid().waitForText(plan);
     }
 

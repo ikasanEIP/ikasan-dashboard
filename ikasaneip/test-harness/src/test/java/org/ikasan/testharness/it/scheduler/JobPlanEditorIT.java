@@ -43,10 +43,11 @@ class JobPlanEditorIT
     private static final String CHILD = "E2E-EDITOR-1";
     private static final String DEEP = "E2E-DEEP";
     private static final String DEEP_CHILD = "E2E-DEEP-1";
-    private static final String AGENT = "scheduler-agent";
-    private static final String TRIGGER = AGENT + "-trigger";
-    private static final String OK_A = AGENT + "-okA";
-    private static final String OK_B = AGENT + "-okB";
+    // the plan's agent, as it runs on this dashboard (scheduler.agents), and the identifiers of the plan's jobs
+    private final String AGENT = Instances.agent();
+    private final String TRIGGER = Instances.job("trigger");
+    private final String OK_A = Instances.job("okA");
+    private final String OK_B = Instances.job("okB");
 
     @Test
     @Tag("smoke")
@@ -363,7 +364,7 @@ class JobPlanEditorIT
     private static void fillCommandJob(Locator dialog, String job, String commandLine)
     {
         Vaadin.fillField(dialog.locator("#jobNameTf"), job);
-        Vaadin.selectComboBox(dialog.locator("#agentCb"), AGENT);
+        Vaadin.selectComboBox(dialog.locator("#agentCb"), Instances.agent());
         Vaadin.fillField(dialog.locator("#jobDescriptionTa"), "added by the editor tests");
         dialog.locator("#commandLineTa").click();
         dialog.page().keyboard().type(commandLine);
@@ -378,8 +379,8 @@ class JobPlanEditorIT
         fillCommandJob(dialog, job, "echo " + job);
         dialog.locator("#scheduledJobSaveButton").click();
         Vaadin.expectNotification(page, "The job has been saved successfully!");
-        editor.awaitFigure(AGENT + "-" + job);
-        return AGENT + "-" + job;
+        editor.awaitFigure(Instances.job(job));
+        return Instances.job(job);
     }
 
     private static Locator saveButton(Page page)

@@ -61,6 +61,48 @@ class PlanRunTest
         assertThat(fromZip.jobs()).isEqualTo(fromFolder.jobs());
     }
 
+    /**
+     * The agents a plan names are renamed as the run says (scheduler.agents): each job's agent and identifier change
+     * in one pass, so two agents can even swap names, and the job names inside them stay.
+     */
+    @Test
+    void aBundleIsRewrittenOntoTheAgentsTheRunNames() throws Exception
+    {
+        java.util.function.UnaryOperator<String> swap = a -> switch (a)
+        {
+            case "scheduler-agent" -> "second-agent";
+            case "second-agent" -> "scheduler-agent";
+            default -> a;
+        };
+        PlanBundle rewritten = PlanBundle.ofZip("E2E-AGENTS", JobPlans.zip("E2E-AGENTS", swap));
+
+        PlanBundle original = PlanBundle.read("E2E-AGENTS");
+        assertThat(rewritten.job("okA").job().identifier()).isEqualTo("second-agent-okA");
+        assertThat(rewritten.job("okB").job().identifier()).isEqualTo("scheduler-agent-okB");
+        assertThat(rewritten.jobs()).isEqualTo(original.onAgents(swap).jobs());
+
+        PlanBundle renamed = PlanBundle.ofZip("E2E-AGENTS",
+            JobPlans.zip("E2E-AGENTS", a -> a.equals("scheduler-agent") ? "orders-agent" : a));
+        assertThat(renamed.agents()).containsExactly("orders-agent", "second-agent");
+        assertThat(renamed.job("okA").job().identifier()).isEqualTo("orders-agent-okA");
+        assertThat(JobPlans.zip("E2E-CHAIN", (java.util.function.UnaryOperator<String>) a -> a))
+            .as("nothing renamed").isEqualTo(JobPlans.zip("E2E-CHAIN"));
+    }
+
+    /** A JSON string with escaped quotes (a command line) does not throw the renaming out of step. */
+    @Test
+    void escapedQuotesDoNotUpsetTheRenaming()
+    {
+        PlanBundle bundle = PlanBundle.read("E2E-AGENTS");
+        String json = "{ \"commandLine\": \"echo \\\"a\\\" \\\"b\\\"\", \"agentName\": \"scheduler-agent\","
+            + " \"identifier\": \"scheduler-agent-okA\", \"note\": \"scheduler-agent\" }";
+
+        String renamed = JobPlans.onAgents(json, bundle, a -> a.equals("scheduler-agent") ? "orders-agent" : a);
+
+        assertThat(renamed).isEqualTo("{ \"commandLine\": \"echo \\\"a\\\" \\\"b\\\"\", \"agentName\": \"orders-agent\","
+            + " \"identifier\": \"orders-agent-okA\", \"note\": \"scheduler-agent\" }");
+    }
+
     /** A real agent run: the stack has one agent, so a plan on two is uploaded with every job on that one. */
     @Test
     void aBundleIsRewrittenOntoOneAgent() throws Exception

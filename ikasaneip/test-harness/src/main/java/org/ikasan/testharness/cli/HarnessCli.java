@@ -585,7 +585,7 @@ public final class HarnessCli
         if (config.scheduler().real() && config.scheduler().keepPlanAgents() && !bundles.isEmpty())
         {
             java.util.Set<String> agents = new java.util.TreeSet<>();
-            bundles.values().forEach(b -> agents.addAll(b.agents()));
+            bundles.values().forEach(b -> b.agents().forEach(a -> agents.add(config.scheduler().agent(a))));
             System.out.println("[harness] agents        the job plans run on " + agents + ": each must be registered with the dashboard");
         }
 

@@ -279,23 +279,35 @@ public record PlanBundle(String plan, List<Job> jobs, List<String> children, Lis
     /** The bundle as it is once every job runs on one agent (a real agent run: {@link JobPlans#zip(String, String)}). */
     public PlanBundle onAgent(String agent)
     {
+        return onAgents(a -> agent);
+    }
+
+    /** The bundle as it is once each job's agent is changed as {@code agentOf} says ({@link JobPlans#zip(String, java.util.function.UnaryOperator)}). */
+    public PlanBundle onAgents(java.util.function.UnaryOperator<String> agentOf)
+    {
         return new PlanBundle(plan, jobs.stream()
-            .map(j -> GLOBAL.equals(j.type()) ? j : new Job(j.name(), agent, j.type(), j.children())).toList(),
+            .map(j -> GLOBAL.equals(j.type()) ? j : new Job(j.name(), agentOf.apply(j.agent()), j.type(), j.children())).toList(),
             children, dependencies, parameters, endsUponCompletion);
+    }
+
+    /** The bundle as this run uploads it, each agent named as it runs here ({@link org.ikasan.testharness.config.HarnessConfig.Scheduler#agent(String)}). */
+    public PlanBundle asUploaded(org.ikasan.testharness.config.HarnessConfig.Scheduler scheduler)
+    {
+        return onAgents(scheduler::agent);
     }
 
     /** The agents the plan's jobs run on (not the global event jobs' placeholder agent). */
     /**
      * The agents a real-agent run needs registered with the dashboard: with {@code scheduler.planAgents: keep}, every
-     * agent the plans of data/jobplans name (or {@code agentName} when there are no plans); otherwise {@code agentName},
-     * which every plan is moved onto.
+     * agent the plans of data/jobplans name, as each runs here ({@code scheduler.agents}), or {@code agentName} when
+     * there are no plans; otherwise {@code agentName}, which every plan is moved onto.
      */
     public static Set<String> agentsNeeded(org.ikasan.testharness.config.HarnessConfig.Scheduler scheduler)
     {
         Set<String> agents = new TreeSet<>();
         if (scheduler.keepPlanAgents())
         {
-            plans().forEach(plan -> agents.addAll(read(plan).agents()));
+            plans().forEach(plan -> read(plan).agents().forEach(a -> agents.add(scheduler.agent(a))));
         }
         if (agents.isEmpty())
         {

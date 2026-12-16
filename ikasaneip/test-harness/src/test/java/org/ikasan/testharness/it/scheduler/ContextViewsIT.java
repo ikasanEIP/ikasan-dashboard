@@ -31,7 +31,7 @@ class ContextViewsIT
     void childPlanSavedAsAViewIsListedUnderMyViewsAndOpensThatChild(Page page, JobPlansPage jobPlans, SchedulerApi api)
     {
         jobPlans.open().ensureUploaded(PLAN, api);
-        new DesignerPage(page).openJobPlan(PLAN, CHILD, "scheduler-agent-step2Job");
+        new DesignerPage(page).openJobPlan(PLAN, CHILD, Instances.job("step2Job"));
 
         Vaadin.button(page.locator("body"), "Add As Context View").click();
         Locator dialog = Vaadin.dialog(page, "Job Plan Profile Management");

@@ -95,10 +95,11 @@ public final class HarnessSession implements AutoCloseable
             this.fakeAgent = new FakeSchedulerAgent(scheduler.agentName(), scheduler.fakeAgentPort(),
                 config.dashboard().restUsername(), config.dashboard().restPassword(), new DashboardApi(config)).start();
             this.fakeAgent.outcomesFromCommandLine(scheduler.outcomesFromCommandLine());
-            // the fake agent stands in for every agent the project's job plans name (data/jobplans)
+            // the fake agent stands in for every agent the project's job plans name (data/jobplans), under the name
+            // each runs as here (scheduler.agents)
             java.util.Set<String> agents = new java.util.TreeSet<>(java.util.Set.of(scheduler.agentName()));
             org.ikasan.testharness.scheduler.PlanBundle.plans().forEach(plan ->
-                agents.addAll(org.ikasan.testharness.scheduler.PlanBundle.read(plan).agents()));
+                org.ikasan.testharness.scheduler.PlanBundle.read(plan).agents().forEach(a -> agents.add(scheduler.agent(a))));
             agents.forEach(agent ->
                 schedulerApi.registerAgent(agent, scheduler.fakeAgentUrl(), "Test harness fake scheduler agent"));
             logger.info("fake scheduler agent registered as {} at {}", agents, scheduler.fakeAgentUrl());

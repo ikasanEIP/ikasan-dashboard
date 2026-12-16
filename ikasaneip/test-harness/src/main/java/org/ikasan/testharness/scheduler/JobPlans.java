@@ -87,12 +87,31 @@ public final class JobPlans
      */
     public static Path zip(String plan, String agent)
     {
+        return agent == null ? zip(plan) : zip(plan, (java.util.function.UnaryOperator<String>) a -> agent);
+    }
+
+    /**
+     * The plan's bundle as this run uploads it: each agent the plan names becomes the one it runs as here
+     * ({@link org.ikasan.testharness.config.HarnessConfig.Scheduler#agent(String)}).
+     */
+    public static Path zip(String plan, org.ikasan.testharness.config.HarnessConfig.Scheduler scheduler)
+    {
+        return zip(plan, (java.util.function.UnaryOperator<String>) scheduler::agent);
+    }
+
+    /**
+     * The plan's bundle with each job's agent changed as {@code agentOf} says. A bundle whose agents all stay as they
+     * are is used as it is.
+     */
+    public static Path zip(String plan, java.util.function.UnaryOperator<String> agentOf)
+    {
         PlanBundle bundle = PlanBundle.read(plan);
-        if (agent == null || bundle.agents().stream().allMatch(agent::equals))
+        if (bundle.agents().stream().allMatch(a -> a.equals(agentOf.apply(a))))
         {
             return zip(plan);
         }
-        Path zip = ConfigLoader.resolve("target/jobplans").resolve(plan + "-on-" + agent + ".zip");
+        String on = String.join("-", bundle.agents().stream().map(agentOf).collect(java.util.stream.Collectors.toCollection(java.util.TreeSet::new)));
+        Path zip = ConfigLoader.resolve("target/jobplans").resolve(plan + "-on-" + on + ".zip");
         try
         {
             Files.createDirectories(zip.getParent());
@@ -119,7 +138,7 @@ public final class JobPlans
                     byte[] content = file.getValue();
                     if (file.getKey().endsWith(".json"))
                     {
-                        content = onAgent(new String(content, java.nio.charset.StandardCharsets.UTF_8), bundle, agent)
+                        content = onAgents(new String(content, java.nio.charset.StandardCharsets.UTF_8), bundle, agentOf)
                             .getBytes(java.nio.charset.StandardCharsets.UTF_8);
                     }
                     zos.putNextEntry(new ZipEntry(plan + "/" + file.getKey()));
@@ -131,24 +150,55 @@ public final class JobPlans
         }
         catch (IOException e)
         {
-            throw new UncheckedIOException("Cannot write job plan " + plan + " for agent " + agent, e);
+            throw new UncheckedIOException("Cannot write job plan " + plan + " for agents " + on, e);
         }
     }
 
     /** A bundle file with each job's agent, and its identifier (agentName-jobName), changed to the one agent. */
     static String onAgent(String json, PlanBundle bundle, String agent)
     {
+        return onAgents(json, bundle, a -> agent);
+    }
+
+    /**
+     * A bundle file with each job's agent, and its identifier (agentName-jobName), changed as {@code agentOf} says.
+     * Only the agents of the plan's jobs change (not the global event jobs' placeholder), each in one pass, so two
+     * agents may swap names.
+     */
+    static String onAgents(String json, PlanBundle bundle, java.util.function.UnaryOperator<String> agentOf)
+    {
+        java.util.Map<String, String> identifiers = new java.util.HashMap<>();
         for (PlanBundle.Job job : bundle.jobs())
         {
-            if (PlanBundle.GLOBAL.equals(job.type()) || job.agent().equals(agent))
+            if (!PlanBundle.GLOBAL.equals(job.type()) && !job.agent().equals(agentOf.apply(job.agent())))
             {
-                continue;
+                identifiers.put(job.identifier(), agentOf.apply(job.agent()) + "-" + job.name());
             }
-            json = json.replace("\"" + job.identifier() + "\"", "\"" + agent + "-" + job.name() + "\"")
-                .replaceAll("(\"agentName\"\\s*:\\s*)\"" + java.util.regex.Pattern.quote(job.agent()) + "\"",
-                    "$1\"" + java.util.regex.Matcher.quoteReplacement(agent) + "\"");
         }
-        return json;
+        if (identifiers.isEmpty())
+        {
+            return json;
+        }
+        java.util.Set<String> agents = bundle.agents();
+        // every JSON string, escapes and all (a command line may hold \"), so the scan never falls out of step
+        StringBuilder out = new StringBuilder();
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\"agentName\"\\s*:\\s*)\"((?:[^\"\\\\]|\\\\.)*)\"|\"((?:[^\"\\\\]|\\\\.)*)\"")
+            .matcher(json);
+        while (m.find())
+        {
+            String replacement = m.group(0);
+            if (m.group(2) != null && agents.contains(m.group(2)))
+            {
+                replacement = m.group(1) + "\"" + agentOf.apply(m.group(2)) + "\"";
+            }
+            else if (m.group(3) != null && identifiers.containsKey(m.group(3)))
+            {
+                replacement = "\"" + identifiers.get(m.group(3)) + "\"";
+            }
+            m.appendReplacement(out, java.util.regex.Matcher.quoteReplacement(replacement));
+        }
+        m.appendTail(out);
+        return out.toString();
     }
 
     /** The agent names of the jobs in an exported job plan bundle (each {@code jobs/**.json} entry's agentName). */
