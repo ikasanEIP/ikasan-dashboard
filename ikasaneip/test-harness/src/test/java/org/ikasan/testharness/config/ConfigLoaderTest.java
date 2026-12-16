@@ -102,6 +102,35 @@ class ConfigLoaderTest
         assertThat(ConfigLoader.load(Map.of(), new Properties()).scheduler().uploadAgent()).as("fake agent").isNull();
     }
 
+    /**
+     * The agents the job plans name run under the names scheduler.agents gives them: by default their own; a name the
+     * map does not hold is kept; and the docker stack's real agent takes every one.
+     */
+    @Test
+    void eachAgentThePlansNameRunsAsTheConfigSays()
+    {
+        HarnessConfig.Scheduler defaults = ConfigLoader.load(Map.of(), new Properties()).scheduler();
+        assertThat(defaults.agents()).containsEntry("scheduler-agent", "scheduler-agent")
+            .containsEntry("second-agent", "second-agent");
+        assertThat(defaults.agent("scheduler-agent")).isEqualTo("scheduler-agent");
+
+        HarnessConfig.Scheduler renamed = withAgents(defaults, "fake",
+            Map.of("scheduler-agent", "orders-agent", "second-agent", "billing-agent"));
+        assertThat(renamed.agent("scheduler-agent")).isEqualTo("orders-agent");
+        assertThat(renamed.agent("second-agent")).isEqualTo("billing-agent");
+        assertThat(renamed.agent("other-agent")).as("not in the map").isEqualTo("other-agent");
+
+        HarnessConfig.Scheduler real = withAgents(defaults, "real", Map.of("scheduler-agent", "orders-agent"));
+        assertThat(real.agent("second-agent")).as("every plan on the one real agent").isEqualTo(real.agentName());
+    }
+
+    private static HarnessConfig.Scheduler withAgents(HarnessConfig.Scheduler s, String agent, Map<String, String> agents)
+    {
+        return new HarnessConfig.Scheduler(agent, s.agentName(), s.fakeAgentPort(), s.fakeAgentHost(), s.realAgentUrl(),
+            s.realAgentJar(), s.fakeOutcomes(), s.checkEveryPlan(), s.planAgents(), s.agentRestartCommand(),
+            s.agentStopCommand(), s.agentStartCommand(), s.agentStatusCommand(), s.agentRunningPattern(), agents);
+    }
+
     /** Restart commands are lists: in the environment, comma separated. */
     @Test
     void restartCommandsComeFromTheEnvironment()

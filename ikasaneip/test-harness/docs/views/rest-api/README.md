@@ -46,7 +46,7 @@ Calls the scenario's method and path as the REST user. The status must be the sc
   - `shared replay count`: `GET /rest/data-sharing/replays/count`
   - `shared module metadata`: `GET /rest/data-sharing/module-metadata?moduleNames=harness-module-a`
   - `shared flow states`: `GET /rest/data-sharing/flowstates`
-  - `job contexts of an agent`: `GET /rest/jobContext/getByAgentName?agentName=scheduler-agent`
+  - `job contexts of an agent`: `GET /rest/jobContext/getByAgentName?agentName={{agent:scheduler-agent}}` (the name the plans' agent runs as; by default `scheduler-agent`)
   - `dashboard log download`: `GET /rest/logs/dashboard/zip`, asked for as `application/octet-stream`
 
 ### `rest/RestRoundTripIT`

@@ -378,10 +378,18 @@ A folder is a plan when it holds `context/`; the harness zips it when it uploads
 - **A failure says where the run stands:** every job with its status, and the jobs sent to the agent in order.
 - **`validate` checks the scenarios against the bundles** without starting anything: a plan with no bundle, an unknown job, a name that is more than one job, an unknown step or key, an outcome for a job the agent never runs.
 - **What runs the jobs.**
-  - *The fake agent* (default). No command is run. The harness registers itself as **every agent the plans name**, and a job ends as the scenario says. Set `scheduler.fakeOutcomes: succeed` (the template does), so that a job no scenario mentions succeeds: the default reads `exit 3` and `sleep 300` in command lines, which only suits this repository's fixtures.
+  - *The fake agent* (default). No command is run. The harness registers itself as **every agent the plans name** (each under the name `scheduler.agents` gives it), and a job ends as the scenario says. Set `scheduler.fakeOutcomes: succeed` (the template does), so that a job no scenario mentions succeeds: the default reads `exit 3` and `sleep 300` in command lines, which only suits this repository's fixtures.
     This tests the **plan**: dependencies, order, parameters, recovery. It does not test the scripts.
   - *A real agent.* The commands really run: on the stack's one agent container (`-Dharness.scheduler.agent=real`, see [Agent modes](#agent-modes-scheduleragent)), or on an installed dashboard's own agents (`remote-*`, see [Without Docker](#without-docker)).
     - On the container, a plan that names several agents is uploaded with every job moved to that one agent (`scheduler.planAgents: one`, `JobPlans.zip(plan, agent)`). On installed agents the plan is uploaded as it is (`planAgents: keep`), and every agent it names must be registered.
+- **Agent names are configuration, not code.** The plan files keep the agent names they were written with. `scheduler.agents` in `config/harness.default.yaml` maps each name the plans use to the name it runs as on the dashboard (by default its own: `scheduler-agent` and `second-agent`). The harness applies the map everywhere:
+  - it renames the agents as it uploads a plan (`JobPlans.zip(plan, scheduler)`), each job's `agentName` and identifier in one pass;
+  - the fake agent registers under the mapped names;
+  - real-mode checks wait for the mapped names;
+  - the tests get a name with `scheduler.agent("<name in the plans>")` (`Instances.agent()` for the harness's own plans);
+  - an expectation file writes it `{{agent:<name in the plans>}}`, e.g. `{{agent:scheduler-agent}}-okA`.
+
+  A name the map does not hold is kept. On the Docker stack's real agent (`planAgents: one`) every name is `scheduler.agentName`. Change the map in `config/harness.yaml` or an environment file (one key of a map cannot be set with `-D` or an environment variable), and keep `scheduler.agentName` one of its names.
     - Scenarios that decide outcomes (`outcomes`, `outcome`, `complete`) are skipped, `fire` submits the job by hand, and `before` and `sent` are not checked (the harness cannot see what a real agent was sent).
     - The commands need their scripts: on an installed agent, on its host; on the container, a project adds them with a `docker/compose.agent.yml`, which is merged over the stack's compose file. Write its paths with `${HARNESS_ROOT}` (the project's folder), because compose resolves relative paths against the stack's own file:
       ```yaml
@@ -402,7 +410,7 @@ A folder is a plan when it holds `context/`; the harness zips it when it uploads
   - The primary key is in `id`. The Mongo seeder stores it as `_id`.
   - `payloadRaw` (a replay event's raw bytes) is written as base64; the Mongo seeder stores it as BSON binary.
 - The `core` dataset holds wiretaps, errors, exclusions (one per error whose `errorAction` is `ExcludeEvent`; the id is `<module>:exclusion:<errorUri>` and the exclusion dialog reads that error) and replay events, over two modules.
-- Time values can use **time tokens**: `{{now}}`, `{{now-5m}}`, `{{now+30d}}`, `{{today@09:00}}`, `{{now-1d|iso}}`.
+- Time values can use **time tokens**: `{{now}}`, `{{now-5m}}`, `{{now+30d}}`, `{{today@09:00}}`, `{{now-1d|iso}}`. Expectation files can also use **agent tokens**, `{{agent:scheduler-agent}}`: the name that agent of the job plans runs as here (`scheduler.agents`).
   Tokens resolve against a clock anchor: the run start, or `seed.clockAnchor`. Date-based behaviour therefore gives the same results on any day.
 - **Capturing state:** to add data that is easier to create through the dashboard (job plans, business streams, configuration):
   ```bash

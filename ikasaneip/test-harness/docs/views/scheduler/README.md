@@ -28,7 +28,7 @@ Opens the dashboard and clicks the Scheduler item of the side menu. The browser 
 
 #### `registeredAgentIsListed`
 
-Opens the view and reads every row of the Scheduler Agents grid. The grid must hold exactly the rows of the scenario: the agents `scheduler-agent` and `second-agent`, both with the fake agent's description.
+Opens the view and reads every row of the Scheduler Agents grid. The grid must hold exactly the rows of the scenario: the agents the job plans call `scheduler-agent` and `second-agent`, under the names they run as (`scheduler.agents`; by default those names), both with the fake agent's description.
 
 - **Tags:** `scheduler`, `smoke`
 - **Expectations:** `expectations/scheduler/navigation.yaml`, scenario `registered agent is listed`

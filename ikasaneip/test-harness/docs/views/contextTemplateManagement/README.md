@@ -38,7 +38,7 @@ Opens the Job Templates tab. The grid must have the scenario's column headers in
 
 #### `rawJsonTabShowsThePlan`
 
-Opens the Job Plan Raw JSON tab and reads the text of its editor. It must contain each piece of text the scenario lists: a `"name"` field, the child plan `E2E-CHAIN-1` and the job identifier `scheduler-agent-okA`.
+Opens the Job Plan Raw JSON tab and reads the text of its editor. It must contain each piece of text the scenario lists: a `"name"` field, the child plan `E2E-CHAIN-1` and the job identifier of `okA` on the plans' `scheduler-agent` (`{{agent:scheduler-agent}}-okA`; by default `scheduler-agent-okA`).
 
 - **Tags:** `scheduler`
 - **Expectations:** `expectations/scheduler/management.yaml`, scenario `raw json shows the plan`
@@ -46,7 +46,7 @@ Opens the Job Plan Raw JSON tab and reads the text of its editor. It must contai
 
 #### `exportsWithAndWithoutTokens`
 
-From the Actions menu, opens Download Job Plan Bundle and Download Job Plan Bundle With Tokens in turn, and downloads the file behind each of the two links of each dialog (the bundle and the split bundle). In the plain downloads every job must name its agent, `scheduler-agent`. In the downloads with tokens every job must name the token `[[agent.name]]` in its place.
+From the Actions menu, opens Download Job Plan Bundle and Download Job Plan Bundle With Tokens in turn, and downloads the file behind each of the two links of each dialog (the bundle and the split bundle). In the plain downloads every job must name its agent: the name the plans' `scheduler-agent` runs as (`scheduler.agents`; by default `scheduler-agent`). In the downloads with tokens every job must name the token `[[agent.name]]` in its place.
 
 - **Tags:** `scheduler`
 - **Expectations:** `expectations/scheduler/management.yaml`, scenario `exports with and without tokens`

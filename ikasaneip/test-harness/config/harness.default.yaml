@@ -141,7 +141,15 @@ scheduler:
   #   real - the Ikasan scheduler-agent container (compose profile 'agent'): real commands, logs, kill
   #   none - no agent; job plans can be managed but command jobs never run
   agent: fake
+  # the agent the harness runs or stands in for: the fake agent's own name, and in real mode the agent every plan is
+  # moved onto (planAgents: one). It should be one of the names on the right of 'agents'.
   agentName: scheduler-agent
+  # the agents the job plans of data/jobplans name (left), and the name each runs as on this dashboard (right). The
+  # plan files keep their names; they are rewritten when uploaded, the fake agent registers as the names on the right,
+  # and tests and expectations use them ({{agent:scheduler-agent}} in an expectation file). A name not listed is kept.
+  agents:
+    scheduler-agent: scheduler-agent
+    second-agent: second-agent
   # port the fake agent listens on, and the host the dashboard container reaches the harness JVM with
   fakeAgentPort: 18090
   fakeAgentHost: host.docker.internal

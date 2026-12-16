@@ -22,7 +22,7 @@ scenarios:
 
   - name: raw json shows the plan
     input: { plan: E2E-CHAIN }
-    expect: { contains: ['"name"', 'E2E-CHAIN-1', 'scheduler-agent-okA'] }
+    expect: { contains: ['"name"', 'E2E-CHAIN-1', '{{agent:scheduler-agent}}-okA'] }
 
   - name: exports with and without tokens
     input:
@@ -31,5 +31,5 @@ scenarios:
       links: ["Download Job Plan Bundle", "Download Split Job Plan Bundle"]
     expect:
       # every exported job (none of this plan's are global event jobs) names its agent; with tokens, as a token
-      agent: scheduler-agent
+      agent: "{{agent:scheduler-agent}}"
       agentToken: "[[agent.name]]"

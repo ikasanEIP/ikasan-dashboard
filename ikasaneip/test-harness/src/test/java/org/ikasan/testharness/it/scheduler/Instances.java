@@ -17,7 +17,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 final class Instances
 {
     static final Duration WAIT = Timeouts.seconds(60);
-    static final String AGENT = "scheduler-agent";
+    /** The agent the harness's job plans name (data/jobplans); it runs as {@link #agent()} on the dashboard. */
+    static final String PLAN_AGENT = "scheduler-agent";
 
     private Instances() {}
 
@@ -30,9 +31,16 @@ final class Instances
         return instance;
     }
 
+    /** The name the plans' agent runs as in this run ({@code scheduler.agents}, or the one real agent). */
+    static String agent()
+    {
+        return org.ikasan.testharness.junit.HarnessSession.current().config().scheduler().agent(PLAN_AGENT);
+    }
+
+    /** A job's identifier on the dashboard: the agent it runs on, then its name. */
     static String job(String jobName)
     {
-        return AGENT + "-" + jobName;
+        return agent() + "-" + jobName;
     }
 
     static void waitForJob(SchedulerApi api, ContextInstancePage instance, String child, String jobName, String status)

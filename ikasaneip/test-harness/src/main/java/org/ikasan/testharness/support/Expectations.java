@@ -32,7 +32,9 @@ import java.util.stream.Stream;
  * <p>
  * The directories in {@code expectations.paths} are read in order. A later file's scenario with the same name is
  * deep-merged over the earlier one, so an environment can change individual values
- * (expectations/env/&lt;env&gt;/...). Time tokens are resolved with the clock the dataset was seeded with.
+ * (expectations/env/&lt;env&gt;/...). Time tokens are resolved with the clock the dataset was seeded with, and an
+ * agent token, {@code {{agent:<name in the job plans>}}}, becomes the name that agent runs as here
+ * ({@code scheduler.agents}), e.g. {@code {{agent:scheduler-agent}}-okA}.
  * <p>
  * A top-level {@code defaults: { input: {...}, expect: {...} }} map is what every scenario of that file starts from.
  */
@@ -52,7 +54,7 @@ public final class Expectations
         TagFilter filter = TagFilter.of(config);
         return load(config, name).stream()
             .filter(s -> s.get("backends") == null || stringList(s.get("backends")).contains(config.backend().name()))
-            .map(s -> toScenario(s, clock))
+            .map(s -> toScenario(s, clock, config.scheduler()))
             .filter(s -> {
                 List<String> all = new ArrayList<>(classTags);
                 all.addAll(s.tags());
@@ -65,7 +67,7 @@ public final class Expectations
     {
         return load(config, name).stream()
             .filter(s -> s.get("backends") == null || stringList(s.get("backends")).contains(config.backend().name()))
-            .map(s -> toScenario(s, clock));
+            .map(s -> toScenario(s, clock, config.scheduler()));
     }
 
     /** Whether any of the expectation directories has the file. */
@@ -188,7 +190,7 @@ public final class Expectations
     }
 
     @SuppressWarnings("unchecked")
-    private static Scenario toScenario(Map<String, Object> s, Clock clock)
+    private static Scenario toScenario(Map<String, Object> s, Clock clock, HarnessConfig.Scheduler scheduler)
     {
         Object skip = s.get("skip");
         String skipReason = skip == null || Boolean.FALSE.equals(skip) ? null
@@ -196,8 +198,34 @@ public final class Expectations
         Map<String, Object> input = (Map<String, Object>) s.getOrDefault("input", Map.of());
         Map<String, Object> expect = (Map<String, Object>) s.getOrDefault("expect", Map.of());
         return new Scenario(String.valueOf(s.get("name")), stringList(s.get("tags")), skipReason,
-            stringList(s.get("backends")), clock.resolve(input == null ? Map.of() : input),
-            clock.resolve(expect == null ? Map.of() : expect));
+            stringList(s.get("backends")), clock.resolve(agents(input == null ? Map.of() : input, scheduler)),
+            clock.resolve(agents(expect == null ? Map.of() : expect, scheduler)));
+    }
+
+    private static final java.util.regex.Pattern AGENT_TOKEN = java.util.regex.Pattern.compile("\\{\\{agent:([^}]+)}}");
+
+    /** Agent tokens resolved in any JSON-like value: {@code {{agent:scheduler-agent}}} is the name it runs as here. */
+    @SuppressWarnings("unchecked")
+    static <T> T agents(T value, HarnessConfig.Scheduler scheduler)
+    {
+        if (value instanceof String s)
+        {
+            return (T) AGENT_TOKEN.matcher(s).replaceAll(m ->
+                java.util.regex.Matcher.quoteReplacement(scheduler.agent(m.group(1).trim())));
+        }
+        if (value instanceof Map<?, ?> map)
+        {
+            Map<String, Object> out = new java.util.LinkedHashMap<>();
+            map.forEach((k, v) -> out.put(String.valueOf(k), agents(v, scheduler)));
+            return (T) out;
+        }
+        if (value instanceof List<?> list)
+        {
+            List<Object> out = new ArrayList<>(list.size());
+            list.forEach(v -> out.add(agents(v, scheduler)));
+            return (T) out;
+        }
+        return value;
     }
 
     @SuppressWarnings("unchecked")

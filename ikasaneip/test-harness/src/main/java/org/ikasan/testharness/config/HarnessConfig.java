@@ -219,12 +219,32 @@ public record HarnessConfig(
      *                      have registered
      * @param agentStatusCommand  optional, as dashboard.statusCommand: says whether the agent's process runs
      * @param agentRunningPattern found in agentStatusCommand's output while the agent's process runs
+     * @param agents        the agents the job plans of data/jobplans name, each with the name it runs as here: the
+     *                      plans are rewritten to these names when they are uploaded, the fake agent registers as
+     *                      them, and tests and expectations ({@code {{agent:<name in the plans>}}}) use them. A name
+     *                      the map does not hold is kept.
      */
     public record Scheduler(String agent, String agentName, int fakeAgentPort, String fakeAgentHost,
                             String realAgentUrl, String realAgentJar, String fakeOutcomes, boolean checkEveryPlan,
                             String planAgents, List<String> agentRestartCommand, String agentStopCommand,
-                            String agentStartCommand, String agentStatusCommand, String agentRunningPattern)
+                            String agentStartCommand, String agentStatusCommand, String agentRunningPattern,
+                            Map<String, String> agents)
     {
+        public Map<String, String> agents()
+        {
+            return agents == null ? Map.of() : agents;
+        }
+
+        /**
+         * The name an agent the job plans name (data/jobplans) runs as here: in real mode with {@code planAgents: one},
+         * {@link #agentName}, which every plan is moved onto; otherwise as {@link #agents} maps it, or the name itself.
+         */
+        public String agent(String nameInPlans)
+        {
+            String one = uploadAgent();
+            return one != null ? one : agents().getOrDefault(nameInPlans, nameInPlans);
+        }
+
         /** Whether the agent's process can be seen with {@link #agentStatusCommand} and {@link #agentRunningPattern}. */
         public boolean agentHasStatus()
         {
