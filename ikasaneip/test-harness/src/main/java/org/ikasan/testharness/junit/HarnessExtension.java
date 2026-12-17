@@ -40,12 +40,13 @@ import java.util.Set;
  *     <li>applies the run's tag selection to non-parameterized tests (scenario-driven tests are filtered by
  *     {@link org.ikasan.testharness.support.Expectations})</li>
  *     <li>reports each test's Playwright steps, and a failed test's screenshot and trace, in the Reporting Labs HTML
- *     report (target/reporting-labs/index.html); without it, keeps a trace and screenshots of failed tests under
- *     target/playwright/</li>
+ *     report (target/reporting-labs/index.html), and a passed test's screenshot too when Reporting Labs' screenshot
+ *     mode says so ({@code REPORTING_LABS_SCREENSHOT=always}); without it, keeps a trace and screenshots of failed
+ *     tests under target/playwright/</li>
  * </ul>
  */
 public class HarnessExtension implements BeforeAllCallback, BeforeEachCallback, AfterEachCallback, ParameterResolver,
-    ExecutionCondition
+    ExecutionCondition, org.junit.jupiter.api.extension.AfterTestExecutionCallback
 {
     private static final ExtensionContext.Namespace NAMESPACE = ExtensionContext.Namespace.create(HarnessExtension.class);
     private static final String REPORTING_LABS = "reportingLabs";
@@ -161,6 +162,32 @@ public class HarnessExtension implements BeforeAllCallback, BeforeEachCallback, 
         store.put(REPORTING_LABS, reportingLabs);
         store.put(BrowserContext.class, browserContext);
         store.put(Page.class, browserContext.newPage());
+    }
+
+    /**
+     * A passed test's screenshot, when Reporting Labs' screenshot mode asks for one ({@code always} or
+     * {@code only-on-pass}): Reporting Labs 0.1.35 takes a failed test's screenshot itself, but nothing in it takes a
+     * passed one's. {@code captureNow} applies the mode, so with the default ({@code on-failure}) nothing is taken.
+     * This runs as the test body ends, while its pages are open, and before Reporting Labs' own callback ends the
+     * test's slot (its extension is registered first, so its "after" callbacks run last).
+     */
+    @Override
+    public void afterTestExecution(ExtensionContext context)
+    {
+        ExtensionContext.Store store = context.getStore(NAMESPACE);
+        BrowserContext browserContext = store.get(BrowserContext.class, BrowserContext.class);
+        if (!Boolean.TRUE.equals(store.get(REPORTING_LABS, Boolean.class)) || browserContext == null
+            || context.getExecutionException().isPresent())
+        {
+            return;
+        }
+        for (Page page : browserContext.pages())
+        {
+            if (!page.isClosed())
+            {
+                dev.reportinglabs.playwright.RlPlaywright.captureNow(page);
+            }
+        }
     }
 
     @Override

@@ -103,6 +103,43 @@ class PlanRunTest
             + " \"identifier\": \"orders-agent-okA\", \"note\": \"scheduler-agent\" }");
     }
 
+    /**
+     * An exported plan keeps its diagram as one JSON string (userGeneratedLayout) of 700,000 characters and tens of
+     * thousands of escapes. The renaming reads it without overflowing a 1 MB thread stack: a regex that repeats once
+     * per character did.
+     */
+    @Test
+    void aVeryLongStringDoesNotOverflowTheStack() throws Exception
+    {
+        PlanBundle bundle = PlanBundle.read("E2E-AGENTS");
+        StringBuilder layout = new StringBuilder();
+        while (layout.length() < 720_000)
+        {
+            layout.append("{\\\"x\\\":12,\\\"label\\\":\\\"scheduler-agent\\\"},");
+        }
+        String json = "{ \"userGeneratedLayout\": \"" + layout + "\", \"agentName\": \"scheduler-agent\","
+            + " \"identifier\": \"scheduler-agent-okA\" }";
+
+        String[] renamed = new String[1];
+        Throwable[] failed = new Throwable[1];
+        Thread thread = new Thread(null, () -> {
+            try
+            {
+                renamed[0] = JobPlans.onAgents(json, bundle, a -> a.equals("scheduler-agent") ? "orders-agent" : a);
+            }
+            catch (Throwable t)
+            {
+                failed[0] = t;
+            }
+        }, "small-stack", 1024 * 1024);
+        thread.start();
+        thread.join();
+
+        assertThat(failed[0]).as("renaming a 720,000 character string on a 1 MB stack").isNull();
+        assertThat(renamed[0]).isEqualTo("{ \"userGeneratedLayout\": \"" + layout + "\", \"agentName\": \"orders-agent\","
+            + " \"identifier\": \"orders-agent-okA\" }");
+    }
+
     /** A real agent run: the stack has one agent, so a plan on two is uploaded with every job on that one. */
     @Test
     void aBundleIsRewrittenOntoOneAgent() throws Exception
