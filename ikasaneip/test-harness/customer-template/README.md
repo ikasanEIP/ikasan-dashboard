@@ -27,7 +27,7 @@ mvn verify                                  # MongoDB
 mvn verify -Dharness.env=compose-solr       # Solr
 ```
 
-A run starts a throwaway datastore and dashboard, wipes the datastore, loads the dataset, runs the tests and writes `target/reporting-labs/index.html`. The Maven repository must also hold `org.ikasan:ikasan-dashboard`: the run fetches it.
+A run starts a throwaway datastore and dashboard, wipes the datastore, loads the dataset, runs the tests and writes `target/reporting-labs/index.html`. The report has a screenshot of each failed test. For a screenshot of every test, passed ones too, set `REPORTING_LABS_SCREENSHOT=always` in the environment for that run (`export`, `set` or `$env:`, as in the table under [On Windows](#on-windows)), or give `-Dreporting-labs.screenshot=always`, in quotes in PowerShell. For every run, add `<reporting-labs.screenshot>always</reporting-labs.screenshot>` to the `systemPropertyVariables` in `pom.xml`. Each screenshot is a full-page image, so the report grows with the number of tests. The Maven repository must also hold `org.ikasan:ikasan-dashboard`: the run fetches it.
 
 ## Without Docker
 

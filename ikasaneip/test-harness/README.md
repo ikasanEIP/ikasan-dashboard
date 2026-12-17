@@ -104,6 +104,11 @@ End-to-end runs write a [Reporting Labs](https://reportinglabs.dev) report: **`t
   - The Reporting Labs JUnit extension is registered for failsafe only, through `junit.jupiter.extensions.autodetection.enabled`, so the harness's own unit tests are not reported.
   - `HarnessExtension` attaches each test's browser context with `RlPlaywright.attach`, because tests get `Page` and page objects as parameters, which Reporting Labs' field scan cannot see. That also covers tabs a test opens, such as a job plan instance.
   - A browser context can record only one trace, so the harness starts its own trace only when Reporting Labs is off.
+- **Screenshots of passed tests:** set the Playwright screenshot mode to `always` (every test) or `only-on-pass`, for one run:
+  ```bash
+  REPORTING_LABS_PLAYWRIGHT_SCREENSHOT=always mvn verify ...      # or -Dreporting-labs.playwright.screenshot=always
+  ```
+  Use the `playwright.` key: `reporting-labs.properties` sets `reporting-labs.playwright.screenshot`, which Reporting Labs reads before the general `reporting-labs.screenshot`. Reporting Labs 0.1.35 takes a failed test's screenshot itself but never a passed one's, so `HarnessExtension.afterTestExecution` asks it to (`RlPlaywright.captureNow`, which applies the mode) as each passed test ends. That is one full-page image per tab per test, so the report grows with the run.
   - An IDE run that doesn't set the autodetection parameter keeps the `target/playwright/` capture.
 
 ## Configuration

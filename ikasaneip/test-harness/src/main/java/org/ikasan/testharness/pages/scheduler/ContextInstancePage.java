@@ -176,12 +176,15 @@ public class ContextInstancePage
             .findFirst().orElseThrow(() -> new AssertionError("No job " + jobName + " in instance " + id));
     }
 
-    /** Click a job's action icon in the Job Instances grid; confirms when a confirmation is asked. */
+    /**
+     * Click a job's action icon in the Job Instances grid; confirms when a confirmation is asked. vaadin-grid only
+     * renders the rows in view, and a large instance (hundreds of jobs) does not fit, so the row is found by scrolling
+     * the grid (Grid#inRowWithCell), matching the job name cell exactly. The row, or the icon, may take a moment to
+     * appear (the instance is still loading, or the job's state is still changing), so it is tried again for 15 s.
+     */
     public void jobAction(String jobName, String iconTitle)
     {
-        Grid grid = jobs();
-        grid.waitForText(jobName);
-        grid.inRow(jobName, "vaadin-icon[title='" + iconTitle + "']").click();
+        inJobRow(jobName, "vaadin-icon[title='" + iconTitle + "']").click();
         Vaadin.waitForVaadin(page);
         if (page.locator("vaadin-confirm-dialog[opened]").count() > 0)
         {
@@ -313,12 +316,39 @@ public class ContextInstancePage
         Vaadin.expectNotification(page, "The error has been successfully acknowledged!");
     }
 
-    /** The visible action icon titles of a job's row. */
+    /**
+     * The visible action icon titles of a job's row. The row is scrolled into view first (see
+     * {@link #jobAction(String, String)}): Grid#attributesInRow reads only the rendered rows.
+     */
     public List<String> visibleJobActions(String jobName)
     {
-        Grid grid = jobs();
-        grid.waitForText(jobName);
-        return grid.attributesInRow(jobName, "vaadin-icon[title]", "title");
+        inJobRow(jobName, "vaadin-icon");
+        return jobs().attributesInRow(jobName, "vaadin-icon[title]", "title");
+    }
+
+    /**
+     * The element matching the selector in the row of the job's name, scrolled into view by Grid#inRowWithCell,
+     * tried again for 15 s while the row or the element is not yet there.
+     */
+    private Locator inJobRow(String jobName, String selector)
+    {
+        long deadline = System.nanoTime() + Timeouts.seconds(15).toNanos();
+        while (true)
+        {
+            try
+            {
+                return jobs().inRowWithCell(jobName, selector);
+            }
+            catch (IllegalStateException notYetShown)
+            {
+                if (System.nanoTime() > deadline)
+                {
+                    throw new AssertionError("No " + selector + " in the row of job " + jobName
+                        + " in the Job Instances grid of instance " + id, notYetShown);
+                }
+                page.waitForTimeout(200);
+            }
+        }
     }
 
     /**

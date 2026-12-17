@@ -22,6 +22,10 @@ public final class JobPlans
 {
     public static final String FIXTURE_DIR = "data/jobplans";
 
+    /** A JSON string after "agentName": (group 1 the key, group 2 the value), or any other JSON string (group 3). */
+    private static final java.util.regex.Pattern STRINGS = java.util.regex.Pattern.compile(
+        "(\"agentName\"\\s*:\\s*)\"([^\"\\\\]*(?:\\\\.[^\"\\\\]*)*+)\"|\"([^\"\\\\]*(?:\\\\.[^\"\\\\]*)*+)\"");
+
     private JobPlans() {}
 
     public static Path fixture(String plan)
@@ -180,10 +184,12 @@ public final class JobPlans
             return json;
         }
         java.util.Set<String> agents = bundle.agents();
-        // every JSON string, escapes and all (a command line may hold \"), so the scan never falls out of step
+        // every JSON string, escapes and all (a command line may hold \"), so the scan never falls out of step.
+        // The string body is written unrolled, [^"\\]*(?:\\.[^"\\]*)*+, so that the regex engine repeats once per
+        // escape rather than once per character: (?:A|B)* recurses per character, and an exported plan's diagram
+        // (userGeneratedLayout, one string of 700,000 characters) overflowed the thread stack.
         StringBuilder out = new StringBuilder();
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\"agentName\"\\s*:\\s*)\"((?:[^\"\\\\]|\\\\.)*)\"|\"((?:[^\"\\\\]|\\\\.)*)\"")
-            .matcher(json);
+        java.util.regex.Matcher m = STRINGS.matcher(json);
         while (m.find())
         {
             String replacement = m.group(0);
