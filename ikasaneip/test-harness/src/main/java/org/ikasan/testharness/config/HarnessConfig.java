@@ -311,7 +311,7 @@ public record HarnessConfig(
      * @param traceOnFailure        keep a Playwright trace + screenshot for failed tests
      * @param timezone              browser and time-token time zone; empty = the system default
      * @param timeoutScale          multiplies every timeout and wait (Playwright's and the harness's own); 0 or unset =
-     *                              automatic: 3 on a CI server (environment variable CI=true, as Travis sets), else 1
+     *                              automatic: 3 on a CI server (environment variable CI=true, as GitHub Actions sets), else 1
      * @param ignoreHttpsErrors     let the browser accept a dashboard certificate it cannot check (e.g. one signed by a
      *                              private certificate authority); the harness's own REST calls still use the JVM's
      *                              trust store

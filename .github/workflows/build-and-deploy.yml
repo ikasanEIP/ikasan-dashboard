@@ -1,0 +1,118 @@
+# Build, unit tests and publishing to Maven Central (OSS). This replaces Travis (.travis.yml, removed).
+#   - every push and every pull request: compile everything and run the unit tests ("Build and unit tests")
+#   - a push to a maintained branch, once the build passes: deploy the snapshot ("Deploy snapshot to OSS")
+#   - a tag, once the build passes: deploy the signed release ("Release to OSS")
+# The end-to-end tests run in their own workflow, .github/workflows/end-to-end.yml.
+#
+# Repository secrets it needs:
+#   VAADIN_PRO_KEY     the Vaadin Pro key (also used by end-to-end.yml)
+#   OSS_IKASAN_USER    the Central Portal user token name   } read by .settings.xml for the servers
+#   OSS_IKASAN_PASS    the Central Portal user token secret } ikasaneip-snapshots and ikasaneip-releases
+#   GPG_SECRET_KEYS    the signing key, exported with gpg --export-secret-keys and base64 encoded (releases)
+#   GPG_OWNERTRUST     its owner trust, exported with gpg --export-ownertrust and base64 encoded (releases)
+#   GPG_PASSPHRASE     the signing key's passphrase (releases)
+name: Build and deploy
+
+on:
+  push:
+    branches: ['**']
+    tags: ['*']
+  pull_request:
+
+# a newer push to the same branch, tag or pull request cancels the older run - but never a deploy that has begun
+concurrency:
+  group: build-and-deploy-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') && !contains(fromJSON('["refs/heads/3.3.x","refs/heads/4.0.x","refs/heads/4.1.x","refs/heads/4.2.x","refs/heads/5.0.x"]'), github.ref) }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and unit tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      VAADIN_PRO_KEY: ${{ secrets.VAADIN_PRO_KEY }}
+    steps:
+      - name: Check the Vaadin key is available
+        if: env.VAADIN_PRO_KEY == ''
+        run: |
+          echo "::error::The repository secret VAADIN_PRO_KEY is not available, and the dashboard cannot be built without it. A pull request from a fork gets no secrets: run it from a branch of this repository instead."
+          exit 1
+
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/prepare-maven
+
+      - name: Compile and run the unit tests
+        run: $MVN -U test -Dmaven.javadoc.skip=true -Pall -Dvaadin.proKey="$VAADIN_PRO_KEY"
+
+      - name: Save the Maven repository
+        if: always()
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ runner.os }}-${{ hashFiles('**/pom.xml') }}
+
+      - name: Keep the unit test reports
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: unit-test-reports
+          retention-days: 14
+          if-no-files-found: ignore
+          path: ikasaneip/**/target/surefire-reports/
+
+  # e2e adds the test harness (ikasaneip/test-harness), which customer projects take from OSS: its jar and its tests
+  # jar. -DskipTests also skips its end-to-end tests, so the deploy needs no browser.
+  deploy-snapshot:
+    name: Deploy snapshot to OSS
+    needs: build
+    if: github.event_name == 'push' && contains(fromJSON('["refs/heads/3.3.x","refs/heads/4.0.x","refs/heads/4.1.x","refs/heads/4.2.x","refs/heads/5.0.x"]'), github.ref)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      VAADIN_PRO_KEY: ${{ secrets.VAADIN_PRO_KEY }}
+      OSS_IKASAN_USER: ${{ secrets.OSS_IKASAN_USER }}
+      OSS_IKASAN_PASS: ${{ secrets.OSS_IKASAN_PASS }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/prepare-maven
+
+      - name: Deploy the snapshot
+        run: $MVN deploy -DskipTests=true -q -Pall,e2e -Dvaadin.proKey="$VAADIN_PRO_KEY"
+
+  release:
+    name: Release to OSS
+    needs: build
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      VAADIN_PRO_KEY: ${{ secrets.VAADIN_PRO_KEY }}
+      OSS_IKASAN_USER: ${{ secrets.OSS_IKASAN_USER }}
+      OSS_IKASAN_PASS: ${{ secrets.OSS_IKASAN_PASS }}
+      GPG_EXECUTABLE: gpg
+      GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/prepare-maven
+
+      - name: Import the signing key
+        env:
+          GPG_SECRET_KEYS: ${{ secrets.GPG_SECRET_KEYS }}
+          GPG_OWNERTRUST: ${{ secrets.GPG_OWNERTRUST }}
+        run: |
+          mkdir -p ~/.gnupg && chmod 700 ~/.gnupg
+          echo use-agent >> ~/.gnupg/gpg.conf
+          echo pinentry-mode loopback >> ~/.gnupg/gpg.conf
+          echo allow-loopback-pinentry >> ~/.gnupg/gpg-agent.conf
+          echo RELOADAGENT | gpg-connect-agent
+          echo "$GPG_SECRET_KEYS" | base64 --decode | gpg --batch --import --no-tty --yes
+          echo "$GPG_OWNERTRUST" | base64 --decode | gpg --batch --import-ownertrust
+
+      - name: Deploy the signed release
+        run: $MVN deploy -DskipTests=true -q -Pall,e2e,release-sign-artifacts -Dvaadin.proKey="$VAADIN_PRO_KEY"

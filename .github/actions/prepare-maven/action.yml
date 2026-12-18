@@ -1,0 +1,48 @@
+name: Prepare the Maven build
+description: >
+  Java 26, Maven 3.9.16 and Node 18 as the build has always used, the Maven repository restored from the cache, and
+  the environment variable MVN: the Maven command with the options every job passes. Used by build-and-deploy.yml and
+  end-to-end.yml.
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@v6
+      with:
+        distribution: temurin
+        java-version: '26'
+
+    # The Maven repository is restored here; each workflow saves it at the end even when a step fails (setup-java's
+    # own cache saves only after a success), so a later run downloads little: Maven Central limits downloads per
+    # address (HTTP 429), and GitHub's runners share addresses.
+    - name: Restore the Maven repository
+      uses: actions/cache/restore@v6
+      with:
+        path: ~/.m2/repository
+        key: maven-${{ runner.os }}-${{ hashFiles('**/pom.xml') }}
+        restore-keys: maven-${{ runner.os }}-
+
+    # a fixed Maven version (the runner's own is newer, and stricter and chattier with repositories)
+    - name: Install Maven 3.9.16
+      shell: bash
+      run: |
+        curl -fsSL https://archive.apache.org/dist/maven/maven-3/3.9.16/binaries/apache-maven-3.9.16-bin.tar.gz | tar zxf - -C "$RUNNER_TEMP"
+        echo "$RUNNER_TEMP/apache-maven-3.9.16/bin" >> "$GITHUB_PATH"
+
+    - uses: actions/setup-node@v7
+      with:
+        node-version: 18.0.0
+
+    - name: Prepare the build
+      shell: bash
+      run: |
+        npm install --save-dev @babel/core
+        npm install --save-dev @babel/plugin-transform-object-rest-spread
+        npm install --save @polymer/font-roboto
+        # a location for the Solr test container to mount, with relaxed permissions
+        mkdir -p /tmp/solr-data
+        chmod 777 /tmp/solr-data
+        # .settings.xml lifts Maven's block on http repositories, adds repositories and names the OSS servers
+        # retry a refused download (429, 503) up to 8 times, waiting 15 s, 30 s, ... in between
+        echo "MVN=mvn --file ikasaneip/pom.xml --settings .settings.xml -B -V -ntp -Djava.security.egd=file:/dev/./urandom -Daether.connector.http.retryHandler.count=8 -Daether.connector.http.retryHandler.interval=15000" >> "$GITHUB_ENV"
+        docker version

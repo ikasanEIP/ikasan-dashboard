@@ -58,7 +58,7 @@ import java.util.stream.IntStream;
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 public abstract class UITest {
 
-    // Defaults to /tmp so CI (Travis) needs no changes. Docker Desktop only shares /home
+    // Defaults to /tmp so CI (GitHub Actions) needs no changes. Docker Desktop only shares /home
     // by default, so override locally: -Ddashboard.uitest.solr.data.dir=$HOME/solr-data (see
     // surefire systemPropertyVariables in dashboard pom.xml, which forwards this property into
     // the test JVM). Deliberately not "solr.data.dir" - that name is the stock Apache Solr
