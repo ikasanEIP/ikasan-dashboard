@@ -56,7 +56,7 @@
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
         <vaadin.productionMode>true</vaadin.productionMode>
         <curator.version>5.5.0</curator.version>
-        <!-- Host path UITest binds into the Solr container. Defaults to /tmp (fine for Travis);
+        <!-- Host path UITest binds into the Solr container. Defaults to /tmp (fine for GitHub Actions);
              Docker Desktop users override with -Ddashboard.uitest.solr.data.dir=$HOME/solr-data
              since it only shares /home by default. Deliberately not named "solr.data.dir" - that
              name collides with the stock Apache Solr <dataDir>${solr.data.dir:}</dataDir> convention

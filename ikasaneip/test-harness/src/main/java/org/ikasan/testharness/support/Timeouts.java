@@ -7,7 +7,7 @@ import java.time.Duration;
 /**
  * Every timeout and wait in the harness goes through here, scaled by {@code run.timeoutScale} so the same tests are
  * reliable on a slow machine (a CI server) without being slow to fail locally. A scale of 0 (the default) means
- * automatic: {@value #CI_SCALE} when the environment variable {@code CI} is true (Travis and most CI servers set it),
+ * automatic: {@value #CI_SCALE} when the environment variable {@code CI} is true (GitHub Actions and most CI servers set it),
  * otherwise 1.
  *
  * <p>Only waits are scaled, never data: time windows (e.g. "the last day") and the time stamps of seeded events stay

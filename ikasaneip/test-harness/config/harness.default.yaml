@@ -206,7 +206,7 @@ run:
   timezone: ""
   # multiplies every timeout and wait, for slow machines (CI): Playwright's action/navigation/assertion timeouts above,
   # the tests' waits for asynchronous work (searches, job states, ...) and the dashboard start-up timeout.
-  # 0 = automatic: 3 when the environment variable CI is true (Travis, GitHub Actions, ...), otherwise 1.
+  # 0 = automatic: 3 when the environment variable CI is true (GitHub Actions, ...), otherwise 1.
   # Override with HARNESS_RUN_TIMEOUT_SCALE=4 or -Dharness.run.timeoutScale=4.
   timeoutScale: 0
   # let the browser accept a dashboard certificate it cannot check, e.g. one signed by a private certificate

@@ -14,7 +14,7 @@ For more information on Vaadin Flow, visit https://vaadin.com/flow.
 
 The dashboard is tested in a browser, against a real datastore, by the test harness in [`ikasaneip/test-harness`](ikasaneip/test-harness/README.md). What is tested is described view by view in [`ikasaneip/test-harness/docs/views`](ikasaneip/test-harness/docs/views/README.md).
 
-In CI they run on GitHub Actions (`.github/workflows/end-to-end.yml`) for each pull request to a maintained branch and each release tag, once on MongoDB and once on Solr. Travis (`.travis.yml`) builds, runs the unit tests and deploys.
+In CI they run on GitHub Actions (`.github/workflows/end-to-end.yml`) for each pull request to a maintained branch and each release tag, once on MongoDB and once on Solr. `.github/workflows/build-and-deploy.yml` builds and runs the unit tests on every push and pull request, deploys snapshots to OSS from the maintained branches and signed releases from tags.
 
 ## Working with an AI agent
 
