@@ -6,6 +6,10 @@ import com.microsoft.playwright.Page;
 import org.ikasan.testharness.support.Grid;
 import org.ikasan.testharness.support.Vaadin;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 
@@ -17,6 +21,14 @@ import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertTha
  */
 public class ContextInstancePage
 {
+    private static final Logger logger = LoggerFactory.getLogger(ContextInstancePage.class);
+
+    /** How long after clicking a job's action icon the browser has to send the click to the dashboard. */
+    private static final Duration CLICK_SENT = Duration.ofSeconds(5);
+
+    /** How many times a job's action icon is clicked before the harness gives up. */
+    private static final int CLICK_ATTEMPTS = 3;
+
     /** Per-job action icons in the Job Instances grid, by title. */
     public static final String SKIP = "Skip Job";
     public static final String ENABLE = "Enable Job";
@@ -184,7 +196,21 @@ public class ContextInstancePage
      */
     public void jobAction(String jobName, String iconTitle)
     {
-        inJobRow(jobName, "vaadin-icon[title='" + iconTitle + "']").click();
+        String icon = "vaadin-icon[title='" + iconTitle + "']";
+        for (int attempt = 1; ; attempt++)
+        {
+            if (clickDelivered(jobName, icon))
+            {
+                break;
+            }
+            if (attempt == CLICK_ATTEMPTS)
+            {
+                throw new AssertionError("Clicked '" + iconTitle + "' of job " + jobName + " " + CLICK_ATTEMPTS
+                    + " times, and the browser never sent the click to the dashboard");
+            }
+            logger.warn("the click on '{}' of job {} did not reach the dashboard (the grid redrew the row under it):"
+                + " clicking again", iconTitle, jobName);
+        }
         Vaadin.waitForVaadin(page);
         if (page.locator("vaadin-confirm-dialog[opened]").count() > 0)
         {
@@ -324,6 +350,35 @@ public class ContextInstancePage
     {
         inJobRow(jobName, "vaadin-icon");
         return jobs().attributesInRow(jobName, "vaadin-icon[title]", "title");
+    }
+
+    /**
+     * Click the icon in the job's row once, and say whether the browser sent the click to the dashboard.
+     * <p>
+     * Scrolling a large grid fetches rows from the dashboard, and vaadin-grid redraws the rendered rows when they
+     * arrive, replacing the icons. An icon clicked while that happens is no longer the one the dashboard listens to:
+     * Playwright reports the click as done, and nothing is sent. So the page is left to finish talking to the server
+     * both before the row is found and after it is scrolled into view (the row is then found again, as it may have
+     * been redrawn), and the click must be followed by a request to the dashboard within {@link #CLICK_SENT}. The
+     * dashboard uses push with its default transport, which sends the browser's events as HTTP requests (?v-r=uidl).
+     * A dialog having opened also counts as delivered, so an action is never done twice.
+     */
+    private boolean clickDelivered(String jobName, String icon)
+    {
+        Vaadin.waitForVaadin(page);
+        inJobRow(jobName, icon);
+        Vaadin.waitForVaadin(page);
+        Locator target = inJobRow(jobName, icon);
+        try
+        {
+            page.waitForRequest(request -> request.url().contains("v-r=uidl"),
+                new Page.WaitForRequestOptions().setTimeout(Timeouts.millis(CLICK_SENT.toMillis())), target::click);
+            return true;
+        }
+        catch (com.microsoft.playwright.TimeoutError nothingSent)
+        {
+            return page.locator("vaadin-dialog[opened], vaadin-confirm-dialog[opened]").count() > 0;
+        }
     }
 
     /**
