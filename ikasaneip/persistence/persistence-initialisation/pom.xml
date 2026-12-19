@@ -48,7 +48,8 @@
         <version>5.0.0</version>
     </parent>
 
-    <artifactId>ikasan-persistence-initialisation</artifactId>
+    <artifactId>ikasan-persistence-initialisation</artifactId>                                                                                                                                   
+    <name>Ikasan Dashboard Persistence Initialisation</name> 
 
     <dependencies>
 
