@@ -12,6 +12,7 @@ import org.slf4j.LoggerFactory;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 
@@ -196,26 +197,132 @@ public class ContextInstancePage
      */
     public void jobAction(String jobName, String iconTitle)
     {
+        jobAction(null, jobName, iconTitle, null);
+    }
+
+    /**
+     * As {@link #jobAction(String, String)}, in the row of the job in the given child plan: a job shared by several
+     * child plans has a row in each, all with the same name. With no child plan, the first row of the job that
+     * offers the icon is used.
+     * <p>
+     * With a status (the job's status as the dashboard has it, e.g. from SchedulerApi), the job's status is read before
+     * the first click; before any further click, and when the icon cannot be found, a status that has changed means the
+     * first click worked (or the job has moved on), and nothing more is clicked. When the action fails, every row of
+     * the job (child plan, status, action icons) is written into the failure and the log.
+     */
+    public void jobAction(String child, String jobName, String iconTitle, Supplier<String> status)
+    {
         String icon = "vaadin-icon[title='" + iconTitle + "']";
+        String before = status == null ? null : status.get();
         for (int attempt = 1; ; attempt++)
         {
-            if (clickDelivered(jobName, icon))
+            boolean delivered;
+            try
+            {
+                delivered = clickDelivered(child, jobName, icon);
+            }
+            catch (AssertionError noIcon)
+            {
+                if (moved(status, before))
+                {
+                    return;
+                }
+                throw failure(jobName, "No '" + iconTitle + "' action for " + where(child, jobName), status, before, noIcon);
+            }
+            if (delivered)
             {
                 break;
             }
+            if (moved(status, before))
+            {
+                logger.info("the click on '{}' of {} was taken: the job is no longer {}", iconTitle,
+                    where(child, jobName), before);
+                return;
+            }
             if (attempt == CLICK_ATTEMPTS)
             {
-                throw new AssertionError("Clicked '" + iconTitle + "' of job " + jobName + " " + CLICK_ATTEMPTS
-                    + " times, and the browser never sent the click to the dashboard");
+                throw failure(jobName, "Clicked '" + iconTitle + "' of " + where(child, jobName) + " " + CLICK_ATTEMPTS
+                    + " times, and the browser never sent the click to the dashboard", status, before, null);
             }
-            logger.warn("the click on '{}' of job {} did not reach the dashboard (the grid redrew the row under it):"
-                + " clicking again", iconTitle, jobName);
+            logger.warn("the click on '{}' of {} did not reach the dashboard (the grid redrew the row under it):"
+                + " clicking again", iconTitle, where(child, jobName));
         }
         Vaadin.waitForVaadin(page);
         if (page.locator("vaadin-confirm-dialog[opened]").count() > 0)
         {
             Vaadin.confirm(page);
         }
+    }
+
+    /**
+     * Submit a job by hand for a plan run, from the row of its child plan: Submit Job, and for a command execution job
+     * the submission dialog's Submit Job. The submit is judged by the job's status leaving the one it had before; the
+     * notification "Job submitted successfully!" counts too, but is not needed (on a large instance it may come and
+     * go unseen, while the job has been submitted).
+     */
+    public void submitJob(String child, String jobName, boolean command, Supplier<String> status)
+    {
+        String before = status.get();
+        jobAction(child, jobName, SUBMIT, status);
+        if (command && page.locator("vaadin-dialog[opened]").count() > 0)
+        {
+            Locator dialog = Vaadin.dialog(page, "Command Execution Job Submission");
+            Vaadin.button(dialog, "Submit Job").click();
+            Vaadin.waitForVaadin(page);
+            if (page.locator("vaadin-confirm-dialog[opened]").count() > 0)
+            {
+                Vaadin.confirm(page);
+            }
+        }
+        Locator notification = page.locator("vaadin-notification-card").filter(
+            new Locator.FilterOptions().setHasText("Job submitted successfully!"));
+        long deadline = System.nanoTime() + Timeouts.seconds(30).toNanos();
+        while (!moved(status, before) && notification.count() == 0)
+        {
+            if (System.nanoTime() > deadline)
+            {
+                throw failure(jobName, "Submitted " + where(child, jobName) + ", and it is still " + before
+                    + " 30 s later (no \"Job submitted successfully!\" either)", status, before, null);
+            }
+            page.waitForTimeout(250);
+        }
+    }
+
+    private static boolean moved(Supplier<String> status, String before)
+    {
+        return status != null && !java.util.Objects.equals(before, status.get());
+    }
+
+    private static String where(String child, String jobName)
+    {
+        return child == null ? "job " + jobName : "job " + child + "/" + jobName;
+    }
+
+    /**
+     * A failure of a job action that says what the grid shows: every row of the job, with its child plan, status and
+     * action icons, and the job's status before and now. The same goes into the log, so a failure in a CI build can be
+     * diagnosed from the log alone.
+     */
+    private AssertionError failure(String jobName, String what, Supplier<String> status, String before, Throwable cause)
+    {
+        StringBuilder text = new StringBuilder(what).append(" (instance ").append(id).append(")");
+        if (status != null)
+        {
+            text.append("\n  status before: ").append(before).append(", now: ").append(status.get());
+        }
+        try
+        {
+            List<String> rows = new Grid(page.locator("#jobInstanceGrid")).describeRowsWithCell(jobName,
+                "vaadin-icon[title]", "title");
+            text.append("\n  rows of ").append(jobName).append(" in the Job Instances grid (").append(rows.size()).append("):");
+            rows.forEach(r -> text.append("\n    ").append(r));
+        }
+        catch (RuntimeException unreadable)
+        {
+            text.append("\n  the Job Instances grid could not be read: ").append(unreadable.getMessage());
+        }
+        logger.error(text.toString());
+        return new AssertionError(text.toString(), cause);
     }
 
     // ------------------------------------------------------------------------------------------------- instance actions
@@ -348,8 +455,9 @@ public class ContextInstancePage
      */
     public List<String> visibleJobActions(String jobName)
     {
-        inJobRow(jobName, "vaadin-icon");
-        return jobs().attributesInRow(jobName, "vaadin-icon[title]", "title");
+        Grid grid = jobs();
+        inJobRow(grid, null, jobName, "vaadin-icon");
+        return grid.attributesInRow(jobName, "vaadin-icon[title]", "title");
     }
 
     /**
@@ -357,18 +465,20 @@ public class ContextInstancePage
      * <p>
      * Scrolling a large grid fetches rows from the dashboard, and vaadin-grid redraws the rendered rows when they
      * arrive, replacing the icons. An icon clicked while that happens is no longer the one the dashboard listens to:
-     * Playwright reports the click as done, and nothing is sent. So the page is left to finish talking to the server
-     * both before the row is found and after it is scrolled into view (the row is then found again, as it may have
-     * been redrawn), and the click must be followed by a request to the dashboard within {@link #CLICK_SENT}. The
-     * dashboard uses push with its default transport, which sends the browser's events as HTTP requests (?v-r=uidl).
-     * A dialog having opened also counts as delivered, so an action is never done twice.
+     * Playwright reports the click as done, and nothing is sent. So the grid is refreshed once (not for every look,
+     * which would reload every row again), the page is left to finish talking to the server both before the row is
+     * found and after it is scrolled into view (the row is then found again, as it may have been redrawn), and the
+     * click must be followed by a request to the dashboard within {@link #CLICK_SENT}. The dashboard uses push with
+     * its default transport, which sends the browser's events as HTTP requests (?v-r=uidl). A dialog having opened
+     * also counts as delivered, so an action is never done twice.
      */
-    private boolean clickDelivered(String jobName, String icon)
+    private boolean clickDelivered(String child, String jobName, String icon)
     {
+        Grid grid = jobs();
         Vaadin.waitForVaadin(page);
-        inJobRow(jobName, icon);
+        inJobRow(grid, child, jobName, icon);
         Vaadin.waitForVaadin(page);
-        Locator target = inJobRow(jobName, icon);
+        Locator target = inJobRow(grid, child, jobName, icon);
         try
         {
             page.waitForRequest(request -> request.url().contains("v-r=uidl"),
@@ -382,23 +492,34 @@ public class ContextInstancePage
     }
 
     /**
-     * The element matching the selector in the row of the job's name, scrolled into view by Grid#inRowWithCell,
-     * tried again for 15 s while the row or the element is not yet there.
+     * The element matching the selector in the row of the job (in the child plan, when one is given), scrolled into
+     * view by Grid#inRowWithCells, tried again for 15 s while the row or the element is not yet there (the job's state
+     * may still be changing). The grid is refreshed only every 5 s of that: a refresh reloads every row, and on a
+     * large instance that redraws the rows for a good while.
      */
-    private Locator inJobRow(String jobName, String selector)
+    private Locator inJobRow(Grid grid, String child, String jobName, String selector)
     {
+        List<String> cells = child == null ? List.of(jobName) : List.of(child, jobName);
         long deadline = System.nanoTime() + Timeouts.seconds(15).toNanos();
+        long nextRefresh = System.nanoTime() + Duration.ofSeconds(5).toNanos();
         while (true)
         {
             try
             {
-                return jobs().inRowWithCell(jobName, selector);
+                return grid.inRowWithCells(cells, selector, null);
             }
             catch (IllegalStateException notYetShown)
             {
+                if (System.nanoTime() > nextRefresh && System.nanoTime() < deadline)
+                {
+                    grid = jobs();
+                    Vaadin.waitForVaadin(page);
+                    nextRefresh = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+                    continue;
+                }
                 if (System.nanoTime() > deadline)
                 {
-                    throw new AssertionError("No " + selector + " in the row of job " + jobName
+                    throw new AssertionError("No " + selector + " in the row of " + where(child, jobName)
                         + " in the Job Instances grid of instance " + id, notYetShown);
                 }
                 page.waitForTimeout(200);

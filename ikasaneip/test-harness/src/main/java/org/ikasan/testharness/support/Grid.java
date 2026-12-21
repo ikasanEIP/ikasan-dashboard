@@ -142,6 +142,16 @@ public class Grid
     /** As {@link #inRowWithCell(String, String)}, choosing the element whose trimmed text equals elementText. */
     public Locator inRowWithCell(String cellText, String selector, String elementText)
     {
+        return inRowWithCells(java.util.List.of(cellText), selector, elementText);
+    }
+
+    /**
+     * As {@link #inRowWithCell(String, String, String)}, but the row must have a cell for each of the texts (a job's
+     * child plan and its name, say), and the element too: rows that match by text but lack the element are passed
+     * over, so of several rows with the same texts the first one offering the control is used.
+     */
+    public Locator inRowWithCells(java.util.List<String> cellTexts, String selector, String elementText)
+    {
         waitForLoaded();
         String tag = java.util.UUID.randomUUID().toString();
         Object found = root.evaluate("""
@@ -157,8 +167,18 @@ public class Grid
                 .flatMap(s => s.assignedElements ? s.assignedElements() : []);
               const rendered = () => Array.from(g.shadowRoot.querySelectorAll('tbody#items tr:not([hidden])'))
                 .filter(tr => typeof tr.index === 'number');
-              const rowWithCell = () => rendered()
-                .find(r => cellsOf(r).some(c => (c.textContent || '').trim() === a.text));
+              const control = r => {
+                for (const c of cellsOf(r)) {
+                  const el = Array.from(c.querySelectorAll(a.selector))
+                    .find(e => a.label === '' || (e.textContent || '').trim() === a.label);
+                  if (el) return el;
+                }
+                return null;
+              };
+              const rowWithCell = () => rendered().find(r => {
+                const texts = cellsOf(r).map(c => (c.textContent || '').trim());
+                return a.texts.every(t => texts.includes(t)) && control(r);
+              });
               const size = g.size || 0;
               let row = rowWithCell();
               for (let start = 0; !row && start < size; ) {
@@ -175,20 +195,66 @@ public class Grid
               await settle();
               row = rowWithCell();
               if (!row) return false;
-              for (const c of cellsOf(row)) {
-                const el = Array.from(c.querySelectorAll(a.selector))
-                  .find(e => a.label === '' || (e.textContent || '').trim() === a.label);
-                if (el) { el.setAttribute('data-harness-target', a.tag); return true; }
-              }
-              return false;
-            }""", java.util.Map.of("text", cellText, "selector", selector, "tag", tag,
+              control(row).setAttribute('data-harness-target', a.tag);
+              return true;
+            }""", java.util.Map.of("texts", cellTexts, "selector", selector, "tag", tag,
                 "label", elementText == null ? "" : elementText));
         if (!Boolean.TRUE.equals(found))
         {
-            throw new IllegalStateException("No row with a cell '" + cellText + "' holding " + selector
-                + (elementText == null ? "" : " '" + elementText + "'"));
+            throw new IllegalStateException("No row with " + (cellTexts.size() == 1 ? "a cell '" + cellTexts.get(0) + "'"
+                : "the cells " + cellTexts) + " holding " + selector + (elementText == null ? "" : " '" + elementText + "'"));
         }
         return root.locator("[data-harness-target='" + tag + "']");
+    }
+
+    /**
+     * Every row having a cell whose trimmed text is cellText, anywhere in the grid (it is scrolled through), described
+     * for a failure report: its cells by header, then the attribute of each element matching the selector (the titles
+     * of its action icons, say), e.g. {@code Child Job Plan Name=A, Job Name=b, Status=WAITING; [Submit Job, Hold Job]}.
+     */
+    @SuppressWarnings("unchecked")
+    public List<String> describeRowsWithCell(String cellText, String selector, String attribute)
+    {
+        waitForLoaded();
+        return (List<String>) root.evaluate("""
+            async (g, a) => {
+              const frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+              const settle = async () => {
+                for (let i = 0; i < 200 && (g.loading || g.shadowRoot.querySelector('tbody#items tr[loading]')); i++) {
+                  await new Promise(r => setTimeout(r, 50));
+                }
+                await frame();
+              };
+              const contentOf = cell => {
+                const slot = cell && cell.querySelector('slot');
+                return slot && slot.assignedElements ? slot.assignedElements()[0] : null;
+              };
+              const headers = Array.from(g.shadowRoot.querySelectorAll('thead tr:first-child th'))
+                .map(th => ((contentOf(th) || {}).textContent || '').trim());
+              const size = g.size || 0;
+              const found = new Map();
+              for (let start = 0; start < size; ) {
+                g.scrollToIndex(start);
+                await settle();
+                const rendered = Array.from(g.shadowRoot.querySelectorAll('tbody#items tr'))
+                  .filter(tr => !tr.hidden && typeof tr.index === 'number' && tr.index < size);
+                for (const tr of rendered) {
+                  if (found.has(tr.index)) continue;
+                  const contents = Array.from(tr.querySelectorAll('td')).map(contentOf);
+                  if (!contents.some(c => c && (c.textContent || '').trim() === a.text)) continue;
+                  const cells = contents.map((c, i) => headers[i] ? headers[i] + '=' + ((c && c.textContent) || '').trim() : null)
+                    .filter(x => x);
+                  const values = contents.flatMap(c => c ? Array.from(c.querySelectorAll(a.selector)) : [])
+                    .filter(e => !e.hidden && !e.closest('[hidden]'))
+                    .map(e => a.attribute === 'textContent' ? (e.textContent || '').trim() : e.getAttribute(a.attribute));
+                  found.set(tr.index, cells.join(', ') + '; [' + values.join(', ') + ']');
+                }
+                const last = Math.max(start, ...rendered.map(tr => tr.index));
+                if (last + 1 >= size) break;
+                start = last + 1;
+              }
+              return Array.from(found.keys()).sort((x, y) => x - y).map(k => found.get(k));
+            }""", java.util.Map.of("text", cellText, "selector", selector, "attribute", attribute));
     }
 
     /**
