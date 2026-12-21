@@ -258,6 +258,52 @@ public class Grid
     }
 
     /**
+     * The cells, by header, of the first row (anywhere in the grid: it is scrolled through) in which every one of
+     * cellTexts is the trimmed text of a cell; an empty map when there is no such row.
+     */
+    @SuppressWarnings("unchecked")
+    public java.util.Map<String, String> rowWithCells(List<String> cellTexts)
+    {
+        waitForLoaded();
+        return (java.util.Map<String, String>) root.evaluate("""
+            async (g, texts) => {
+              const frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+              const settle = async () => {
+                for (let i = 0; i < 200 && (g.loading || g.shadowRoot.querySelector('tbody#items tr[loading]')); i++) {
+                  await new Promise(r => setTimeout(r, 50));
+                }
+                await frame();
+              };
+              const contentOf = cell => {
+                const slot = cell && cell.querySelector('slot');
+                return slot && slot.assignedElements ? slot.assignedElements()[0] : null;
+              };
+              const headers = Array.from(g.shadowRoot.querySelectorAll('thead tr:first-child th'))
+                .map(th => ((contentOf(th) || {}).textContent || '').trim());
+              const size = g.size || 0;
+              for (let start = 0; start < size; ) {
+                g.scrollToIndex(start);
+                await settle();
+                const rendered = Array.from(g.shadowRoot.querySelectorAll('tbody#items tr'))
+                  .filter(tr => !tr.hidden && typeof tr.index === 'number' && tr.index < size)
+                  .sort((x, y) => x.index - y.index);
+                for (const tr of rendered) {
+                  const contents = Array.from(tr.querySelectorAll('td')).map(contentOf);
+                  const values = contents.map(c => ((c && c.textContent) || '').trim());
+                  if (!texts.every(t => values.includes(t))) continue;
+                  const row = {};
+                  values.forEach((v, i) => { if (headers[i]) row[headers[i]] = v; });
+                  return row;
+                }
+                const last = Math.max(start, ...rendered.map(tr => tr.index));
+                if (last + 1 >= size) break;
+                start = last + 1;
+              }
+              return {};
+            }""", cellTexts);
+    }
+
+    /**
      * An attribute of every element matching the selector in the row that has a cell whose trimmed text is exactly
      * cellText, skipping elements that are hidden (Vaadin's setVisible(false) sets the hidden attribute).
      * The attribute {@code textContent} gives the elements' trimmed text.
