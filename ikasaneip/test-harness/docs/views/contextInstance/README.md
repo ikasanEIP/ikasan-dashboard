@@ -12,7 +12,7 @@ The view shows one instance of a job plan: its details and status in a header, a
 
 ## Tests
 
-41 test methods.
+42 test methods.
 
 - [`scheduler/JobPlanInstanceRunIT`](#schedulerjobplaninstancerunit)
 - [`scheduler/JobInstanceActionsIT`](#schedulerjobinstanceactionsit)
@@ -117,6 +117,14 @@ Submits the waiting job `okB` from its row: Submit Job, then Submit Job in the C
 #### `scheduledJobSubmitAsksTheAgentToFireIt`
 
 Clicks Submit Job on the scheduled job `trigger` and confirms. The notification "Job submitted successfully!" must be shown, and the agent must be asked to fire `trigger` now for this instance.
+
+- **Tags:** `scheduler`, `mutating`
+- **Job plan:** `E2E-CHAIN`
+- **Agent:** needs the fake scheduler agent
+
+#### `submitWhileANotificationIsOpenIsNotLost`
+
+Submits `trigger`, and while its notification "Job submitted successfully!" is still on screen (checked), submits `okB` from its row in `E2E-CHAIN-1` as a plan run does. The submit of `okB` must take a single click, and `okB` must be sent to the agent once, complete, and show `admin` under Manually Submitted By. On a real dashboard, clicks made while that notification was open were lost: the harness waits for open notifications to close before a job action, and counts a click as delivered only when the browser sent a click to the dashboard (or a dialog, confirmation or notification opened).
 
 - **Tags:** `scheduler`, `mutating`
 - **Job plan:** `E2E-CHAIN`

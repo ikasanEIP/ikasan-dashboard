@@ -157,6 +157,30 @@ class JobInstanceActionsIT
         agent.awaitFireNow("trigger", instance.id(), WAIT);
     }
 
+    /**
+     * A submit made while the previous submit's "Job submitted successfully!" is still on screen reaches the dashboard
+     * at the first click. On a real dashboard such clicks were lost (the notification sits mid-screen for 5 s): the
+     * harness waits for open notifications to close, and counts a click as delivered only when a click went out.
+     */
+    @Test
+    void submitWhileANotificationIsOpenIsNotLost(JobPlansPage jobPlans, SchedulerApi api, FakeSchedulerAgent agent)
+    {
+        ContextInstancePage instance = start(jobPlans, api, CHAIN);
+
+        instance.jobAction("trigger", ContextInstancePage.SUBMIT);
+        Vaadin.expectNotification(instance.page(), "Job submitted successfully!");
+        assertThat(instance.page().locator("vaadin-notification-card").count())
+            .as("the notification of the first submit is still open").isPositive();
+
+        instance.submitJob(CHAIN_1, "okB", true,
+            () -> api.jobStatus(instance.id(), CHAIN_1, Instances.job("okB")).orElse("<not live>"));
+        assertThat(instance.lastClickAttempts()).as("clicks needed to submit okB").isEqualTo(1);
+        agent.awaitInitiation(instance.id(), "okB", WAIT);
+        waitForJob(api, instance, CHAIN_1, "okB", "COMPLETE");
+        assertThat(row(instance, "okB")).containsEntry("Manually Submitted By", "admin");
+        assertThat(initiated(agent, instance)).as("okB was submitted once").isEqualTo(List.of("okB"));
+    }
+
     /** A running job shows RUNNING with a start time and no end time until the agent reports it done. */
     @Test
     void runningJobIsShownUntilItCompletes(JobPlansPage jobPlans, SchedulerApi api, FakeSchedulerAgent agent)

@@ -12,6 +12,7 @@ import org.slf4j.LoggerFactory;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
@@ -30,6 +31,9 @@ public class ContextInstancePage
     /** How many times a job's action icon is clicked before the harness gives up. */
     private static final int CLICK_ATTEMPTS = 3;
 
+    /** How long a job action waits for open notifications to close before it clicks (a notification lasts 5 s). */
+    private static final Duration NOTIFICATIONS_CLOSE = Duration.ofSeconds(6);
+
     /** Per-job action icons in the Job Instances grid, by title. */
     public static final String SKIP = "Skip Job";
     public static final String ENABLE = "Enable Job";
@@ -47,6 +51,7 @@ public class ContextInstancePage
 
     private final Page page;
     private final String id;
+    private int lastClickAttempts;
 
     public ContextInstancePage(Page page, String contextInstanceId)
     {
@@ -212,10 +217,29 @@ public class ContextInstancePage
      */
     public void jobAction(String child, String jobName, String iconTitle, Supplier<String> status)
     {
+        jobAction(child, jobName, iconTitle, status, null);
+    }
+
+    /**
+     * How many clicks the last job action took: 1 when the first click reached the dashboard.
+     */
+    public int lastClickAttempts()
+    {
+        return lastClickAttempts;
+    }
+
+    /**
+     * As {@link #jobAction(String, String, String, Supplier)}; with notSubmitted, the icon is clicked again only while
+     * it says the first click did nothing (for a submit: the status unchanged and no "Manually Submitted By").
+     */
+    private void jobAction(String child, String jobName, String iconTitle, Supplier<String> status,
+        BooleanSupplier notSubmitted)
+    {
         String icon = "vaadin-icon[title='" + iconTitle + "']";
         String before = status == null ? null : status.get();
         for (int attempt = 1; ; attempt++)
         {
+            lastClickAttempts = attempt;
             boolean delivered;
             try
             {
@@ -223,7 +247,7 @@ public class ContextInstancePage
             }
             catch (AssertionError noIcon)
             {
-                if (moved(status, before))
+                if (taken(status, before, notSubmitted))
                 {
                     return;
                 }
@@ -233,9 +257,9 @@ public class ContextInstancePage
             {
                 break;
             }
-            if (moved(status, before))
+            if (taken(status, before, notSubmitted))
             {
-                logger.info("the click on '{}' of {} was taken: the job is no longer {}", iconTitle,
+                logger.info("the click on '{}' of {} was taken: the job is no longer {} as it was", iconTitle,
                     where(child, jobName), before);
                 return;
             }
@@ -244,8 +268,8 @@ public class ContextInstancePage
                 throw failure(jobName, "Clicked '" + iconTitle + "' of " + where(child, jobName) + " " + CLICK_ATTEMPTS
                     + " times, and the browser never sent the click to the dashboard", status, before, null);
             }
-            logger.warn("the click on '{}' of {} did not reach the dashboard (the grid redrew the row under it):"
-                + " clicking again", iconTitle, where(child, jobName));
+            logger.warn("the click on '{}' of {} did not reach the dashboard (attempt {} of {}): clicking again",
+                iconTitle, where(child, jobName), attempt, CLICK_ATTEMPTS);
         }
         Vaadin.waitForVaadin(page);
         if (page.locator("vaadin-confirm-dialog[opened]").count() > 0)
@@ -263,7 +287,9 @@ public class ContextInstancePage
     public void submitJob(String child, String jobName, boolean command, Supplier<String> status)
     {
         String before = status.get();
-        jobAction(child, jobName, SUBMIT, status);
+        // nothing was submitted while the job keeps its status and nobody is recorded as having submitted it
+        jobAction(child, jobName, SUBMIT, status,
+            () -> java.util.Objects.equals(before, status.get()) && manuallySubmittedBy(child, jobName).isEmpty());
         if (command && page.locator("vaadin-dialog[opened]").count() > 0)
         {
             Locator dialog = Vaadin.dialog(page, "Command Execution Job Submission");
@@ -286,6 +312,20 @@ public class ContextInstancePage
             }
             page.waitForTimeout(250);
         }
+    }
+
+    /** Whether the first click worked after all: the status has moved, or notSubmitted no longer holds. */
+    private static boolean taken(Supplier<String> status, String before, BooleanSupplier notSubmitted)
+    {
+        return moved(status, before) || (notSubmitted != null && !notSubmitted.getAsBoolean());
+    }
+
+    /** The "Manually Submitted By" cell of the job's row (in the child plan, when given); empty when none. */
+    private String manuallySubmittedBy(String child, String jobName)
+    {
+        List<String> cells = child == null ? List.of(jobName) : List.of(child, jobName);
+        String by = jobs().rowWithCells(cells).get("Manually Submitted By");
+        return by == null || "N/A".equals(by.trim()) ? "" : by.trim();
     }
 
     private static boolean moved(Supplier<String> status, String before)
@@ -463,17 +503,24 @@ public class ContextInstancePage
     /**
      * Click the icon in the job's row once, and say whether the browser sent the click to the dashboard.
      * <p>
+     * Open notifications are left to close first. On a real dashboard, Playwright traces showed clicks made while the
+     * previous submit's "Job submitted successfully!" was on screen (mid-screen, for 5 s) being lost: no click went to
+     * the dashboard, and the only request was the notification closing. Clicks made with none open all got through.
+     * <p>
      * Scrolling a large grid fetches rows from the dashboard, and vaadin-grid redraws the rendered rows when they
      * arrive, replacing the icons. An icon clicked while that happens is no longer the one the dashboard listens to:
      * Playwright reports the click as done, and nothing is sent. So the grid is refreshed once (not for every look,
      * which would reload every row again), the page is left to finish talking to the server both before the row is
-     * found and after it is scrolled into view (the row is then found again, as it may have been redrawn), and the
-     * click must be followed by a request to the dashboard within {@link #CLICK_SENT}. The dashboard uses push with
-     * its default transport, which sends the browser's events as HTTP requests (?v-r=uidl). A dialog having opened
-     * also counts as delivered, so an action is never done twice.
+     * found and after it is scrolled into view (the row is then found again, as it may have been redrawn).
+     * <p>
+     * The click counts as delivered only when, within {@link #CLICK_SENT}, the browser sends the dashboard a click
+     * event (the dashboard uses push with its default transport, which sends the browser's events as HTTP requests,
+     * ?v-r=uidl, whose body names the event), or a dialog, a confirmation or a notification has opened. Other requests
+     * (a notification closing, the grid fetching rows) prove nothing.
      */
     private boolean clickDelivered(String child, String jobName, String icon)
     {
+        waitForNotificationsClosed();
         Grid grid = jobs();
         Vaadin.waitForVaadin(page);
         inJobRow(grid, child, jobName, icon);
@@ -481,14 +528,39 @@ public class ContextInstancePage
         Locator target = inJobRow(grid, child, jobName, icon);
         try
         {
-            page.waitForRequest(request -> request.url().contains("v-r=uidl"),
+            page.waitForRequest(request -> request.url().contains("v-r=uidl") && request.postData() != null
+                    && request.postData().contains("\"event\":\"click\""),
                 new Page.WaitForRequestOptions().setTimeout(Timeouts.millis(CLICK_SENT.toMillis())), target::click);
             return true;
         }
         catch (com.microsoft.playwright.TimeoutError nothingSent)
         {
-            return page.locator("vaadin-dialog[opened], vaadin-confirm-dialog[opened]").count() > 0;
+            return page.locator("vaadin-dialog[opened], vaadin-confirm-dialog[opened], vaadin-notification-card")
+                .count() > 0;
         }
+    }
+
+    /**
+     * Wait until no notification is open (they close by themselves), then for the page to finish talking to the
+     * server. A notification still open after {@link #NOTIFICATIONS_CLOSE} is logged, and the click is tried anyway.
+     */
+    private void waitForNotificationsClosed()
+    {
+        Locator open = page.locator("vaadin-notification-card, vaadin-notification[opened]");
+        if (open.count() > 0)
+        {
+            long deadline = System.nanoTime() + (long) (Timeouts.millis(NOTIFICATIONS_CLOSE.toMillis()) * 1_000_000L);
+            while (open.count() > 0 && System.nanoTime() < deadline)
+            {
+                page.waitForTimeout(100);
+            }
+            if (open.count() > 0)
+            {
+                logger.warn("waiting for notification: still open after {} s, clicking anyway: {}",
+                    NOTIFICATIONS_CLOSE.toSeconds(), page.locator("vaadin-notification-card").allInnerTexts());
+            }
+        }
+        Vaadin.waitForVaadin(page);
     }
 
     /**
