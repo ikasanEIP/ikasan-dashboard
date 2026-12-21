@@ -103,7 +103,7 @@ class JobPlanRunIT
         try
         {
             api.waitForInstance(instance.id(), "WAITING", Timeouts.seconds(60));
-            run.execute(instance.id(), api, agent, ui(instance));
+            run.execute(instance.id(), api, agent, ui(instance, api));
         }
         finally
         {
@@ -120,22 +120,16 @@ class JobPlanRunIT
         return PlanBundle.read(plan).asUploaded(session.config().scheduler());
     }
 
-    private static PlanRun.Ui ui(ContextInstancePage instance)
+    private static PlanRun.Ui ui(ContextInstancePage instance, SchedulerApi api)
     {
         return new PlanRun.Ui()
         {
             @Override
             public void submit(PlanBundle.JobRef job)
             {
-                if (PlanBundle.COMMAND.equals(job.job().type()))
-                {
-                    instance.submitCommandJob(job.job().name());
-                }
-                else
-                {
-                    instance.jobAction(job.job().name(), ContextInstancePage.SUBMIT);
-                    Vaadin.expectNotification(instance.page(), "Job submitted successfully!");
-                }
+                // from the row of the job's own child plan (a shared job has one in each), judged by its status
+                instance.submitJob(job.child(), job.job().name(), PlanBundle.COMMAND.equals(job.job().type()),
+                    () -> api.jobStatus(instance.id(), job.child(), job.job().identifier()).orElse("<not live>"));
             }
 
             @Override
