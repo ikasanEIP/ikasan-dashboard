@@ -223,4 +223,71 @@ class PlanRunTest
         assertThatThrownBy(() -> run.execute("id", null, null, null)).isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("scenario 'a run'");
     }
+
+    /**
+     * On a real agent (no fake agent), fire and submit steps submit the job by hand: with scheduler.submitVia rest
+     * over the agent's REST endpoints (SchedulerApi#submitJob, from the job's own child plan), with ui by clicking
+     * Submit Job on the instance's page.
+     */
+    @Test
+    void onARealAgentJobsAreSubmittedAsSubmitViaSays()
+    {
+        PlanRun run = PlanRun.parse(scenario(Map.of("plan", "E2E-CHAIN", "steps", List.of(Map.of("fire", "trigger"),
+            Map.of("submit", "E2E-CHAIN-1/okA"))), Map.of("jobs", Map.of("okA", "COMPLETE"))), PlanBundle.read("E2E-CHAIN"));
+        List<String> rest = new java.util.ArrayList<>();
+        List<String> clicked = new java.util.ArrayList<>();
+        SchedulerApi api = new SchedulerApi(null)
+        {
+            @Override
+            public void submitJob(String contextInstanceId, String childContextName, String jobIdentifier, String type)
+            {
+                rest.add(contextInstanceId + " " + childContextName + "/" + jobIdentifier + " " + type);
+            }
+
+            @Override
+            public java.util.Optional<String> jobStatus(String contextInstanceId, String childContextName, String jobIdentifier)
+            {
+                return java.util.Optional.of("COMPLETE");
+            }
+        };
+        PlanRun.Ui ui = new PlanRun.Ui()
+        {
+            @Override
+            public void submit(PlanBundle.JobRef job)
+            {
+                clicked.add(job.toString());
+            }
+
+            @Override
+            public Map<String, String> statuses()
+            {
+                return Map.of();
+            }
+        };
+
+        run.execute("id-1", api, null, ui, new PlanRun.Settings(java.time.Duration.ofSeconds(1), true));
+        assertThat(rest).containsExactly("id-1 E2E-CHAIN-1/scheduler-agent-trigger quartz",
+            "id-1 E2E-CHAIN-1/scheduler-agent-okA internal");
+        assertThat(clicked).isEmpty();
+
+        rest.clear();
+        run.execute("id-2", api, null, ui, new PlanRun.Settings(java.time.Duration.ofSeconds(1), false));
+        assertThat(rest).isEmpty();
+        assertThat(clicked).containsExactly("E2E-CHAIN-1/trigger", "E2E-CHAIN-1/okA");
+    }
+
+    /** A plan run waits run.planRunTimeoutSeconds, as configured: timeoutScale does not multiply it. */
+    @Test
+    void thePlanRunTimeoutIsNotScaled()
+    {
+        org.ikasan.testharness.config.HarnessConfig defaults = ConfigLoader.load(Map.of("HARNESS_RUN_TIMEOUT_SCALE", "3"),
+            new java.util.Properties());
+        assertThat(PlanRun.Settings.of(defaults).timeout()).isEqualTo(java.time.Duration.ofSeconds(180));
+        assertThat(PlanRun.Settings.of(defaults).submitViaRest()).as("submitVia rest by default").isTrue();
+
+        org.ikasan.testharness.config.HarnessConfig set = ConfigLoader.load(Map.of("HARNESS_RUN_TIMEOUT_SCALE", "3",
+            "HARNESS_RUN_PLAN_RUN_TIMEOUT_SECONDS", "45", "HARNESS_SCHEDULER_SUBMIT_VIA", "ui"), new java.util.Properties());
+        assertThat(PlanRun.Settings.of(set).timeout()).isEqualTo(java.time.Duration.ofSeconds(45));
+        assertThat(PlanRun.Settings.of(set).submitViaRest()).isFalse();
+    }
 }

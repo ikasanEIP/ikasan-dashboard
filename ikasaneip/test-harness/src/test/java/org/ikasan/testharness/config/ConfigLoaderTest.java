@@ -37,7 +37,7 @@ class ConfigLoaderTest
 
     private static HarnessConfig.Run withTimezone(String timezone)
     {
-        return new HarnessConfig.Run("chromium", true, 0, 30, 10, List.of(), List.of(), true, timezone, 1, false);
+        return new HarnessConfig.Run("chromium", true, 0, 30, 10, List.of(), List.of(), true, timezone, 1, false, 180);
     }
 
     /** A per-backend suite names its environment, which wins over HARNESS_ENV / -Dharness.env (e.g. "all"). */
@@ -88,8 +88,29 @@ class ConfigLoaderTest
             assertThat(config.scheduler().keepPlanAgents()).as(env).isTrue();
             assertThat(config.scheduler().uploadAgent()).as(env + ": plans are uploaded as they are").isNull();
             assertThat(config.scheduler().realAgentUrl()).as(env).isEmpty();
+            assertThat(config.scheduler().agentRestUrl()).as(env + ": agents are called where they registered").isEmpty();
             assertThat(config.dashboard().restartCommand()).as(env + ": the project's own").isEmpty();
         }
+    }
+
+    /**
+     * On a real agent a plan run submits jobs over the agent's REST endpoints by default; the docker stack's agent is
+     * reached on its host port, and as the dashboard's REST user unless the agent's own is set.
+     */
+    @Test
+    void planRunsSubmitOverTheAgentsRestOnItsHostPort()
+    {
+        HarnessConfig config = ConfigLoader.load(Map.of("HARNESS_SCHEDULER_AGENT", "real"), new Properties());
+        assertThat(config.scheduler().submitViaRest()).isTrue();
+        assertThat(config.scheduler().agentRestUrl()).isEqualTo("http://localhost:18080/scheduler-agent");
+        assertThat(config.scheduler().agentRestUsername()).isEmpty();
+        assertThat(config.scheduler().agentRestPassword()).isEmpty();
+        assertThat(config.run().planRunTimeoutSeconds()).isEqualTo(180);
+
+        HarnessConfig ui = ConfigLoader.load(Map.of("HARNESS_SCHEDULER_SUBMIT_VIA", "ui",
+            "HARNESS_SCHEDULER_AGENT_REST_URL", "http://agent-host:9000/scheduler-agent"), new Properties());
+        assertThat(ui.scheduler().submitViaRest()).isFalse();
+        assertThat(ui.scheduler().agentRestUrl()).isEqualTo("http://agent-host:9000/scheduler-agent");
     }
 
     /** The docker stack's real agent is one container: every job of an uploaded plan is moved onto it. */
@@ -128,7 +149,8 @@ class ConfigLoaderTest
     {
         return new HarnessConfig.Scheduler(agent, s.agentName(), s.fakeAgentPort(), s.fakeAgentHost(), s.realAgentUrl(),
             s.realAgentJar(), s.fakeOutcomes(), s.checkEveryPlan(), s.planAgents(), s.agentRestartCommand(),
-            s.agentStopCommand(), s.agentStartCommand(), s.agentStatusCommand(), s.agentRunningPattern(), agents);
+            s.agentStopCommand(), s.agentStartCommand(), s.agentStatusCommand(), s.agentRunningPattern(), agents,
+            s.submitVia(), s.agentRestUrl(), s.agentRestUsername(), s.agentRestPassword());
     }
 
     /** Restart commands are lists: in the environment, comma separated. */

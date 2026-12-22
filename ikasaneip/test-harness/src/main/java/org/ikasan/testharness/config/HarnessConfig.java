@@ -223,13 +223,28 @@ public record HarnessConfig(
      *                      plans are rewritten to these names when they are uploaded, the fake agent registers as
      *                      them, and tests and expectations ({@code {{agent:<name in the plans>}}}) use them. A name
      *                      the map does not hold is kept.
+     * @param submitVia     how a job plan run submits a job by hand on a real agent (its fire and submit steps):
+     *                      {@code rest}, calling the agent's REST endpoints as the dashboard's Submit Job does, or
+     *                      {@code ui}, clicking Submit Job on the instance's page
+     * @param agentRestUrl  the url the harness calls a real agent's REST endpoints on (in the docker stack, the host
+     *                      port of the agent container); empty = the url the agent registered with the dashboard
+     * @param agentRestUsername the user the harness sends to the agent (HTTP Basic); empty = dashboard.restUsername,
+     *                      as the dashboard sends its own REST user (rest.module.username)
+     * @param agentRestPassword its password; empty = dashboard.restPassword
      */
     public record Scheduler(String agent, String agentName, int fakeAgentPort, String fakeAgentHost,
                             String realAgentUrl, String realAgentJar, String fakeOutcomes, boolean checkEveryPlan,
                             String planAgents, List<String> agentRestartCommand, String agentStopCommand,
                             String agentStartCommand, String agentStatusCommand, String agentRunningPattern,
-                            Map<String, String> agents)
+                            Map<String, String> agents, String submitVia, String agentRestUrl,
+                            String agentRestUsername, String agentRestPassword)
     {
+        /** Whether a plan run on a real agent submits jobs over the agent's REST endpoints (submitVia: rest). */
+        public boolean submitViaRest()
+        {
+            return !"ui".equalsIgnoreCase(submitVia);
+        }
+
         public Map<String, String> agents()
         {
             return agents == null ? Map.of() : agents;
@@ -315,11 +330,19 @@ public record HarnessConfig(
      * @param ignoreHttpsErrors     let the browser accept a dashboard certificate it cannot check (e.g. one signed by a
      *                              private certificate authority); the harness's own REST calls still use the JVM's
      *                              trust store
+     * @param planRunTimeoutSeconds how long a job plan run waits for an instance or its jobs to reach a status (an
+     *                              expect, a new instance becoming WAITING); not multiplied by timeoutScale
      */
     public record Run(String browser, boolean headless, int slowMoMillis, int timeoutSeconds, int expectTimeoutSeconds,
                       List<String> include, List<String> exclude, boolean traceOnFailure, String timezone,
-                      double timeoutScale, boolean ignoreHttpsErrors)
+                      double timeoutScale, boolean ignoreHttpsErrors, int planRunTimeoutSeconds)
     {
+        /** {@link #planRunTimeoutSeconds} as a duration, as configured (timeoutScale does not apply). */
+        public java.time.Duration planRunTimeout()
+        {
+            return java.time.Duration.ofSeconds(planRunTimeoutSeconds);
+        }
+
         /**
          * The configured time zone, or the system default. Every name for UTC (Etc/UTC, as Linux and CI servers
          * report it, Zulu, GMT, ...) becomes "UTC": the browser reports all of them as UTC, and the dashboard shows

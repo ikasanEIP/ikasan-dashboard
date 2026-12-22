@@ -3,7 +3,6 @@ package org.ikasan.testharness.scheduler;
 import org.ikasan.testharness.scheduler.FakeSchedulerAgent.Outcome;
 import org.ikasan.testharness.scheduler.PlanBundle.JobRef;
 import org.ikasan.testharness.support.Scenario;
-import org.ikasan.testharness.support.Timeouts;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -58,6 +57,21 @@ public final class PlanRun
 
         /** The status of every job as the Job Instances grid shows it, by {@code CHILD/jobName}. */
         Map<String, String> statuses();
+    }
+
+    /**
+     * How a run waits and submits.
+     *
+     * @param timeout       how long each wait for statuses lasts (run.planRunTimeoutSeconds, not scaled)
+     * @param submitViaRest on a real agent, whether fire and submit steps call the agent's REST endpoints
+     *                      (SchedulerApi#submitJob) rather than click Submit Job (scheduler.submitVia)
+     */
+    public record Settings(Duration timeout, boolean submitViaRest)
+    {
+        public static Settings of(org.ikasan.testharness.config.HarnessConfig config)
+        {
+            return new Settings(config.run().planRunTimeout(), config.scheduler().submitViaRest());
+        }
     }
 
     /** @param outcome null for an action that has none */
@@ -407,11 +421,21 @@ public final class PlanRun
      */
     public void execute(String instanceId, SchedulerApi api, FakeSchedulerAgent agent, Ui ui)
     {
+        execute(instanceId, api, agent, ui, null);
+    }
+
+    /**
+     * As {@link #execute(String, SchedulerApi, FakeSchedulerAgent, Ui)}, waiting and submitting as the settings say
+     * (null: as the harness's configuration says).
+     */
+    public void execute(String instanceId, SchedulerApi api, FakeSchedulerAgent agent, Ui ui, Settings settings)
+    {
         if (!problems.isEmpty())
         {
             throw new IllegalArgumentException("scenario '" + name + "': " + String.join("; ", problems));
         }
-        Execution run = new Execution(instanceId, api, agent, ui);
+        Settings how = settings != null ? settings : Settings.of(org.ikasan.testharness.config.ConfigLoader.get());
+        Execution run = new Execution(instanceId, api, agent, ui, how);
         try
         {
             if (agent != null)
@@ -447,18 +471,37 @@ public final class PlanRun
 
     private final class Execution
     {
-        private final Duration wait = Timeouts.seconds(60);
+        private final Duration wait;
+        private final boolean submitViaRest;
         private final String instanceId;
         private final SchedulerApi api;
         private final FakeSchedulerAgent agent;
         private final Ui ui;
 
-        Execution(String instanceId, SchedulerApi api, FakeSchedulerAgent agent, Ui ui)
+        Execution(String instanceId, SchedulerApi api, FakeSchedulerAgent agent, Ui ui, Settings settings)
         {
             this.instanceId = instanceId;
             this.api = api;
             this.agent = agent;
             this.ui = ui;
+            this.wait = settings.timeout();
+            this.submitViaRest = settings.submitViaRest();
+        }
+
+        /**
+         * Submit a job by hand: on a real agent over its REST endpoints, as Submit Job calls them (scheduler.submitVia
+         * rest), otherwise by clicking Submit Job on the instance's page.
+         */
+        private void submit(JobRef job)
+        {
+            if (agent == null && submitViaRest)
+            {
+                api.submitJob(instanceId, job.child(), job.job().identifier(), job.job().type());
+            }
+            else
+            {
+                ui.submit(job);
+            }
         }
 
         void step(String where, Step step)
@@ -469,7 +512,7 @@ public final class PlanRun
                     if (agent == null)
                     {
                         // a real agent fires the job itself when its time comes: submit it by hand instead
-                        ui.submit(step.job());
+                        submit(step.job());
                     }
                     else
                     {
@@ -477,7 +520,7 @@ public final class PlanRun
                             step.job().job().children(), Outcome.succeed());
                     }
                 }
-                case "submit" -> ui.submit(step.job());
+                case "submit" -> submit(step.job());
                 case "globalEvent" -> api.raiseGlobalEvent(step.text());
                 case "holdAll", "releaseAll" -> {
                     List<String> children = step.text() != null ? List.of(step.text())

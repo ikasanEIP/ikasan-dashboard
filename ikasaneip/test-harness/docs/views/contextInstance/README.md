@@ -12,7 +12,7 @@ The view shows one instance of a job plan: its details and status in a header, a
 
 ## Tests
 
-42 test methods.
+43 test methods.
 
 - [`scheduler/JobPlanInstanceRunIT`](#schedulerjobplaninstancerunit)
 - [`scheduler/JobInstanceActionsIT`](#schedulerjobinstanceactionsit)
@@ -117,6 +117,14 @@ Submits the waiting job `okB` from its row: Submit Job, then Submit Job in the C
 #### `scheduledJobSubmitAsksTheAgentToFireIt`
 
 Clicks Submit Job on the scheduled job `trigger` and confirms. The notification "Job submitted successfully!" must be shown, and the agent must be asked to fire `trigger` now for this instance.
+
+- **Tags:** `scheduler`, `mutating`
+- **Job plan:** `E2E-CHAIN`
+- **Agent:** needs the fake scheduler agent
+
+#### `jobsSubmittedOverTheAgentsRestRun`
+
+Checks the harness's own submit over the agent's REST endpoints (`SchedulerApi.submitJob`), which job plan runs on a real agent use, against the fake agent. Submitting the command job `okB` sends the agent an initiation event, built from the live instance the dashboard returns, with this plan and instance. Only `okB` may be sent to the agent, and it must reach `COMPLETE`. Submitting the scheduled job `trigger` must ask the agent to fire it now for this instance. This is not the dashboard's Submit Job, so nobody is recorded under Manually Submitted By.
 
 - **Tags:** `scheduler`, `mutating`
 - **Job plan:** `E2E-CHAIN`

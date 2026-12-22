@@ -186,6 +186,8 @@ Every timeout and wait is multiplied by `run.timeoutScale` (`support/Timeouts`).
 - the tests' waits for asynchronous work, such as search indexing, job states and module calls;
 - the dashboard start-up timeout and HTTP timeouts.
 
+A job plan run's waits are the exception: each `expect`, and a new instance becoming `WAITING`, wait up to `run.planRunTimeoutSeconds` (default 180), as it is set, not scaled (`HARNESS_RUN_PLAN_RUN_TIMEOUT_SECONDS`).
+
 The default of `0` means automatic: `3` when the environment variable `CI` is `true` (GitHub Actions sets it), otherwise `1`. Raise it if a CI machine is slower still, with `HARNESS_RUN_TIMEOUT_SCALE=5` or `-Dharness.run.timeoutScale=5`. Locally, a failing wait still fails at the usual speed.
 
 In CI the harness runs on GitHub Actions (`.github/workflows/end-to-end.yml` at the repository root), beside the workflow that builds and deploys (`.github/workflows/build-and-deploy.yml`). It runs on pull requests to the maintained branches and on release tags, in two jobs side by side: `End-to-end tests (mongo)` and `End-to-end tests (solr)`. Each job builds the dashboard and the harness, installs Chromium and its system libraries with the Playwright CLI, and runs `verify`. Branch protection requires both checks before a pull request is merged. The build needs the repository secret `VAADIN_PRO_KEY`, which a pull request from a fork does not get: the check then stops at its first step, and the pull request is run from a branch of the repository instead. Each run keeps the Reporting Labs report, the failsafe reports and any screenshots and traces for 14 days, as the artifact `end-to-end-<backend>` on the run's page.
@@ -214,7 +216,7 @@ Three environments use no Docker at all. They differ in who runs the dashboard a
 
 `remote-*` is the one for a customer without Docker: an installed dashboard, its MongoDB Atlas or Solr, and its scheduler agent, **set aside for testing**. The harness starts nothing; every run reloads the datastore and restarts the dashboard and the agent with the project's own commands. `customer-template/README.md` ("Without Docker") is the customer's guide; this section is how it works.
 
-**Settings.** `config/environments/remote-*.yaml` sets: `compose.enabled` and `dashboardProcess.enabled` false, `seed.enabled` true, the dashboard's security documents in `seed.preserveTypes` (as `external`), `scheduler.agent: real`, `scheduler.planAgents: keep`, and an empty `scheduler.realAgentUrl` (an agent may register with any url). The project gives the rest, the urls and credentials in the environment:
+**Settings.** `config/environments/remote-*.yaml` sets: `compose.enabled` and `dashboardProcess.enabled` false, `seed.enabled` true, the dashboard's security documents in `seed.preserveTypes` (as `external`), `scheduler.agent: real`, `scheduler.planAgents: keep`, and empty `scheduler.realAgentUrl` and `scheduler.agentRestUrl` (an agent may register with any url, and is called on the url it registered). The project gives the rest, the urls and credentials in the environment:
 
 | Setting | What it is |
 |---|---|
@@ -516,9 +518,11 @@ The scheduler tests run job plan instances end to end: upload a plan, create an 
 - The agent refuses to run jobs until its start-up recovery of live instances from the dashboard has completed (`context.instance.recovery.active`, keep it `true`).
 - Its log is in the container: `docker exec ikasan-harness-scheduler-agent-1 cat /tmp/agent/logs/application.log`; job output is under `/tmp/agent/process-logs`.
 - Tests tagged `real-agent` only run in this mode.
+- A job plan run's `fire` and `submit` steps submit the job by hand. With `scheduler.submitVia: rest`, the default, the harness calls the agent's REST endpoints as the dashboard's Submit Job does (`SchedulerApi.submitJob`, `scheduler/AgentRest`). A command job is sent its initiation event, built from the live instance (`GET /rest/contextMachine/{id}/context`) with the instance's parameters. A scheduled job is fired now, and a file job is fired now in dry run, which is turned off again 3 s later. Unlike Submit Job, nobody is recorded under Manually Submitted By, and job locks are not consulted. With `ui`, the harness clicks Submit Job on the instance's page instead.
+- The harness reaches the agent at `scheduler.agentRestUrl`: by default `http://localhost:18080/scheduler-agent`, the container's host port, because the url the agent registers is on the compose network. Set it when `HARNESS_AGENT_PORT` changes the port. It authenticates as `scheduler.agentRestUsername` / `agentRestPassword` (HTTP Basic), or, when they are empty, as `dashboard.restUsername` / `restPassword`, as the dashboard sends its own REST user (`rest.module.username`).
 - In the other modes the harness removes a `scheduler-agent` container left from an earlier real run: it would keep re-registering itself under the same name and take the jobs away from the fake agent.
 
-**Installed agents** (`remote-*`). The same mode, `real`, on an installed dashboard's own agents, which the harness neither starts nor stops: after the dashboard's restart it stops and starts them with `scheduler.agentStopCommand` / `agentStartCommand` over ssh (or runs `scheduler.agentRestartCommand`), if set, and waits until every agent the plans name is registered, with any url (`realAgentUrl` empty). See [Without Docker](#without-docker).
+**Installed agents** (`remote-*`). The same mode, `real`, on an installed dashboard's own agents, which the harness neither starts nor stops: after the dashboard's restart it stops and starts them with `scheduler.agentStopCommand` / `agentStartCommand` over ssh (or runs `scheduler.agentRestartCommand`), if set, and waits until every agent the plans name is registered, with any url (`realAgentUrl` empty). A plan run submits to each agent at the url it registered (`agentRestUrl` empty). See [Without Docker](#without-docker).
 
 ### Job plan fixtures (`data/jobplans/<PLAN>`)
 
@@ -590,7 +594,7 @@ Fixture rules learnt the hard way:
 
 **What is tested is described view by view in [`docs/views/`](docs/views/README.md):** one README for each of the dashboard's 28 views, and for the four areas that are not a view (access by persona, the REST api, ingestion, job plan runs). Each says what every test does and what must be true afterwards, which tests of other views pass through it, and what it does not cover. The index there shows the views that have no tests.
 
-- The harness has 184 test methods in 50 classes. 12 are data-driven and run 87 YAML scenarios between them.
+- The harness has 185 test methods in 50 classes. 12 are data-driven and run 87 YAML scenarios between them.
 - **These READMEs are written by hand. Keep them true:** when a test is added, changed or removed, update the README of the view it is about, and the counts in the index. A new view of the dashboard gets a folder and a row in the index. The steps are in the project skill [`document-the-tests`](../../skills/document-the-tests/SKILL.md).
 - **`audit` says what is out of date.** It reads the sources and changes nothing. It is run by hand, not by the build, so a lagging README never fails a build:
   ```bash

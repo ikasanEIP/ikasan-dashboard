@@ -86,6 +86,7 @@ public final class HarnessSession implements AutoCloseable
         // the agents' urls when it is built.
         this.schedulerApi = new SchedulerApi(new DashboardApi(config));
         HarnessConfig.Scheduler scheduler = config.scheduler();
+        this.schedulerApi.reachAgents(agentRest(config, schedulerApi));
         if (!scheduler.real() && config.compose().enabled())
         {
             new Compose(config).removeAgent();
@@ -295,6 +296,45 @@ public final class HarnessSession implements AutoCloseable
     }
 
     /** The dashboard's scheduler REST api. */
+    /**
+     * How SchedulerApi#submitJob reaches an agent: the fake agent in this JVM; otherwise scheduler.agentRestUrl, or
+     * when it is empty the url the agent registered with the dashboard. As the user, scheduler.agentRestUsername /
+     * agentRestPassword, or when empty the dashboard's REST user (the dashboard sends its own, rest.module.username).
+     */
+    static java.util.function.Function<String, org.ikasan.testharness.scheduler.AgentRest> agentRest(HarnessConfig config,
+                                                                                                    SchedulerApi api)
+    {
+        HarnessConfig.Scheduler s = config.scheduler();
+        String user = blank(s.agentRestUsername()) ? config.dashboard().restUsername() : s.agentRestUsername();
+        String password = blank(s.agentRestPassword()) ? config.dashboard().restPassword() : s.agentRestPassword();
+        return name -> {
+            String url;
+            if (s.fake())
+            {
+                url = "http://localhost:" + s.fakeAgentPort() + "/scheduler-agent";
+            }
+            else if (!blank(s.agentRestUrl()))
+            {
+                url = s.agentRestUrl();
+            }
+            else
+            {
+                url = api.registeredUrl(name);
+                if (url == null)
+                {
+                    throw new IllegalStateException("agent " + name + " is not registered with the dashboard, and"
+                        + " scheduler.agentRestUrl is empty: the harness does not know where to reach it");
+                }
+            }
+            return new org.ikasan.testharness.scheduler.AgentRest(url, user, password);
+        };
+    }
+
+    private static boolean blank(String s)
+    {
+        return s == null || s.isBlank();
+    }
+
     public SchedulerApi schedulerApi()
     {
         return schedulerApi;

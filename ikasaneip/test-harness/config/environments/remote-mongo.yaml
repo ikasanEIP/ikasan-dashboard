@@ -40,3 +40,5 @@ scheduler:
   planAgents: keep
   # an agent registers with its own url: any url is accepted
   realAgentUrl: ""
+  # submitVia rest: the agents are called on the urls they registered with the dashboard
+  agentRestUrl: ""

@@ -78,6 +78,7 @@ For `compose-*` go to step 6.
    - `secrets.publicKeyLocation`: the public key's path, if they want `encrypt` to find it without being told.
    - **The person runs** `mvn -q exec:java -Dexec.args="encrypt <public-key.pem>"` for each password and pastes you the `ENC(...)` it prints. Write that value; never ask for the password itself.
 6. **The scheduler agents.** Run `validate` again: its `agents` line lists the agents the job plans name. Ask whether each is installed on the host and registered with that dashboard, and whether the scripts their commands call are there. The plans are uploaded as they are (`scheduler.planAgents: keep`); you do not rename agents in a plan. If an agent is registered under another name than the one the plans use, write the pair in `config/harness.yaml` under `scheduler.agents` (`<name in the plans>: <name on the dashboard>`); the harness renames it as it uploads the plans, and an expectation names it `{{agent:<name in the plans>}}`.
+   - **Does each agent accept the dashboard's REST user?** A job plan run submits jobs by calling the agent's REST endpoints itself, as the dashboard does, with the dashboard's REST user unless told otherwise. If the agents have a user of their own (`rest.module.username` in the dashboard's settings is not the REST user), `scheduler.agentRestUsername` goes in the list for config/harness.yaml and its password as `HARNESS_SCHEDULER_AGENTRESTPASSWORD` in the list for the environment (or `scheduler.agentRestPassword: ENC(...)`).
 7. **HTTPS with their own certificate authority?** Then:
    - the harness's own calls need it in a Java trust store, given to Maven: `MAVEN_OPTS="-Djavax.net.ssl.trustStore=<file> -Djavax.net.ssl.trustStorePassword=..."`, in the list for the environment;
    - the browser needs it installed where the machine's browsers trust it, or `run.ignoreHttpsErrors: true`, which makes the browser accept the dashboard's certificate unchecked. Say that; let them choose.
@@ -107,7 +108,8 @@ Do not ask about these, and do not write them, unless the person raises them. If
 
 | Setting | Why it is left |
 |---|---|
-| `compose.enabled`, `compose.store`, `dashboardProcess.enabled`, `seed.enabled`, `seed.preserveTypes`, `scheduler.planAgents`, `scheduler.realAgentUrl` | the environment sets them (step 2) |
+| `compose.enabled`, `compose.store`, `dashboardProcess.enabled`, `seed.enabled`, `seed.preserveTypes`, `scheduler.planAgents`, `scheduler.realAgentUrl`, `scheduler.agentRestUrl` | the environment sets them (step 2): without Docker, each agent is called on the url it registered |
+| `scheduler.submitVia` | how a plan run submits a job by hand on a real agent: `rest`, the agent's REST endpoints as the dashboard's Submit Job calls them; `ui` clicks Submit Job instead |
 | `compose.file`, `compose.project`, `compose.teardown`, `compose.dashboardJar`, `dashboardProcess.dashboardJar` | the harness's own stack; `pom.xml` passes the jar (step 3) |
 | `dashboardProcess.log` | where the local dashboard's output goes (`target/`) |
 | `dashboard.startupTimeoutSeconds` | how long a dashboard the harness starts may take; 5 minutes is enough |
@@ -118,6 +120,7 @@ Do not ask about these, and do not write them, unless the person raises them. If
 | `expectations.paths` | the project's `expectations/` folder |
 | `run.browser`, `run.headless`, `run.slowMoMillis` | Chromium, unseen, at full speed: what the tests are written for |
 | `run.timeoutSeconds`, `run.expectTimeoutSeconds` | scaled with `run.timeoutScale` instead (step 6) |
+| `run.planRunTimeoutSeconds` | how long a plan run waits for each `expect` (180 s, not scaled); raise it only for plans whose jobs take longer |
 | `run.traceOnFailure`, `report.reportingLabs` | the report with screenshots and traces of failed tests, in `target/` |
 
 ### 8. Write `config/harness.yaml`
