@@ -194,6 +194,11 @@ scheduler:
   # Empty = dashboard.restUsername / restPassword.
   agentRestUsername: ""
   agentRestPassword: ""
+  # real mode: how long a call to an agent's REST that cannot reach it (connection refused, timed out or reset) is
+  # tried again, every 3 s, before the step fails. An agent refuses connections for some seconds after it has
+  # registered with the dashboard. A call the agent answered, whatever its status, is not tried again.
+  # Not multiplied by run.timeoutScale; 0 = no retry. Override with HARNESS_SCHEDULER_AGENT_RETRY_SECONDS.
+  agentRetrySeconds: 120
 
 expectations:
   # directories searched (in order, later wins) for expectation files;

@@ -231,14 +231,23 @@ public record HarnessConfig(
      * @param agentRestUsername the user the harness sends to the agent (HTTP Basic); empty = dashboard.restUsername,
      *                      as the dashboard sends its own REST user (rest.module.username)
      * @param agentRestPassword its password; empty = dashboard.restPassword
+     * @param agentRetrySeconds how long a call to an agent's REST that cannot reach it (refused, timed out, reset) is
+     *                      tried again, every 3 s, before it fails: an agent refuses for some seconds after it has
+     *                      registered. Not multiplied by run.timeoutScale; 0 = not tried again
      */
     public record Scheduler(String agent, String agentName, int fakeAgentPort, String fakeAgentHost,
                             String realAgentUrl, String realAgentJar, String fakeOutcomes, boolean checkEveryPlan,
                             String planAgents, List<String> agentRestartCommand, String agentStopCommand,
                             String agentStartCommand, String agentStatusCommand, String agentRunningPattern,
                             Map<String, String> agents, String submitVia, String agentRestUrl,
-                            String agentRestUsername, String agentRestPassword)
+                            String agentRestUsername, String agentRestPassword, int agentRetrySeconds)
     {
+        /** How long an agent's REST that cannot be reached is tried again (agentRetrySeconds, not scaled). */
+        public java.time.Duration agentRetry()
+        {
+            return java.time.Duration.ofSeconds(Math.max(0, agentRetrySeconds));
+        }
+
         /** Whether a plan run on a real agent submits jobs over the agent's REST endpoints (submitVia: rest). */
         public boolean submitViaRest()
         {
