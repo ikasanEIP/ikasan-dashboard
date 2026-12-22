@@ -24,4 +24,15 @@ class AgentRestUrlTest
         assertThat(HarnessSession.agentRest(real, null).apply("scheduler-agent").url())
             .as("the docker stack's agent, on its host port").isEqualTo("http://localhost:18080/scheduler-agent");
     }
+
+    @Test
+    void theAgentsCertificateIsCheckedUnlessHttpsErrorsAreIgnored()
+    {
+        HarnessConfig checked = ConfigLoader.load(Map.of("HARNESS_SCHEDULER_AGENT", "real"), new Properties());
+        assertThat(HarnessSession.agentRest(checked, null).apply("scheduler-agent").trustsAnyCertificate()).isFalse();
+
+        HarnessConfig ignored = ConfigLoader.load(Map.of("HARNESS_SCHEDULER_AGENT", "real",
+            "HARNESS_RUN_IGNORE_HTTPS_ERRORS", "true"), new Properties());
+        assertThat(HarnessSession.agentRest(ignored, null).apply("scheduler-agent").trustsAnyCertificate()).isTrue();
+    }
 }

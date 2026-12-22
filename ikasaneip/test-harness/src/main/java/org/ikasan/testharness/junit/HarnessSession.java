@@ -326,7 +326,7 @@ public final class HarnessSession implements AutoCloseable
                         + " scheduler.agentRestUrl is empty: the harness does not know where to reach it");
                 }
             }
-            return new org.ikasan.testharness.scheduler.AgentRest(url, user, password);
+            return new org.ikasan.testharness.scheduler.AgentRest(url, user, password, config.run().ignoreHttpsErrors());
         };
     }
 

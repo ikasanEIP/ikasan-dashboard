@@ -328,8 +328,9 @@ public record HarnessConfig(
      * @param timeoutScale          multiplies every timeout and wait (Playwright's and the harness's own); 0 or unset =
      *                              automatic: 3 on a CI server (environment variable CI=true, as GitHub Actions sets), else 1
      * @param ignoreHttpsErrors     let the browser accept a dashboard certificate it cannot check (e.g. one signed by a
-     *                              private certificate authority); the harness's own REST calls still use the JVM's
-     *                              trust store
+     *                              private certificate authority), and the calls to an agent's REST (AgentRest) any
+     *                              agent certificate and host name; the harness's calls to the dashboard still use the
+     *                              JVM's trust store
      * @param planRunTimeoutSeconds how long a job plan run waits for an instance or its jobs to reach a status (an
      *                              expect, a new instance becoming WAITING); not multiplied by timeoutScale
      */

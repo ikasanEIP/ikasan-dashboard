@@ -232,7 +232,7 @@ Three environments use no Docker at all. They differ in who runs the dashboard a
 | `dashboard.restartTimeoutSeconds` | how long a restart may take, the dashboard's and the agent's (default 300, scaled by `run.timeoutScale`) |
 | `solr.*` or `mongo.*` | the datastore the dashboard uses. `solr.username` empty: no authentication header |
 | `seed.allowWipe` | that datastore's name, once: see below |
-| `run.ignoreHttpsErrors` | the browser accepts a dashboard certificate it cannot check |
+| `run.ignoreHttpsErrors` | the browser accepts a dashboard certificate it cannot check, and the harness's calls to an agent's REST accept any agent certificate and host name |
 
 **A run** (`support/Baseline`, `junit/HarnessSession`, `support/RestartCommand`):
 1. A datastore whose name looks like production is refused. A seeded installed dashboard with no way to restart it (neither a stop and a start command, nor a restart command) stops the run here, before anything is wiped: the dashboard keeps job plans, agents and modules in memory, and would go on serving what the wipe removes.
@@ -254,7 +254,7 @@ Three environments use no Docker at all. They differ in who runs the dashboard a
 
 **Encrypted settings.** Any setting may be written `ENC(...)` (`config/Encryption`), as Ikasan modules encrypt their properties (the Ikasan developer guide, "Encrypting Clear Text Passwords": jasypt-spring-boot's asymmetric encryptor). The value is the UTF-8 text encrypted with an RSA public key (`Cipher` `RSA`, PKCS#1 padding), Base64 encoded. `ConfigLoader` decrypts every one after the layers are merged, with `secrets.privateKeyLocation`: a PEM private key in PKCS#8 form, as `openssl genpkey -algorithm RSA` writes it. A setting written `ENC(...)` with no key, or the wrong one, stops the run, naming the setting and never its value. `mvn -q exec:java -Dexec.args="encrypt <public-key.pem>"` makes a value: it reads it from the console without showing it, or from the first line of the input, never from the command line. Values and key pairs are interchangeable with Ikasan modules': checked both ways against jasypt-spring-boot 3.0.3, with a key pair made by `openssl`.
 
-**HTTPS with a private certificate authority.** The harness's own calls use the JVM's trust store (`-Djavax.net.ssl.trustStore=...` in `MAVEN_OPTS`); the browser does not, so install the authority where the machine's browsers trust it, or set `run.ignoreHttpsErrors: true`.
+**HTTPS with a private certificate authority.** The harness's calls to the dashboard use the JVM's trust store (`-Djavax.net.ssl.trustStore=...` in `MAVEN_OPTS`); the browser does not, so install the authority where the machine's browsers trust it, or set `run.ignoreHttpsErrors: true`. That setting also covers the harness's calls to a scheduler agent's REST (`scheduler/AgentRest`, submitting jobs): with it true they accept any certificate, for any host name; with it false they use the JVM's trust store too, and an agent whose certificate it cannot check fails with "the agent cannot be reached: PKIX path building failed".
 
 **`external`** uses an installed dashboard exactly as it is: nothing is wiped, loaded or restarted, so only tests that do not depend on the dataset can pass. Seeding it (`seed.enabled: true`) behaves as `remote-*` does: it needs a way to restart the dashboard, and the datastore must be claimed.
 
