@@ -262,7 +262,7 @@
         <version.org.springframework.webflow>3.0.2</version.org.springframework.webflow>
         <version.org.springframework.data>4.1.0</version.org.springframework.data>
         <version.spring.cloud.config.client>5.0.4</version.spring.cloud.config.client>
-        <version.spring.cloud.context>5.0.1</version.spring.cloud.context>
+        <version.spring.cloud.context>5.0.3</version.spring.cloud.context>
         <version.org.springframework.webflow-spring-js>2.4.8.RELEASE</version.org.springframework.webflow-spring-js>
         <version.org.springboot>4.1.0</version.org.springboot>
         <version.org.springframework.shell>3.2.1</version.org.springframework.shell>
