@@ -102,7 +102,7 @@ class JobPlanRunIT
             : jobPlans.createInstanceWithParameters(plan, run.parameters());
         try
         {
-            api.waitForInstance(instance.id(), "WAITING", Timeouts.seconds(60));
+            api.waitForInstance(instance.id(), "WAITING", session.config().run().planRunTimeout());
             run.execute(instance.id(), api, agent, ui(instance, api));
         }
         finally

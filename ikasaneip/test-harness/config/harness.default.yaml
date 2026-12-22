@@ -180,6 +180,20 @@ scheduler:
   agentStartCommand: ""
   agentStatusCommand: ""
   agentRunningPattern: ""
+  # real mode: how a job plan run (JobPlanRunIT) submits a job by hand, for its fire and submit steps
+  #   rest - calls the agent's REST endpoints, as the dashboard's Submit Job does (the job runs as if submitted by
+  #          hand, but nobody is recorded under Manually Submitted By, and job locks are not consulted)
+  #   ui   - clicks Submit Job in the instance's Job Instances grid
+  # With the fake agent, fire steps are the fake agent firing the job, and submit steps use the page.
+  submitVia: rest
+  # real mode, submitVia rest: the url the harness reaches the agent on. The docker stack's agent registers with the
+  # dashboard under the compose network's name, which this machine cannot reach, so its host port is used
+  # (HARNESS_AGENT_PORT, 18080 by default). Empty = the url the agent registered (an installed agent: remote-*).
+  agentRestUrl: http://localhost:18080/scheduler-agent
+  # the user the harness sends to the agent (HTTP Basic), as the dashboard sends rest.module.username/password.
+  # Empty = dashboard.restUsername / restPassword.
+  agentRestUsername: ""
+  agentRestPassword: ""
 
 expectations:
   # directories searched (in order, later wins) for expectation files;
@@ -212,6 +226,9 @@ run:
   # let the browser accept a dashboard certificate it cannot check, e.g. one signed by a private certificate
   # authority. The harness's own REST calls use the JVM's trust store (-Djavax.net.ssl.trustStore=...).
   ignoreHttpsErrors: false
+  # how long a job plan run (JobPlanRunIT) waits for an instance or its jobs to reach a status: each expect, and a
+  # new instance becoming WAITING. Not multiplied by timeoutScale. Override with HARNESS_RUN_PLAN_RUN_TIMEOUT_SECONDS.
+  planRunTimeoutSeconds: 180
 
 report:
   # the Reporting Labs HTML report of the end-to-end tests: target/reporting-labs/index.html, with each test's steps

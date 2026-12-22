@@ -23,17 +23,34 @@ import java.util.function.Supplier;
  *     <li>{@code /rest/contextMachine/{id}/...}: status of a live instance (404 once it has left the cache, e.g. ended)</li>
  *     <li>{@code GET /rest/contextStatus/json/allInstance}: live instances</li>
  *     <li>{@code PUT /rest/event/globalScheduled}: raise a global event</li>
+ *     <li>{@code GET /rest/contextMachine/{id}/context}: a live instance as a whole, for {@link #submitJob}, which
+ *     then calls the job's agent itself ({@link AgentRest})</li>
  * </ul>
  */
 public class SchedulerApi
 {
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
+    private static final org.slf4j.Logger logger = org.slf4j.LoggerFactory.getLogger(SchedulerApi.class);
+
+    /** How long after firing a file job its dry run is turned off again (file.job.submission.wait.time.seconds). */
+    private static final Duration FILE_JOB_DRY_RUN = Duration.ofSeconds(3);
+
     private final DashboardApi api;
+    private java.util.function.Function<String, AgentRest> agents;
 
     public SchedulerApi(DashboardApi api)
     {
         this.api = api;
+    }
+
+    /**
+     * How {@link #submitJob} reaches an agent, by the agent's name. Without it, submitJob cannot be used.
+     */
+    public SchedulerApi reachAgents(java.util.function.Function<String, AgentRest> agents)
+    {
+        this.agents = agents;
+        return this;
     }
 
     public DashboardApi dashboard()
@@ -268,6 +285,164 @@ public class SchedulerApi
         dto.put("childContextName", childContextName);
         dto.put("skipFlag", "skip".equals(action));
         api.request("PUT", "/rest/contextMachine/" + enc(contextInstanceId) + "/" + action, JSON.writeValueAsString(dto));
+    }
+
+    // ------------------------------------------------------------------------------------------------- submitting
+
+    /** A live instance as a whole ({@code GET /rest/contextMachine/{id}/context}): its child plans, jobs, parameters. */
+    public JsonNode context(String contextInstanceId)
+    {
+        HttpResponse<String> res = api.call("GET", "/rest/contextMachine/" + enc(contextInstanceId) + "/context", null);
+        if (res.statusCode() != 200)
+        {
+            throw new IllegalStateException("GET /rest/contextMachine/" + contextInstanceId + "/context failed: HTTP "
+                + res.statusCode() + " (the instance is not live?)");
+        }
+        return JSON.readTree(res.body());
+    }
+
+    /**
+     * Submit a job of a live instance by hand, as the dashboard's Submit Job does, by calling the job's agent: a
+     * command job is sent its initiation event (built as the submission dialog builds it, with the instance's
+     * parameters), a scheduled job is fired now, and a file job is fired now in dry run (so it does not wait for its
+     * file), its dry run being turned off again 3 s later. Unlike Submit Job, nobody is recorded under Manually
+     * Submitted By, and job locks are not consulted.
+     *
+     * @param childContextName the child plan the job is in (a shared job is in several)
+     * @param jobIdentifier    agentName-jobName
+     * @param type             the job's type: {@link PlanBundle#COMMAND}, {@link PlanBundle#SCHEDULED} or {@link PlanBundle#FILE}
+     */
+    public void submitJob(String contextInstanceId, String childContextName, String jobIdentifier, String type)
+    {
+        if (agents == null)
+        {
+            throw new IllegalStateException("submitJob: no way to reach the agents was given (SchedulerApi.reachAgents)");
+        }
+        JsonNode instance = context(contextInstanceId);
+        JsonNode job = job(instance, childContextName, jobIdentifier);
+        String agentName = job.path("agentName").asString();
+        AgentRest agent = agents.apply(agentName);
+        String jobName = job.path("jobName").asString();
+        String planName = job.hasNonNull("contextName") ? job.path("contextName").asString() : instance.path("name").asString();
+        String flow = jobName + "_" + planName;
+        logger.info("submitting {} job {}/{} of instance {} to agent {} at {}", type, childContextName, jobName,
+            contextInstanceId, agentName, agent.url());
+        switch (type)
+        {
+            case PlanBundle.COMMAND -> {
+                String registered = registeredUrl(agentName);
+                agent.initiate(initiationEvent(instance, job, registered != null ? registered : agent.url()));
+            }
+            case PlanBundle.SCHEDULED -> agent.fireNow(agentName, flow, contextInstanceId);
+            case PlanBundle.FILE -> {
+                agent.dryRun(flow, true);
+                agent.fireNow(agentName, flow, contextInstanceId);
+                Thread.ofPlatform().daemon().name("file-job-dry-run-off").start(() -> {
+                    sleep(FILE_JOB_DRY_RUN.toMillis());
+                    try
+                    {
+                        agent.dryRun(flow, false);
+                    }
+                    catch (RuntimeException e)
+                    {
+                        logger.warn("could not turn the dry run of {} off again: {}", flow, e.getMessage());
+                    }
+                });
+            }
+            default -> throw new IllegalArgumentException("a " + type + " job cannot be submitted to an agent: "
+                + childContextName + "/" + jobName);
+        }
+    }
+
+    /**
+     * The job of the instance (as {@link #context} gives it) with the identifier, in the child plan of that name
+     * (any depth; the instance itself when it has that name).
+     */
+    static JsonNode job(JsonNode instance, String childContextName, String jobIdentifier)
+    {
+        JsonNode child = findContext(instance, childContextName);
+        if (child == null)
+        {
+            throw new IllegalStateException("no child plan " + childContextName + " in instance " + instance.path("id").asString());
+        }
+        for (JsonNode job : child.path("scheduledJobs"))
+        {
+            String identifier = job.hasNonNull("identifier") ? job.path("identifier").asString()
+                : job.path("agentName").asString() + "-" + job.path("jobName").asString();
+            if (jobIdentifier.equals(identifier))
+            {
+                return job;
+            }
+        }
+        throw new IllegalStateException("no job " + jobIdentifier + " in " + childContextName + " of instance "
+            + instance.path("id").asString());
+    }
+
+    private static JsonNode findContext(JsonNode context, String name)
+    {
+        if (name.equals(context.path("name").asString()))
+        {
+            return context;
+        }
+        for (JsonNode child : context.path("contexts"))
+        {
+            JsonNode found = findContext(child, name);
+            if (found != null)
+            {
+                return found;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The SchedulerJobInitiationEvent the dashboard's command job submission dialog sends the agent
+     * (InternalEventDrivenJobSubmissionDialog#createSchedulerJobInitiationEvent): the job itself, the plan and
+     * instance, and for each parameter the job takes the instance's parameter of that name, else the job's default.
+     *
+     * @param instance the instance, as {@link #context} gives it
+     * @param job      the command job, one of its scheduledJobs
+     * @param agentUrl the url the agent is registered with
+     */
+    static String initiationEvent(JsonNode instance, JsonNode job, String agentUrl)
+    {
+        Map<String, JsonNode> instanceParameters = new LinkedHashMap<>();
+        instance.path("contextParameters").forEach(p -> instanceParameters.put(p.path("name").asString(), p));
+        List<Object> parameters = new ArrayList<>();
+        for (JsonNode p : job.path("contextParameters"))
+        {
+            String name = p.path("name").asString();
+            if (instanceParameters.containsKey(name))
+            {
+                parameters.add(instanceParameters.get(name));
+            }
+            else
+            {
+                Map<String, Object> parameter = new LinkedHashMap<>();
+                parameter.put("name", name);
+                parameter.put("value", p.hasNonNull("defaultValue") ? p.path("defaultValue").asString() : null);
+                parameters.add(parameter);
+            }
+        }
+        Object children;
+        if (job.hasNonNull("childContextNames") && job.path("targetResidingContextOnly").asBoolean(false))
+        {
+            children = List.of(job.path("childContextName").asString());
+        }
+        else
+        {
+            children = job.hasNonNull("childContextNames") ? job.path("childContextNames") : null;
+        }
+        Map<String, Object> event = new LinkedHashMap<>();
+        event.put("agentName", job.path("agentName").asString());
+        event.put("jobName", job.path("jobName").asString());
+        event.put("contextName", instance.path("name").asString());
+        event.put("contextInstanceId", instance.path("id").asString());
+        event.put("contextParameters", parameters);
+        event.put("agentUrl", agentUrl);
+        event.put("internalEventDrivenJob", job);
+        event.put("childContextNames", children);
+        return JSON.writeValueAsString(event);
     }
 
     private static void sleep(long millis)

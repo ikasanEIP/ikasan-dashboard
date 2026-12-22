@@ -158,6 +158,27 @@ class JobInstanceActionsIT
     }
 
     /**
+     * The harness's own submit over the agent's REST endpoints (SchedulerApi#submitJob, what a plan run on a real agent
+     * uses), checked on the fake agent: the command job's initiation event, built from the live instance the dashboard
+     * returns, is one the agent runs, and the dashboard takes its outcome; the scheduled job is fired now for this
+     * instance. Nobody is recorded under Manually Submitted By: that is the dashboard's own Submit Job.
+     */
+    @Test
+    void jobsSubmittedOverTheAgentsRestRun(JobPlansPage jobPlans, SchedulerApi api, FakeSchedulerAgent agent)
+    {
+        ContextInstancePage instance = start(jobPlans, api, CHAIN);
+
+        api.submitJob(instance.id(), CHAIN_1, Instances.job("okB"), org.ikasan.testharness.scheduler.PlanBundle.COMMAND);
+        waitForJob(api, instance, CHAIN_1, "okB", "COMPLETE");
+        assertThat(initiated(agent, instance)).as("only the submitted job ran").isEqualTo(List.of("okB"));
+        assertThat(agent.initiations(instance.id())).singleElement().satisfies(i -> assertThat(i)
+            .containsEntry("contextName", CHAIN).containsEntry("contextInstanceId", instance.id()));
+
+        api.submitJob(instance.id(), CHAIN_1, Instances.job("trigger"), org.ikasan.testharness.scheduler.PlanBundle.SCHEDULED);
+        agent.awaitFireNow("trigger", instance.id(), WAIT);
+    }
+
+    /**
      * A submit made while the previous submit's "Job submitted successfully!" is still on screen reaches the dashboard
      * at the first click. On a real dashboard such clicks were lost (the notification sits mid-screen for 5 s): the
      * harness waits for open notifications to close, and counts a click as delivered only when a click went out.
