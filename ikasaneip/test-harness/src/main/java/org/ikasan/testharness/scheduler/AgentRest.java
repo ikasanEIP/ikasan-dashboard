@@ -3,12 +3,20 @@ package org.ikasan.testharness.scheduler;
 import org.ikasan.testharness.support.Timeouts;
 import tools.jackson.databind.json.JsonMapper;
 
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLEngine;
+import javax.net.ssl.SSLParameters;
+import javax.net.ssl.X509ExtendedTrustManager;
+import java.net.Socket;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
+import java.security.SecureRandom;
+import java.security.cert.X509Certificate;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -21,6 +29,9 @@ import java.util.Map;
  *     <li>{@code GET /rest/scheduler/{agent}/{jobName_planName}/{instanceId}}: fire a scheduled or file job now</li>
  *     <li>{@code PUT /rest/dryRun/jobmode}: a file job's dry run, so firing it does not wait for its file</li>
  * </ul>
+ * An https agent's certificate is checked against the JVM's trust store, unless {@code run.ignoreHttpsErrors} is
+ * true: then any certificate is accepted, for any host name, by this client only (an agent whose certificate a
+ * private certificate authority signed).
  */
 public class AgentRest
 {
@@ -28,12 +39,31 @@ public class AgentRest
 
     private final String base;
     private final String authorization;
-    private final HttpClient http = HttpClient.newBuilder().connectTimeout(Timeouts.seconds(10)).build();
+    private final boolean trustAnyCertificate;
+    private final HttpClient http;
 
     /** @param url the agent's url, e.g. http://localhost:18080/scheduler-agent */
     public AgentRest(String url, String username, String password)
     {
+        this(url, username, password, false);
+    }
+
+    /**
+     * @param url                 the agent's url, e.g. https://agent-host:8443/scheduler-agent
+     * @param trustAnyCertificate accept any certificate and host name (run.ignoreHttpsErrors); false: the JVM's trust
+     */
+    public AgentRest(String url, String username, String password, boolean trustAnyCertificate)
+    {
         this.base = url.replaceAll("/$", "");
+        this.trustAnyCertificate = trustAnyCertificate;
+        HttpClient.Builder builder = HttpClient.newBuilder().connectTimeout(Timeouts.seconds(10));
+        if (trustAnyCertificate)
+        {
+            SSLParameters parameters = new SSLParameters();
+            parameters.setEndpointIdentificationAlgorithm(null);
+            builder.sslContext(trustingAnyCertificate()).sslParameters(parameters);
+        }
+        this.http = builder.build();
         this.authorization = username == null || username.isBlank() ? null : "Basic " + Base64.getEncoder()
             .encodeToString((username + ":" + (password == null ? "" : password)).getBytes(StandardCharsets.UTF_8));
     }
@@ -41,6 +71,12 @@ public class AgentRest
     public String url()
     {
         return base;
+    }
+
+    /** Whether any certificate is accepted (run.ignoreHttpsErrors). */
+    public boolean trustsAnyCertificate()
+    {
+        return trustAnyCertificate;
     }
 
     /** Run a command job now: the body is a SchedulerJobInitiationEvent, as {@link SchedulerApi#initiationEvent} builds. */
@@ -90,7 +126,7 @@ public class AgentRest
         }
         catch (java.io.IOException e)
         {
-            throw new IllegalStateException(method + " " + base + path + ": the agent cannot be reached: " + e.getMessage(), e);
+            throw new IllegalStateException(method + " " + base + path + ": the agent cannot be reached: " + why(e), e);
         }
         catch (InterruptedException e)
         {
@@ -100,6 +136,43 @@ public class AgentRest
         if (res.statusCode() / 100 != 2)
         {
             throw new IllegalStateException(method + " " + base + path + " failed: HTTP " + res.statusCode() + " " + res.body());
+        }
+    }
+
+    /** An exception's message, or its class when it has none (a ConnectException's is null). */
+    static String why(Throwable e)
+    {
+        return e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+    }
+
+    /**
+     * A TLS context whose trust manager accepts every certificate. It is an X509ExtendedTrustManager, so JSSE does not
+     * wrap it with its own host name check, as it does a plain X509TrustManager.
+     */
+    private static SSLContext trustingAnyCertificate()
+    {
+        X509ExtendedTrustManager any = new X509ExtendedTrustManager()
+        {
+            @Override public void checkClientTrusted(X509Certificate[] chain, String authType, Socket socket) { }
+            @Override public void checkServerTrusted(X509Certificate[] chain, String authType, Socket socket) { }
+            @Override public void checkClientTrusted(X509Certificate[] chain, String authType, SSLEngine engine) { }
+            @Override public void checkServerTrusted(X509Certificate[] chain, String authType, SSLEngine engine) { }
+            @Override public void checkClientTrusted(X509Certificate[] chain, String authType) { }
+            @Override public void checkServerTrusted(X509Certificate[] chain, String authType) { }
+            @Override public X509Certificate[] getAcceptedIssuers()
+            {
+                return new X509Certificate[0];
+            }
+        };
+        try
+        {
+            SSLContext context = SSLContext.getInstance("TLS");
+            context.init(null, new javax.net.ssl.TrustManager[]{any}, new SecureRandom());
+            return context;
+        }
+        catch (GeneralSecurityException e)
+        {
+            throw new IllegalStateException("cannot make a TLS context that accepts any certificate", e);
         }
     }
 

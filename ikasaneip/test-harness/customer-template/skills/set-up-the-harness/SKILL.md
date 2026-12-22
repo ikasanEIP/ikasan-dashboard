@@ -81,7 +81,7 @@ For `compose-*` go to step 6.
    - **Does each agent accept the dashboard's REST user?** A job plan run submits jobs by calling the agent's REST endpoints itself, as the dashboard does, with the dashboard's REST user unless told otherwise. If the agents have a user of their own (`rest.module.username` in the dashboard's settings is not the REST user), `scheduler.agentRestUsername` goes in the list for config/harness.yaml and its password as `HARNESS_SCHEDULER_AGENTRESTPASSWORD` in the list for the environment (or `scheduler.agentRestPassword: ENC(...)`).
 7. **HTTPS with their own certificate authority?** Then:
    - the harness's own calls need it in a Java trust store, given to Maven: `MAVEN_OPTS="-Djavax.net.ssl.trustStore=<file> -Djavax.net.ssl.trustStorePassword=..."`, in the list for the environment;
-   - the browser needs it installed where the machine's browsers trust it, or `run.ignoreHttpsErrors: true`, which makes the browser accept the dashboard's certificate unchecked. Say that; let them choose.
+   - the browser needs it installed where the machine's browsers trust it, or `run.ignoreHttpsErrors: true`, which makes the browser accept the dashboard's certificate unchecked, and the harness's calls to the agents' REST accept theirs. Say that; let them choose.
 
 Then step 5 (their datastore).
 

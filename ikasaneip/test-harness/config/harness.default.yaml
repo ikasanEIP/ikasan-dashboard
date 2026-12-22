@@ -224,7 +224,8 @@ run:
   # Override with HARNESS_RUN_TIMEOUT_SCALE=4 or -Dharness.run.timeoutScale=4.
   timeoutScale: 0
   # let the browser accept a dashboard certificate it cannot check, e.g. one signed by a private certificate
-  # authority. The harness's own REST calls use the JVM's trust store (-Djavax.net.ssl.trustStore=...).
+  # authority, and the harness's calls to a scheduler agent's REST (submitting jobs) accept any agent certificate and
+  # host name. The harness's other REST calls (the dashboard's) use the JVM's trust store (-Djavax.net.ssl.trustStore=...).
   ignoreHttpsErrors: false
   # how long a job plan run (JobPlanRunIT) waits for an instance or its jobs to reach a status: each expect, and a
   # new instance becoming WAITING. Not multiplied by timeoutScale. Override with HARNESS_RUN_PLAN_RUN_TIMEOUT_SECONDS.
