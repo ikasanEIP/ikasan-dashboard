@@ -109,6 +109,7 @@ Do not ask about these, and do not write them, unless the person raises them. If
 | Setting | Why it is left |
 |---|---|
 | `compose.enabled`, `compose.store`, `dashboardProcess.enabled`, `seed.enabled`, `seed.preserveTypes`, `scheduler.planAgents`, `scheduler.realAgentUrl`, `scheduler.agentRestUrl` | the environment sets them (step 2): without Docker, each agent is called on the url it registered |
+| `scheduler.agentRetrySeconds` | how long a call to an agent that cannot be reached is tried again, every 3 s (120 s, not scaled); raise it if an agent takes longer to take connections after it starts |
 | `scheduler.submitVia` | how a plan run submits a job by hand on a real agent: `rest`, the agent's REST endpoints as the dashboard's Submit Job calls them; `ui` clicks Submit Job instead |
 | `compose.file`, `compose.project`, `compose.teardown`, `compose.dashboardJar`, `dashboardProcess.dashboardJar` | the harness's own stack; `pom.xml` passes the jar (step 3) |
 | `dashboardProcess.log` | where the local dashboard's output goes (`target/`) |

@@ -117,7 +117,8 @@ public final class HarnessSession implements AutoCloseable
                 // the agent registers itself (with its flows) on start; wait for that rather than overwrite it
                 // plans uploaded as they are (planAgents: keep) need every agent they name
                 java.util.Set<String> agents = org.ikasan.testharness.scheduler.PlanBundle.agentsNeeded(scheduler);
-                if (!config.compose().enabled() && !skipBaseline && config.seed().enabled())
+                boolean restarted = !config.compose().enabled() && !skipBaseline && config.seed().enabled();
+                if (restarted)
                 {
                     // an installed agent (remote-*): the wipe removed its registration, and it registers on start
                     org.ikasan.testharness.support.RestartCommand.restartAgent(config,
@@ -127,6 +128,10 @@ public final class HarnessSession implements AutoCloseable
                     Timeouts.of(java.time.Duration.ofSeconds(Math.max(120, config.dashboard().restartTimeoutSeconds()))));
                 logger.info("real scheduler agents {} registered{}", agents,
                     scheduler.realAgentUrl().isBlank() ? "" : " at " + scheduler.realAgentUrl());
+                if (restarted)
+                {
+                    awaitAgentsAnswer(config, agents, agentRest(config, schedulerApi));
+                }
             }
         }
 
@@ -326,8 +331,24 @@ public final class HarnessSession implements AutoCloseable
                         + " scheduler.agentRestUrl is empty: the harness does not know where to reach it");
                 }
             }
-            return new org.ikasan.testharness.scheduler.AgentRest(url, user, password, config.run().ignoreHttpsErrors());
+            return new org.ikasan.testharness.scheduler.AgentRest(url, user, password, config.run().ignoreHttpsErrors(),
+                s.agentRetry());
         };
+    }
+
+    /** How often a restarted agent's url is asked whether it answers, and how long after it first does to go on. */
+    static final java.time.Duration ANSWER_EVERY = java.time.Duration.ofSeconds(2);
+    static final java.time.Duration ANSWER_SETTLE = java.time.Duration.ofSeconds(5);
+
+    /**
+     * After a restart, an agent registers with the dashboard some seconds before its REST takes connections: wait
+     * until each agent's url (as plan runs call it) answers, within the restart timeout (dashboard.restartTimeoutSeconds).
+     */
+    static void awaitAgentsAnswer(HarnessConfig config, java.util.Collection<String> agents,
+                                  java.util.function.Function<String, org.ikasan.testharness.scheduler.AgentRest> rest)
+    {
+        java.time.Duration timeout = Timeouts.seconds(config.dashboard().restartTimeoutSeconds());
+        agents.forEach(agent -> rest.apply(agent).awaitAnswering(timeout, ANSWER_EVERY, ANSWER_SETTLE));
     }
 
     private static boolean blank(String s)
