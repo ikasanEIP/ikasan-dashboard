@@ -30,7 +30,8 @@ import java.util.Map;
  * (JobInitiationServiceImpl, with HTTP Basic auth as ModuleRestService sends it):
  * <ul>
  *     <li>{@code PUT /rest/schedulerJobInitiation}: run a command job now (a SchedulerJobInitiationEvent)</li>
- *     <li>{@code GET /rest/scheduler/{agent}/{jobName_planName}/{instanceId}}: fire a scheduled or file job now</li>
+ *     <li>{@code GET /rest/scheduler/{agent}/{jobName_planName}/{instanceId}}: fire a scheduled or file job now (the
+ *     plan is the top-level plan, whatever child plan the job is in)</li>
  *     <li>{@code PUT /rest/dryRun/jobmode}: a file job's dry run, so firing it does not wait for its file</li>
  * </ul>
  * An https agent's certificate is checked against the JVM's trust store, unless {@code run.ignoreHttpsErrors} is
@@ -173,14 +174,15 @@ public class AgentRest
      * Fire a scheduled or file job now, for one instance.
      *
      * @param agentName the agent's module name
-     * @param flowName  the job's flow on the agent: {@code jobName_planName} (SchedulerJob#getAggregateJobName)
+     * @param flowName  the job's flow on the agent: {@code jobName_<top-level plan name>}, as the agent registers it
+     *                  (SchedulerJob#getAggregateJobName of the uploaded plan), whatever child plan the job is in
      */
     public void fireNow(String agentName, String flowName, String contextInstanceId)
     {
         send("GET", "/rest/scheduler/" + enc(agentName) + "/" + enc(flowName) + "/" + enc(contextInstanceId), null);
     }
 
-    /** Set a file job's dry run mode (by its flow name, as {@link #fireNow}). */
+    /** Set a file job's dry run mode, by its flow name: {@code jobName_<top-level plan name>}, as {@link #fireNow}. */
     public void dryRun(String flowName, boolean dryRun)
     {
         Map<String, Object> dto = new LinkedHashMap<>();

@@ -323,8 +323,7 @@ public class SchedulerApi
         String agentName = job.path("agentName").asString();
         AgentRest agent = agents.apply(agentName);
         String jobName = job.path("jobName").asString();
-        String planName = job.hasNonNull("contextName") ? job.path("contextName").asString() : instance.path("name").asString();
-        String flow = jobName + "_" + planName;
+        String flow = flowName(instance, job);
         logger.info("submitting {} job {}/{} of instance {} to agent {} at {}", type, childContextName, jobName,
             contextInstanceId, agentName, agent.url());
         switch (type)
@@ -352,6 +351,19 @@ public class SchedulerApi
             default -> throw new IllegalArgumentException("a " + type + " job cannot be submitted to an agent: "
                 + childContextName + "/" + jobName);
         }
+    }
+
+    /**
+     * A scheduled or file job's flow on its agent: {@code jobName_<top-level plan name>}. The agent registers each
+     * such job's flow under the plan's name (SchedulerJob#getAggregateJobName, as the plan was uploaded), whatever
+     * child plans the job is in. The job's own {@code contextName} is not used: on the live instance the dashboard's
+     * Hold All, Release All, Disable All and Enable All on a child plan set it to the child plan's name.
+     */
+    static String flowName(JsonNode instance, JsonNode job)
+    {
+        String plan = instance.hasNonNull("name") && !instance.path("name").asString().isBlank()
+            ? instance.path("name").asString() : job.path("contextName").asString();
+        return job.path("jobName").asString() + "_" + plan;
     }
 
     /**
@@ -440,7 +452,14 @@ public class SchedulerApi
         event.put("contextInstanceId", instance.path("id").asString());
         event.put("contextParameters", parameters);
         event.put("agentUrl", agentUrl);
-        event.put("internalEventDrivenJob", job);
+        // the job as it is, but with the plan's name as its contextName: after a Hold All on its child plan, the live
+        // instance has the child plan's name there (see flowName)
+        JsonNode sent = job;
+        if (instance.hasNonNull("name") && job instanceof tools.jackson.databind.node.ObjectNode object)
+        {
+            sent = object.deepCopy().put("contextName", instance.path("name").asString());
+        }
+        event.put("internalEventDrivenJob", sent);
         event.put("childContextNames", children);
         return JSON.writeValueAsString(event);
     }
