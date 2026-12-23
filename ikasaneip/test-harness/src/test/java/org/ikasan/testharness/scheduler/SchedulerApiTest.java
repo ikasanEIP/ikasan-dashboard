@@ -4,6 +4,9 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.net.ServerSocket;
+import java.time.Duration;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -81,5 +84,100 @@ class SchedulerApiTest
     {
         assertThatThrownBy(() -> new SchedulerApi(null).submitJob("inst-1", "PLAN-1", "agent-a-load", PlanBundle.COMMAND))
             .hasMessageContaining("no way to reach the agents");
+    }
+
+    /**
+     * A live instance after Hold All on its child plan PLAN-1: the dashboard has put the child plan's name in the
+     * contextName of that plan's jobs (SchedulerJobInstanceServiceImpl enriches the child plan's jobs as if it were
+     * the top-level plan). PLAN-2's jobs still have the plan's name.
+     */
+    private static final String HELD = """
+        {"id": "inst-1", "name": "PLAN",
+         "contexts": [
+           {"name": "PLAN-1",
+            "scheduledJobs": [
+              {"agentName": "agent-a", "jobName": "trigger", "identifier": "agent-a-trigger", "contextName": "PLAN-1",
+               "childContextName": "PLAN-1"},
+              {"agentName": "agent-a", "jobName": "watch", "identifier": "agent-a-watch", "contextName": "PLAN-1",
+               "childContextName": "PLAN-1"},
+              {"agentName": "agent-a", "jobName": "load", "identifier": "agent-a-load", "contextName": "PLAN-1",
+               "childContextName": "PLAN-1", "commandLine": "echo load"}]},
+           {"name": "PLAN-2",
+            "scheduledJobs": [
+              {"agentName": "agent-a", "jobName": "trigger", "identifier": "agent-a-trigger", "contextName": "PLAN",
+               "childContextName": "PLAN-2"}]}]}
+        """;
+
+    /** The agent registers a scheduled or file job's flow as jobName_<top-level plan>, whatever child plan it is in. */
+    @Test
+    void aJobsFlowIsNamedAfterTheTopLevelPlanEvenAfterHoldAll()
+    {
+        JsonNode instance = JSON.readTree(HELD);
+
+        assertThat(SchedulerApi.flowName(instance, SchedulerApi.job(instance, "PLAN-1", "agent-a-trigger")))
+            .as("held: the job's contextName is PLAN-1").isEqualTo("trigger_PLAN");
+        assertThat(SchedulerApi.flowName(instance, SchedulerApi.job(instance, "PLAN-2", "agent-a-trigger")))
+            .isEqualTo("trigger_PLAN");
+        assertThat(SchedulerApi.flowName(instance, SchedulerApi.job(JSON.readTree(INSTANCE), "PLAN-1-A", "agent-a-load")))
+            .as("nested child plan").isEqualTo("load_PLAN");
+        assertThat(SchedulerApi.flowName(JSON.readTree("{\"id\": \"inst-1\"}"),
+            JSON.readTree("{\"jobName\": \"trigger\", \"contextName\": \"PLAN\"}")))
+            .as("only an instance without a name falls back to the job's").isEqualTo("trigger_PLAN");
+    }
+
+    /** A command job's event names the top-level plan, in the event and in the job it carries. */
+    @Test
+    void theInitiationEventAfterHoldAllNamesTheTopLevelPlan()
+    {
+        JsonNode instance = JSON.readTree(HELD);
+        JsonNode job = SchedulerApi.job(instance, "PLAN-1", "agent-a-load");
+
+        JsonNode event = JSON.readTree(SchedulerApi.initiationEvent(instance, job, "http://agent-a:8080/scheduler-agent"));
+        assertThat(event.path("contextName").asString()).isEqualTo("PLAN");
+        assertThat(event.path("internalEventDrivenJob").path("contextName").asString()).isEqualTo("PLAN");
+        assertThat(event.path("internalEventDrivenJob").path("childContextName").asString()).isEqualTo("PLAN-1");
+        assertThat(event.path("internalEventDrivenJob").path("commandLine").asString()).isEqualTo("echo load");
+        assertThat(job.path("contextName").asString()).as("the live instance read is not changed").isEqualTo("PLAN-1");
+    }
+
+    /** submitJob end to end, on the fake agent: the held instance's scheduled and file jobs fire the plan's flows. */
+    @Test
+    void submittingAJobOfAHeldChildPlanFiresThePlansFlow() throws Exception
+    {
+        int port;
+        try (ServerSocket socket = new ServerSocket(0))
+        {
+            port = socket.getLocalPort();
+        }
+        String url = "http://localhost:" + port + "/scheduler-agent";
+        SchedulerApi api = new SchedulerApi(null)
+        {
+            @Override
+            public JsonNode context(String contextInstanceId)
+            {
+                return JSON.readTree(HELD);
+            }
+
+            @Override
+            public String registeredUrl(String name)
+            {
+                return url;
+            }
+        };
+        try (FakeSchedulerAgent agent = new FakeSchedulerAgent("agent-a", port, "admin", "admin", null).start())
+        {
+            api.reachAgents(name -> new AgentRest(url, "admin", "admin"));
+
+            api.submitJob("inst-1", "PLAN-1", "agent-a-trigger", PlanBundle.SCHEDULED);
+            assertThat(agent.calls("GET", "/rest/scheduler/agent-a/trigger_PLAN/inst-1")).hasSize(1);
+
+            api.submitJob("inst-1", "PLAN-1", "agent-a-watch", PlanBundle.FILE);
+            assertThat(agent.calls("PUT", "/rest/dryRun/jobmode")).first()
+                .satisfies(c -> assertThat(c.body()).contains("\"jobName\":\"watch_PLAN\"").contains("\"isDryRun\":true"));
+            assertThat(agent.calls("GET", "/rest/scheduler/agent-a/watch_PLAN/inst-1")).hasSize(1);
+
+            assertThat(agent.calls()).as("no flow named after the child plan")
+                .noneSatisfy(c -> assertThat(c.path() + " " + c.body()).contains("_PLAN-1"));
+        }
     }
 }
