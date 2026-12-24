@@ -234,13 +234,18 @@ public record HarnessConfig(
      * @param agentRetrySeconds how long a call to an agent's REST that cannot reach it (refused, timed out, reset) is
      *                      tried again, every 3 s, before it fails: an agent refuses for some seconds after it has
      *                      registered. Not multiplied by run.timeoutScale; 0 = not tried again
+     * @param disablePlansWhenDone whether the job plans the run's tests used (uploaded, or found already uploaded) are
+     *                      disabled once every test has finished, so that none goes on starting instances and running
+     *                      jobs on the dashboard and its agents after the run. A plan a test finds disabled is enabled
+     *                      again first. Not done when the run tears its docker stack down (nothing is left running)
      */
     public record Scheduler(String agent, String agentName, int fakeAgentPort, String fakeAgentHost,
                             String realAgentUrl, String realAgentJar, String fakeOutcomes, boolean checkEveryPlan,
                             String planAgents, List<String> agentRestartCommand, String agentStopCommand,
                             String agentStartCommand, String agentStatusCommand, String agentRunningPattern,
                             Map<String, String> agents, String submitVia, String agentRestUrl,
-                            String agentRestUsername, String agentRestPassword, int agentRetrySeconds)
+                            String agentRestUsername, String agentRestPassword, int agentRetrySeconds,
+                            boolean disablePlansWhenDone)
     {
         /** How long an agent's REST that cannot be reached is tried again (agentRetrySeconds, not scaled). */
         public java.time.Duration agentRetry()

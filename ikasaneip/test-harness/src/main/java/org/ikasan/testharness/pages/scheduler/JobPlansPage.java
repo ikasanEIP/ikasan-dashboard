@@ -64,6 +64,7 @@ public class JobPlansPage
         org.ikasan.testharness.config.HarnessConfig.Scheduler scheduler =
             org.ikasan.testharness.junit.HarnessSession.current().config().scheduler();
         upload(JobPlans.zip(plan, scheduler), "Successfully provisioned context!");
+        org.ikasan.testharness.junit.HarnessSession.current().usedPlan(plan);
         grid().waitForText(plan);
     }
 
@@ -95,13 +96,42 @@ public class JobPlansPage
         return Vaadin.dialog(page, "Upload Job Plan");
     }
 
-    /** Upload the fixture unless a plan of that name already exists. */
+    /**
+     * Upload the fixture unless a plan of that name already exists. The plan is recorded as used by the run, which
+     * disables it once every test has finished (scheduler.disablePlansWhenDone); the first time a run finds it
+     * already uploaded and disabled (an earlier run, on a dashboard that keeps its data, disabled it), it is enabled
+     * again, as it was when it was uploaded.
+     */
     public void ensureUploaded(String plan, SchedulerApi api)
     {
+        org.ikasan.testharness.junit.HarnessSession session = org.ikasan.testharness.junit.HarnessSession.current();
         if (!api.planExists(plan))
         {
             upload(plan);
         }
+        else if (session.config().scheduler().disablePlansWhenDone() && session.firstUseOfPlan(plan) && !isEnabled(plan))
+        {
+            org.slf4j.LoggerFactory.getLogger(JobPlansPage.class)
+                .info("enabling job plan {} again: it was disabled when an earlier run had finished with it", plan);
+            setEnabled(plan, true);
+        }
+        session.usedPlan(plan);
+    }
+
+    /**
+     * Is the plan enabled? The grid's button of the plan's state is the one that cannot be clicked: Enabled for an
+     * enabled plan, Disabled for a disabled one. A user who may not change it can click neither, and is not told.
+     */
+    public boolean isEnabled(String plan)
+    {
+        boolean enabledClickable = grid().inRowWithCell(plan, "vaadin-button", "Enabled").isEnabled();
+        boolean disabledClickable = grid().inRowWithCell(plan, "vaadin-button", "Disabled").isEnabled();
+        if (enabledClickable == disabledClickable)
+        {
+            throw new IllegalStateException("cannot tell whether job plan " + plan + " is enabled: its Enabled and"
+                + " Disabled buttons can " + (enabledClickable ? "both" : "neither") + " be clicked");
+        }
+        return disabledClickable;
     }
 
     /**
