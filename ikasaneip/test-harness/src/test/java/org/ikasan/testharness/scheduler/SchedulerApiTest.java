@@ -180,4 +180,16 @@ class SchedulerApiTest
                 .noneSatisfy(c -> assertThat(c.path() + " " + c.body()).contains("_PLAN-1"));
         }
     }
+    /** A plan run scenario's instance has finished (JobPlanRunIT goes on) once it is ENDED or COMPLETE, or gone. */
+    @Test
+    void anInstanceHasFinishedOnceEndedCompleteOrNoLongerLive()
+    {
+        assertThat(SchedulerApi.finished(java.util.Optional.empty())).as("no longer live").isTrue();
+        assertThat(SchedulerApi.finished(java.util.Optional.of("ENDED"))).isTrue();
+        assertThat(SchedulerApi.finished(java.util.Optional.of("COMPLETE"))).isTrue();
+        for (String going : java.util.List.of("WAITING", "RUNNING", "ERROR", "ON_HOLD"))
+        {
+            assertThat(SchedulerApi.finished(java.util.Optional.of(going))).as(going).isFalse();
+        }
+    }
 }

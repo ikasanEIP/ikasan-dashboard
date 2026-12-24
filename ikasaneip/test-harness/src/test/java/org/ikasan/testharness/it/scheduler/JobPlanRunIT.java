@@ -112,6 +112,32 @@ class JobPlanRunIT
         finally
         {
             end(instance, api);
+            if (agent == null)
+            {
+                settle(instance.id(), api, session);
+            }
+        }
+    }
+
+    /**
+     * On a real agent, before the next scenario: wait until this scenario's instance has finished (ENDED or COMPLETE,
+     * or no longer live), up to run.planRunTimeoutSeconds, then scheduler.settleSeconds more, so that its backlog on a
+     * busy dashboard or agent does not land on the next scenario. An instance still going at the end is logged, not
+     * failed: the scenario's own checks have decided it.
+     */
+    private static void settle(String instanceId, SchedulerApi api, HarnessSession session)
+    {
+        java.time.Duration timeout = session.config().run().planRunTimeout();
+        if (!api.awaitInstanceFinished(instanceId, timeout))
+        {
+            System.err.println("[harness] WARN instance " + instanceId + " had not finished " + timeout
+                + " after its scenario (last status: " + api.instanceStatus(instanceId).orElse("<not live>")
+                + "); going on with the next scenario");
+        }
+        java.time.Duration settle = session.config().scheduler().settle();
+        if (!settle.isZero())
+        {
+            Instances.sleep(settle.toMillis());
         }
     }
 

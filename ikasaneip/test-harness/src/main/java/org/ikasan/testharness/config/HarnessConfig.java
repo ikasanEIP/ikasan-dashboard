@@ -238,6 +238,9 @@ public record HarnessConfig(
      *                      disabled once every test has finished, so that none goes on starting instances and running
      *                      jobs on the dashboard and its agents after the run. A plan a test finds disabled is enabled
      *                      again first. Not done when the run tears its docker stack down (nothing is left running)
+     * @param settleSeconds real mode: after each JobPlanRunIT scenario, once its instance has ended, how long to wait
+     *                      before the next one, so the dashboard and agent catch up with one scenario's work before
+     *                      the next starts. Not multiplied by run.timeoutScale; 0 = no wait
      */
     public record Scheduler(String agent, String agentName, int fakeAgentPort, String fakeAgentHost,
                             String realAgentUrl, String realAgentJar, String fakeOutcomes, boolean checkEveryPlan,
@@ -245,8 +248,14 @@ public record HarnessConfig(
                             String agentStartCommand, String agentStatusCommand, String agentRunningPattern,
                             Map<String, String> agents, String submitVia, String agentRestUrl,
                             String agentRestUsername, String agentRestPassword, int agentRetrySeconds,
-                            boolean disablePlansWhenDone)
+                            boolean disablePlansWhenDone, int settleSeconds)
     {
+        /** How long to wait after a scenario's instance has ended on a real agent (settleSeconds, not scaled). */
+        public java.time.Duration settle()
+        {
+            return java.time.Duration.ofSeconds(Math.max(0, settleSeconds));
+        }
+
         /** How long an agent's REST that cannot be reached is tried again (agentRetrySeconds, not scaled). */
         public java.time.Duration agentRetry()
         {

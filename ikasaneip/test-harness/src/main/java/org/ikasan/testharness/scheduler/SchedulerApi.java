@@ -250,6 +250,33 @@ public class SchedulerApi
             .orElse("ENDED"), status, "instance " + contextInstanceId, timeout);
     }
 
+    /** Has an instance with this live status finished: ENDED or COMPLETE, or no longer live (empty)? */
+    public static boolean finished(Optional<String> liveStatus)
+    {
+        return liveStatus.map(s -> "ENDED".equals(s) || "COMPLETE".equals(s)).orElse(true);
+    }
+
+    /**
+     * Wait until the instance has finished ({@link #finished}), polling every 250 ms. Returns whether it did within
+     * the timeout, and does not fail when it did not: the caller decides.
+     */
+    public boolean awaitInstanceFinished(String contextInstanceId, Duration timeout)
+    {
+        long deadline = System.nanoTime() + timeout.toNanos();
+        while (true)
+        {
+            if (finished(instanceStatus(contextInstanceId)))
+            {
+                return true;
+            }
+            if (System.nanoTime() >= deadline)
+            {
+                return false;
+            }
+            sleep(250);
+        }
+    }
+
     private static void waitFor(Supplier<String> current, String wanted, String what, Duration timeout)
     {
         long deadline = System.nanoTime() + timeout.toNanos();

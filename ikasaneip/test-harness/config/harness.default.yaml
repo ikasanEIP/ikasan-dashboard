@@ -205,6 +205,12 @@ scheduler:
   # earlier run) enables it again first. Not done when the run tears its docker stack down (compose.teardown).
   # false = leave them as the tests left them. Override with HARNESS_SCHEDULER_DISABLE_PLANS_WHEN_DONE.
   disablePlansWhenDone: true
+  # real mode: after each job plan run scenario (JobPlanRunIT), the harness waits until the instance it started has
+  # ended (ENDED or COMPLETE, or no longer live), up to run.planRunTimeoutSeconds, so one scenario's work does not land
+  # on the next. Then it waits this many seconds more before the next scenario, for a dashboard or agent that is still
+  # catching up (on a loaded remote dashboard, say). Not multiplied by run.timeoutScale; 0 = no extra wait.
+  # Override with HARNESS_SCHEDULER_SETTLE_SECONDS.
+  settleSeconds: 0
 
 expectations:
   # directories searched (in order, later wins) for expectation files;

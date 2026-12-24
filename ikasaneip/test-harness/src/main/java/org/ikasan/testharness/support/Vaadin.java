@@ -27,11 +27,61 @@ public final class Vaadin
             }""");
     }
 
-    /** Navigate to a dashboard route (relative to the base url) and wait for the UI to settle. */
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(Vaadin.class);
+
+    /**
+     * Navigate to a dashboard route (relative to the base url) and wait for the UI to settle. The navigation waits
+     * only for the response to be committed, not for the page's "load" event: a busy dashboard (straight after a large
+     * plan run on remote-solr) held "load" back for over 120 s, while the page was usable long before. Readiness is
+     * Vaadin's own ({@link #waitForVaadin}: its client has started and has no round trip in flight), within the normal
+     * timeout. When that times out the page is loaded once more, with a WARN naming the time spent, and only a second
+     * time out fails.
+     */
     public static void gotoRoute(Page page, String route)
     {
-        page.navigate(route.startsWith("/") ? route : "/" + route);
-        waitForVaadin(page);
+        String path = route.startsWith("/") ? route : "/" + route;
+        Page.NavigateOptions commit = new Page.NavigateOptions()
+            .setWaitUntil(com.microsoft.playwright.options.WaitUntilState.COMMIT);
+        withOneReload(path,
+            () -> page.navigate(path, commit),
+            () -> page.navigate(path, commit),
+            () -> waitForVaadin(page));
+    }
+
+    /**
+     * Load a page and wait until it is ready; if either times out (a Playwright {@link
+     * com.microsoft.playwright.TimeoutError}), log a WARN with the time spent, load it again once and wait again.
+     * Any other failure, and a second time out, is thrown (the first time out is added to it as suppressed).
+     */
+    static void withOneReload(String what, Runnable load, Runnable reload, Runnable ready)
+    {
+        long start = System.nanoTime();
+        try
+        {
+            load.run();
+            ready.run();
+            return;
+        }
+        catch (com.microsoft.playwright.TimeoutError first)
+        {
+            LOG.warn("{} was not ready after {} s; loading it again once: {}", what,
+                (System.nanoTime() - start) / 1_000_000_000L, firstLine(first.getMessage()));
+            try
+            {
+                reload.run();
+                ready.run();
+            }
+            catch (RuntimeException again)
+            {
+                again.addSuppressed(first);
+                throw again;
+            }
+        }
+    }
+
+    private static String firstLine(String message)
+    {
+        return message == null ? "" : message.lines().findFirst().orElse("");
     }
 
     /**
