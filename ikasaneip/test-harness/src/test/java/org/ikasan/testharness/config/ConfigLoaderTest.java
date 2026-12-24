@@ -115,6 +115,9 @@ class ConfigLoaderTest
         assertThat(config.scheduler().disablePlansWhenDone()).as("plans the run used are disabled at its end").isTrue();
         assertThat(ConfigLoader.load(Map.of("HARNESS_SCHEDULER_DISABLE_PLANS_WHEN_DONE", "false"), new Properties())
             .scheduler().disablePlansWhenDone()).isFalse();
+        assertThat(config.scheduler().settle()).as("no extra wait between plan run scenarios").isZero();
+        assertThat(ConfigLoader.load(Map.of("HARNESS_SCHEDULER_SETTLE_SECONDS", "10", "HARNESS_RUN_TIMEOUT_SCALE", "3"),
+            new Properties()).scheduler().settle()).as("not scaled").isEqualTo(java.time.Duration.ofSeconds(10));
 
         HarnessConfig ui = ConfigLoader.load(Map.of("HARNESS_SCHEDULER_SUBMIT_VIA", "ui",
             "HARNESS_SCHEDULER_AGENT_REST_URL", "http://agent-host:9000/scheduler-agent"), new Properties());
@@ -160,7 +163,7 @@ class ConfigLoaderTest
             s.realAgentJar(), s.fakeOutcomes(), s.checkEveryPlan(), s.planAgents(), s.agentRestartCommand(),
             s.agentStopCommand(), s.agentStartCommand(), s.agentStatusCommand(), s.agentRunningPattern(), agents,
             s.submitVia(), s.agentRestUrl(), s.agentRestUsername(), s.agentRestPassword(), s.agentRetrySeconds(),
-            s.disablePlansWhenDone());
+            s.disablePlansWhenDone(), s.settleSeconds());
     }
 
     /** Restart commands are lists: in the environment, comma separated. */
