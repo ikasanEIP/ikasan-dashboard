@@ -43,6 +43,8 @@ public final class HarnessSession implements AutoCloseable
     private final FakeSchedulerAgent fakeAgent;
     private String storeVersion;
     private final Map<String, String> personaStates = new java.util.HashMap<>();
+    /** The job plans the run's tests used, disabled at its end (scheduler.disablePlansWhenDone). */
+    private final java.util.Set<String> plansUsed = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private org.ikasan.testharness.support.Personas.Definitions personas;
 
     /** @param env the harness environment (e.g. compose-solr), or null for the process's (HARNESS_ENV, ...) */
@@ -373,9 +375,100 @@ public final class HarnessSession implements AutoCloseable
         return java.util.Optional.ofNullable(fakeAgent);
     }
 
+    /** Record that a test uses the job plan (uploaded it, or found it uploaded): see {@link #plansToDisable}. */
+    public void usedPlan(String plan)
+    {
+        plansUsed.add(plan);
+    }
+
+    /** Has no test of this run used the plan yet? */
+    public boolean firstUseOfPlan(String plan)
+    {
+        return !plansUsed.contains(plan);
+    }
+
+    /**
+     * The plans to disable once every test has finished (scheduler.disablePlansWhenDone): those the tests used, in
+     * name order. None when the setting is off, or when the run tears its docker stack down (nothing is left running).
+     */
+    static java.util.List<String> plansToDisable(HarnessConfig config, java.util.Collection<String> used)
+    {
+        if (!config.scheduler().disablePlansWhenDone() || (config.compose().enabled() && config.compose().teardown()))
+        {
+            return java.util.List.of();
+        }
+        return used.stream().distinct().sorted().toList();
+    }
+
+    /**
+     * Disable, on the Job Plans tab, each plan the run used that still exists and is enabled: a disabled plan starts
+     * no instances, and the dashboard ends its live ones and removes its jobs from the agents. Done before the fake
+     * agent stops, since the dashboard tells the agents. A plan that cannot be disabled is named in a WARN line; the
+     * run's result is not changed.
+     */
+    private void disableUsedPlans()
+    {
+        java.util.List<String> plans = plansToDisable(config, plansUsed);
+        if (plans.isEmpty())
+        {
+            return;
+        }
+        String health = org.ikasan.testharness.support.DashboardApi.health(config);
+        if (!org.ikasan.testharness.support.DashboardApi.UP.equals(health))
+        {
+            logger.warn("job plans {} are left as the tests left them: the dashboard is not up ({})", plans, health);
+            return;
+        }
+        java.util.List<String> disabled = new java.util.ArrayList<>();
+        java.util.List<String> failed = new java.util.ArrayList<>();
+        try (BrowserContext context = newContext(authenticatedState))
+        {
+            org.ikasan.testharness.pages.scheduler.JobPlansPage jobPlans =
+                new org.ikasan.testharness.pages.scheduler.JobPlansPage(context.newPage()).open();
+            for (String plan : plans)
+            {
+                try
+                {
+                    if (!schedulerApi.planExists(plan) || !jobPlans.isEnabled(plan))
+                    {
+                        continue;
+                    }
+                    jobPlans.setEnabled(plan, false);
+                    jobPlans.refresh();
+                    if (jobPlans.isEnabled(plan))
+                    {
+                        throw new IllegalStateException("it is still enabled after Disabled was confirmed");
+                    }
+                    disabled.add(plan);
+                }
+                catch (RuntimeException | AssertionError e)
+                {
+                    failed.add(plan);
+                    logger.warn("could not disable job plan {}: {}", plan, e.toString());
+                    jobPlans.open();
+                }
+            }
+        }
+        catch (RuntimeException e)
+        {
+            logger.warn("could not disable the job plans {} the run used: {}", plans, e.toString());
+            return;
+        }
+        logger.info("every test has finished: disabled job plans {} (scheduler.disablePlansWhenDone){}", disabled,
+            failed.isEmpty() ? "" : "; could not disable " + failed);
+    }
+
     @Override
     public void close()
     {
+        try
+        {
+            disableUsedPlans();
+        }
+        catch (RuntimeException e)
+        {
+            logger.warn("could not disable the job plans the run used: {}", e.toString());
+        }
         current = null;
         try
         {

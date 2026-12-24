@@ -199,6 +199,12 @@ scheduler:
   # registered with the dashboard. A call the agent answered, whatever its status, is not tried again.
   # Not multiplied by run.timeoutScale; 0 = no retry. Override with HARNESS_SCHEDULER_AGENT_RETRY_SECONDS.
   agentRetrySeconds: 120
+  # once every test of the run has finished, disable the job plans its tests used (uploaded, or found uploaded), so
+  # that none goes on starting instances and running jobs on the dashboard and its agents after the run. Disabling a
+  # plan ends its live instances and removes its jobs from the agents. A test that finds a plan disabled (by an
+  # earlier run) enables it again first. Not done when the run tears its docker stack down (compose.teardown).
+  # false = leave them as the tests left them. Override with HARNESS_SCHEDULER_DISABLE_PLANS_WHEN_DONE.
+  disablePlansWhenDone: true
 
 expectations:
   # directories searched (in order, later wins) for expectation files;
