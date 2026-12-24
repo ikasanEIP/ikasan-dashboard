@@ -235,6 +235,16 @@ run:
   # how long a job plan run (JobPlanRunIT) waits for an instance or its jobs to reach a status: each expect, and a
   # new instance becoming WAITING. Not multiplied by timeoutScale. Override with HARNESS_RUN_PLAN_RUN_TIMEOUT_SECONDS.
   planRunTimeoutSeconds: 180
+  # true: a test or scenario that cannot run here is reported as skipped (Surefire, Failsafe, Reporting Labs).
+  # false: it is left out of the run, with one INFO line per test or scenario saying why, and a total:
+  #   - scenarios with skip:, and job plan run scenarios that need the fake agent when it is not running (those that
+  #     decide outcomes: outcomes, outcome, complete) or any agent when there is none
+  #   - tests the harness would skip: those that need the fake or the real agent, slow ones, and tests or scenarios
+  #     whose tags run.include / run.exclude leave out (scenarios for other backends are always left out)
+  #   - a test that skips itself (an assumption) still counts as skipped in Surefire and Failsafe, but is left out of
+  #     the Reporting Labs report
+  # Override with HARNESS_RUN_REPORT_SKIPPED=false or -Dharness.run.reportSkipped=false.
+  reportSkipped: true
 
 report:
   # the Reporting Labs HTML report of the end-to-end tests: target/reporting-labs/index.html, with each test's steps

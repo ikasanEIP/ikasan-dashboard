@@ -111,6 +111,17 @@ End-to-end runs write a [Reporting Labs](https://reportinglabs.dev) report: **`t
   Use the `playwright.` key: `reporting-labs.properties` sets `reporting-labs.playwright.screenshot`, which Reporting Labs reads before the general `reporting-labs.screenshot`. Reporting Labs 0.1.35 takes a failed test's screenshot itself but never a passed one's, so `HarnessExtension.afterTestExecution` asks it to (`RlPlaywright.captureNow`, which applies the mode) as each passed test ends. That is one full-page image per tab per test, so the report grows with the run.
   - An IDE run that doesn't set the autodetection parameter keeps the `target/playwright/` capture.
 
+### Tests that cannot run here (`run.reportSkipped`)
+
+Against an installed dashboard many tests cannot run: on a real agent, the plan-run scenarios that decide how jobs end, and the tests that drive the fake agent. By default (`run.reportSkipped: true`) each is reported as skipped, e.g. "Tests run: 74, Skipped: 54", in Surefire's and Failsafe's reports, Bamboo's test tab and the Reporting Labs report. With `run.reportSkipped: false` (`-Dharness.run.reportSkipped=false`, `HARNESS_RUN_REPORT_SKIPPED=false`) they are left out of the run instead, and the build log says what was left out and why:
+- **Scenarios** of every scenario-driven test (`Scenarios.load`, as JobPlanRunIT, SearchIT, the access and admin tests use it) are not generated when they have `skip:`, when their `backends:` do not include this backend, when `run.include` / `run.exclude` leave out their tags, or when the test says they cannot run here: JobPlanRunIT's that decide how jobs end (`outcomes`, `outcome`, `complete`) without the fake agent, and all of them without an agent (`PlanRun.cannotRunHere`). One INFO line per scenario (`left out scenario '<name>' of expectations/<file>.yaml: <why>`), then `left out N scenarios that cannot run here`. A test whose scenarios are all left out passes with none (`allowZeroInvocations`).
+- **Tests** the harness would skip as they start (`HarnessExtension.whyNotRun`): those that drive the fake agent when it is not running, `real-agent` tests without the real agent, `slow` tests not asked for, and tests whose tags the run does not select. They are left out as the tests are discovered (`junit/CannotRunHereFilter`, a JUnit launcher filter registered by the harness jar): `left out test <Class>.<method>: <why>`, then `left out N tests that cannot run here`. The filter reads the environment as `-Dharness.env` / `HARNESS_ENV` give it.
+- **Tests that skip themselves** (an assumption) still count as skipped in Surefire and Failsafe, but are left out of the Reporting Labs report (`left out of the Reporting Labs report: <test> (<why>)`; `HarnessExtension.afterTestExecution` drops the test's slot, `RlInternal.discard`, before Reporting Labs' own `afterTestExecution` ends it as skipped). They are:
+  - `SchedulerNavigationIT` "registered agent is listed": only with the fake agent, whose description is known;
+  - `JobPlanProvisioningIT`: needs the fake agent to see what the dashboard provisions;
+  - `EventDetailsIT`'s tests (`Scenarios.portable`): the project has no `expectations/search/event-details.yaml`, no such scenario, or it has `skip:`;
+  - with `run.reportSkipped: true` only, the scenario tests' own skips: a scenario with `skip:`, and JobPlanRunIT's that need an agent or the fake agent.
+
 ## Configuration
 
 Settings are layered; later layers win (`config/ConfigLoader`):

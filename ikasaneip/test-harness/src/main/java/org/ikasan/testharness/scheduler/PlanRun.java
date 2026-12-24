@@ -1,5 +1,6 @@
 package org.ikasan.testharness.scheduler;
 
+import org.ikasan.testharness.config.HarnessConfig;
 import org.ikasan.testharness.scheduler.FakeSchedulerAgent.Outcome;
 import org.ikasan.testharness.scheduler.PlanBundle.JobRef;
 import org.ikasan.testharness.support.Scenario;
@@ -115,6 +116,45 @@ public final class PlanRun
     public List<String> problems()
     {
         return problems;
+    }
+
+    /** Why a plan run scenario cannot run with no scheduler agent at all. */
+    public static final String NEEDS_AN_AGENT = "needs a scheduler agent (scheduler.agent)";
+    /** Why a plan run scenario that decides how jobs end cannot run without the fake agent. */
+    public static final String NEEDS_THE_FAKE_AGENT =
+        "the scenario decides how jobs end (outcomes, outcome, complete): on a real agent the commands decide";
+
+    /**
+     * Why a plan run scenario cannot run here, or null when it can: with no agent, none can; without the fake agent,
+     * one that decides how jobs end ({@link #scriptsOutcomes}) cannot. A scenario that cannot be read (no plan, a
+     * problem) is null: the test runs it and reports what is wrong.
+     *
+     * @param fakeAgent whether the fake agent runs (scheduler.agent: fake)
+     */
+    public static String cannotRunHere(Scenario scenario, HarnessConfig.Scheduler scheduler, boolean fakeAgent)
+    {
+        if (fakeAgent)
+        {
+            return null;
+        }
+        if (!scheduler.real())
+        {
+            return NEEDS_AN_AGENT;
+        }
+        String plan = planOf(scenario);
+        if (plan == null)
+        {
+            return null;
+        }
+        try
+        {
+            PlanRun run = parse(scenario, PlanBundle.read(plan).asUploaded(scheduler));
+            return run.problems().isEmpty() && run.scriptsOutcomes() ? NEEDS_THE_FAKE_AGENT : null;
+        }
+        catch (RuntimeException e)
+        {
+            return null;
+        }
     }
 
     /** Whether the scenario decides how jobs end, which only the fake agent can do. */

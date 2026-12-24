@@ -37,7 +37,7 @@ class ConfigLoaderTest
 
     private static HarnessConfig.Run withTimezone(String timezone)
     {
-        return new HarnessConfig.Run("chromium", true, 0, 30, 10, List.of(), List.of(), true, timezone, 1, false, 180);
+        return new HarnessConfig.Run("chromium", true, 0, 30, 10, List.of(), List.of(), true, timezone, 1, false, 180, true);
     }
 
     /** A per-backend suite names its environment, which wins over HARNESS_ENV / -Dharness.env (e.g. "all"). */
@@ -106,6 +106,9 @@ class ConfigLoaderTest
         assertThat(config.scheduler().agentRestUsername()).isEmpty();
         assertThat(config.scheduler().agentRestPassword()).isEmpty();
         assertThat(config.run().planRunTimeoutSeconds()).isEqualTo(180);
+        assertThat(config.run().reportSkipped()).as("skipped tests are reported, as before").isTrue();
+        assertThat(ConfigLoader.load(Map.of("HARNESS_RUN_REPORT_SKIPPED", "false"), new Properties()).run().reportSkipped())
+            .isFalse();
         assertThat(config.scheduler().agentRetry()).as("not scaled").isEqualTo(java.time.Duration.ofSeconds(120));
         assertThat(ConfigLoader.load(Map.of("HARNESS_SCHEDULER_AGENT_RETRY_SECONDS", "30", "HARNESS_RUN_TIMEOUT_SCALE", "3"),
             new Properties()).scheduler().agentRetry()).isEqualTo(java.time.Duration.ofSeconds(30));

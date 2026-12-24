@@ -122,6 +122,7 @@ Do not ask about these, and do not write them, unless the person raises them. If
 | `run.browser`, `run.headless`, `run.slowMoMillis` | Chromium, unseen, at full speed: what the tests are written for |
 | `run.timeoutSeconds`, `run.expectTimeoutSeconds` | scaled with `run.timeoutScale` instead (step 6) |
 | `run.planRunTimeoutSeconds` | how long a plan run waits for each `expect` (180 s, not scaled); raise it only for plans whose jobs take longer |
+| `run.reportSkipped` | `false` leaves tests and scenarios that cannot run here out of the run and its reports (one log line each says why) instead of reporting them as skipped; worth it on an installed dashboard, where most plan-run scenarios cannot run |
 | `run.traceOnFailure`, `report.reportingLabs` | the report with screenshots and traces of failed tests, in `target/` |
 
 ### 8. Write `config/harness.yaml`

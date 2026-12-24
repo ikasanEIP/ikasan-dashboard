@@ -62,6 +62,38 @@ public final class Expectations
             });
     }
 
+    /**
+     * A scenario of a file, and why it cannot run here (null: it can): what {@link #scenarios} leaves out (another
+     * backend, tags the run does not select) and a {@code skip:}. {@code scenario} is null for another backend's.
+     */
+    public record Choice(String file, String name, Scenario scenario, String whyNot) {}
+
+    /** Every scenario of one expectations file, with why it cannot run here: {@link #scenarios} plus what it leaves out. */
+    public static List<Choice> choices(HarnessConfig config, Clock clock, String name, List<String> classTags)
+    {
+        TagFilter filter = TagFilter.of(config);
+        String backend = config.backend().name();
+        List<Choice> out = new ArrayList<>();
+        for (Map<String, Object> raw : load(config, name))
+        {
+            String scenarioName = String.valueOf(raw.get("name"));
+            if (raw.get("backends") != null && !stringList(raw.get("backends")).contains(backend))
+            {
+                out.add(new Choice(name, scenarioName, null,
+                    "backends " + stringList(raw.get("backends")) + " do not include " + backend));
+                continue;
+            }
+            Scenario s = toScenario(raw, clock, config.scheduler());
+            List<String> all = new ArrayList<>(classTags);
+            all.addAll(s.tags());
+            String why = !filter.accepts(all) ? "tags " + all + " not selected by run.include " + config.run().include()
+                + " / run.exclude " + config.run().exclude()
+                : s.skip() != null ? "skip: " + s.skip() : null;
+            out.add(new Choice(name, scenarioName, s, why));
+        }
+        return out;
+    }
+
     /** All scenarios of one expectations file for the active backend, tokens resolved, ignoring tag selection. */
     public static Stream<Scenario> all(HarnessConfig config, Clock clock, String name)
     {

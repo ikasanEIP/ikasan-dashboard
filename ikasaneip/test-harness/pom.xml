@@ -147,6 +147,13 @@
             <artifactId>junit-jupiter</artifactId>
             <scope>compile</scope>
         </dependency>
+        <!-- junit/CannotRunHereFilter (run.reportSkipped: false): a launcher filter that leaves out, as the tests are
+             discovered, the tests that cannot run here; the version is the managed one, as surefire and failsafe use -->
+        <dependency>
+            <groupId>org.junit.platform</groupId>
+            <artifactId>junit-platform-launcher</artifactId>
+            <scope>compile</scope>
+        </dependency>
         <!-- per-backend suites (MongoBackendSuite, SolrBackendSuite): both backends in one run -->
         <dependency>
             <groupId>org.junit.platform</groupId>

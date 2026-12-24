@@ -34,7 +34,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  *     checks what happened: statuses, the order jobs were sent to the agent, jobs that must not run</li>
  * </ul>
  * With the fake agent (the default) no command runs: the scenario decides how jobs end, so this tests the plan.
- * With a real agent the commands run, and scenarios that decide outcomes are skipped.
+ * With a real agent the commands run, and scenarios that decide outcomes are skipped (with run.reportSkipped: false,
+ * left out: {@link PlanRun#cannotRunHere}).
  */
 @HarnessTest
 @Tag("scheduler")
@@ -51,7 +52,11 @@ class JobPlanRunIT
 
     static Stream<Scenario> runs()
     {
-        return Scenarios.loadDir("scheduler/plan-runs", "scheduler", "mutating", Scenarios.PORTABLE);
+        HarnessSession session = HarnessSession.current();
+        // run.reportSkipped: false leaves out the scenarios this agent cannot run, instead of skipping them below
+        return Scenarios.loadDir("scheduler/plan-runs",
+            s -> PlanRun.cannotRunHere(s, session.config().scheduler(), session.fakeAgent().isPresent()),
+            "scheduler", "mutating", Scenarios.PORTABLE);
     }
 
     @ParameterizedTest(name = "{0}", allowZeroInvocations = true)
@@ -93,9 +98,8 @@ class JobPlanRunIT
         assertThat(run.problems()).as("problems in scenario '" + scenario.name() + "'").isEmpty();
 
         FakeSchedulerAgent agent = session.fakeAgent().orElse(null);
-        Assumptions.assumeTrue(agent != null || session.config().scheduler().real(), "needs a scheduler agent (scheduler.agent)");
-        Assumptions.assumeTrue(agent != null || !run.scriptsOutcomes(),
-            "the scenario decides how jobs end (outcomes, complete): on a real agent the commands decide");
+        Assumptions.assumeTrue(agent != null || session.config().scheduler().real(), PlanRun.NEEDS_AN_AGENT);
+        Assumptions.assumeTrue(agent != null || !run.scriptsOutcomes(), PlanRun.NEEDS_THE_FAKE_AGENT);
 
         jobPlans.open().ensureUploaded(plan, api);
         ContextInstancePage instance = run.parameters().isEmpty() ? jobPlans.createInstance(plan, false)
