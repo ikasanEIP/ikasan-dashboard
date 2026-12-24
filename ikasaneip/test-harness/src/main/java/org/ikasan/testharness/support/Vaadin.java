@@ -16,16 +16,26 @@ public final class Vaadin
 
     private Vaadin() {}
 
-    /** Wait until no Vaadin client is busy with a server round trip. */
+    /**
+     * Wait until the page's Flow client has started and no Vaadin client is busy with a server round trip. The
+     * dashboard's pages have two clients: {@code TypeScript} (the client-side router), registered first and idle at
+     * once, and the Flow application's ({@code ROOT}), which draws the view once the server has answered. A page just
+     * navigated to (gotoRoute waits only for the response) can hold only the first: "every client is idle" is true
+     * then, while the view is not drawn yet (ContextInstanceTabsIT read no tabs so). A Flow client must be there.
+     */
     public static void waitForVaadin(Page page)
     {
-        page.waitForFunction("""
-            () => {
-              const clients = window.Vaadin && window.Vaadin.Flow && window.Vaadin.Flow.clients;
-              if (!clients) return false;
-              return Object.values(clients).every(c => typeof c.isActive !== 'function' || !c.isActive());
-            }""");
+        page.waitForFunction(VAADIN_READY);
     }
+
+    /** The readiness check of {@link #waitForVaadin}, as a JavaScript function of no arguments. */
+    static final String VAADIN_READY = """
+        () => {
+          const clients = window.Vaadin && window.Vaadin.Flow && window.Vaadin.Flow.clients;
+          if (!clients) return false;
+          const all = Object.entries(clients).filter(([, c]) => typeof c.isActive === 'function');
+          return all.some(([name]) => name !== 'TypeScript') && all.every(([, c]) => !c.isActive());
+        }""";
 
     private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(Vaadin.class);
 
