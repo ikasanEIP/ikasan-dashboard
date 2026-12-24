@@ -342,10 +342,15 @@ public record HarnessConfig(
      *                              JVM's trust store
      * @param planRunTimeoutSeconds how long a job plan run waits for an instance or its jobs to reach a status (an
      *                              expect, a new instance becoming WAITING); not multiplied by timeoutScale
+     * @param reportSkipped         true: a test or scenario that cannot run here is reported as skipped; false: it is
+     *                              left out of the run, with an INFO line in the log saying why (Scenarios,
+     *                              CannotRunHereFilter), and a test skipped by an assumption is left out of the Reporting
+     *                              Labs report (it still counts as skipped in Surefire's and Failsafe's)
      */
     public record Run(String browser, boolean headless, int slowMoMillis, int timeoutSeconds, int expectTimeoutSeconds,
                       List<String> include, List<String> exclude, boolean traceOnFailure, String timezone,
-                      double timeoutScale, boolean ignoreHttpsErrors, int planRunTimeoutSeconds)
+                      double timeoutScale, boolean ignoreHttpsErrors, int planRunTimeoutSeconds,
+                      boolean reportSkipped)
     {
         /** {@link #planRunTimeoutSeconds} as a duration, as configured (timeoutScale does not apply). */
         public java.time.Duration planRunTimeout()

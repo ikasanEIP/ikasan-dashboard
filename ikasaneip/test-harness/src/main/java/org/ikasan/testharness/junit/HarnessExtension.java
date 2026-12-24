@@ -104,30 +104,39 @@ public class HarnessExtension implements BeforeAllCallback, BeforeEachCallback, 
         {
             return ConditionEvaluationResult.enabled("selection applies to test methods / scenarios");
         }
-        HarnessConfig config = ConfigLoader.get(env(context));
+        String why = whyNotRun(ConfigLoader.get(env(context)), context.getRequiredTestMethod(), context.getTags());
+        return why == null ? ConditionEvaluationResult.enabled("tags selected") : ConditionEvaluationResult.disabled(why);
+    }
+
+    /**
+     * Why a test method of a harness test cannot run here, or null when it can. Asked as each test is about to run
+     * (it is then skipped), and with run.reportSkipped: false as the tests are discovered (CannotRunHereFilter: it is
+     * then left out of the run).
+     *
+     * @param tags the test's tags, its class's included
+     */
+    static String whyNotRun(HarnessConfig config, java.lang.reflect.Method method, Set<String> tags)
+    {
         HarnessConfig.Scheduler scheduler = config.scheduler();
-        java.util.Set<String> tags = context.getTags();
         // tests that drive the in-JVM fake agent cannot run against a real (or no) agent
-        if (!scheduler.fake() && java.util.Arrays.stream(context.getRequiredTestMethod().getParameterTypes())
+        if (!scheduler.fake() && java.util.Arrays.stream(method.getParameterTypes())
             .anyMatch(org.ikasan.testharness.scheduler.FakeSchedulerAgent.class::equals))
         {
-            return ConditionEvaluationResult.disabled("needs the fake scheduler agent; scheduler.agent is '"
-                + scheduler.agent() + "'");
+            return "needs the fake scheduler agent; scheduler.agent is '" + scheduler.agent() + "'";
         }
         if (tags.contains("real-agent") && !scheduler.real())
         {
-            return ConditionEvaluationResult.disabled("needs the real scheduler agent (-Dharness.scheduler.agent=real); "
-                + "scheduler.agent is '" + scheduler.agent() + "'");
+            return "needs the real scheduler agent (-Dharness.scheduler.agent=real); scheduler.agent is '"
+                + scheduler.agent() + "'";
         }
         // slow tests (minutes) only run when asked for by name
         if (tags.contains("slow") && config.run().include().stream().map(TagFilter::normalise).noneMatch("slow"::equals))
         {
-            return ConditionEvaluationResult.disabled("slow: run with -Dharness.include=slow");
+            return "slow: run with -Dharness.include=slow";
         }
         TagFilter filter = TagFilter.of(config);
-        return filter.isUnrestricted() || filter.accepts(context.getTags())
-            ? ConditionEvaluationResult.enabled("tags selected")
-            : ConditionEvaluationResult.disabled("not selected by run.include/run.exclude: " + context.getTags());
+        return filter.isUnrestricted() || filter.accepts(tags) ? null
+            : "not selected by run.include/run.exclude: " + tags;
     }
 
     @Override
@@ -170,14 +179,26 @@ public class HarnessExtension implements BeforeAllCallback, BeforeEachCallback, 
      * passed one's. {@code captureNow} applies the mode, so with the default ({@code on-failure}) nothing is taken.
      * This runs as the test body ends, while its pages are open, and before Reporting Labs' own callback ends the
      * test's slot (its extension is registered first, so its "after" callbacks run last).
+     * <p>
+     * With run.reportSkipped: false, a test that skipped itself is dropped from the Reporting Labs report here.
      */
     @Override
     public void afterTestExecution(ExtensionContext context)
     {
         ExtensionContext.Store store = context.getStore(NAMESPACE);
         BrowserContext browserContext = store.get(BrowserContext.class, BrowserContext.class);
-        if (!Boolean.TRUE.equals(store.get(REPORTING_LABS, Boolean.class)) || browserContext == null
-            || context.getExecutionException().isPresent())
+        boolean reportingLabs = Boolean.TRUE.equals(store.get(REPORTING_LABS, Boolean.class));
+        if (reportingLabs && aborted(context) && !session(context).config().run().reportSkipped())
+        {
+            // run.reportSkipped: false: a test that skipped itself (an assumption) is left out of the Reporting Labs
+            // report. Reporting Labs ends the test's slot in its own afterTestExecution, which runs after this one;
+            // with the slot dropped there is nothing left for it to end. Surefire still counts the test as skipped.
+            org.slf4j.LoggerFactory.getLogger(HarnessExtension.class).info("left out of the Reporting Labs report: {} ({})",
+                context.getDisplayName(), context.getExecutionException().map(Throwable::getMessage).orElse(""));
+            dev.reportinglabs.core.internal.RlInternal.discard();
+            return;
+        }
+        if (!reportingLabs || browserContext == null || context.getExecutionException().isPresent())
         {
             return;
         }
@@ -188,6 +209,12 @@ public class HarnessExtension implements BeforeAllCallback, BeforeEachCallback, 
                 dev.reportinglabs.playwright.RlPlaywright.captureNow(page);
             }
         }
+    }
+
+    /** Whether the test skipped itself: an assumption that did not hold. */
+    static boolean aborted(ExtensionContext context)
+    {
+        return context.getExecutionException().filter(org.opentest4j.TestAbortedException.class::isInstance).isPresent();
     }
 
     @Override

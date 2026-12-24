@@ -34,7 +34,7 @@ Checks the scenario against the plan's bundle first: an unknown job, step or key
 
 - **Tags:** `scheduler`, `mutating`, `portable`
 - **Expectations:** every file of `expectations/scheduler/plan-runs/`
-- **Agent:** needs a scheduler agent, fake or real. With the real agent a `fire` step submits the job by hand (over the agent's REST endpoints, or with `scheduler.submitVia: ui` on the instance's page), the order of jobs and what the agent received are not checked, and the scenarios that decide how jobs end are skipped (here `a failed job is reset and resubmitted` and `AND waits for a running job while OR goes ahead`).
+- **Agent:** needs a scheduler agent, fake or real. With the real agent a `fire` step submits the job by hand (over the agent's REST endpoints, or with `scheduler.submitVia: ui` on the instance's page), the order of jobs and what the agent received are not checked, and the scenarios that decide how jobs end are skipped (here `a failed job is reset and resubmitted` and `AND waits for a running job while OR goes ahead`). With `run.reportSkipped: false` they, and scenarios with `skip:`, are left out of the run instead, each named in the log with why (`left out scenario ...`).
 - **Scenarios:**
   - `chain.yaml`, on `E2E-CHAIN` (`trigger`, then `okA`, then `okB`):
     - `chain completes in order` (`smoke`): the instance ends with every job complete, and `okA` is sent to the agent before `okB`
