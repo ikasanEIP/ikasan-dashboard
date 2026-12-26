@@ -64,6 +64,7 @@ public class BusinessStreamIntegratedSystemUploadDialog extends AbstractCloseabl
 
 
         UploadHandler inMemoryHandler = UploadHandler.inMemory((metadata, dataStream) -> {
+            this.filename = metadata.fileName();
             businessStreamFile = dataStream;
         });
         Upload upload = new Upload(inMemoryHandler);
