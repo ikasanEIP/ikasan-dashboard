@@ -44,9 +44,11 @@ public class DesignerDynamicImageManager {
 
             Image image1 = this.imageHashMap.get(imageName);
 
-            image.remove("path");
-            image.put("path", image1.getSrc());
-            image.put("keepAspectRatio", true);
+            if(image1 != null) {
+                image.remove("path");
+                image.put("path", image1.getSrc());
+                image.put("keepAspectRatio", true);
+            }
         }
     }
 
