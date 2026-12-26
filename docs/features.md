@@ -1,0 +1,66 @@
+![IKASAN](../ikasaneip/developer/docs/quickstart-images/Ikasan-title-transparent.png)
+
+# Features
+
+What the dashboard does for its users, and where each part lives. Each screen has a description in the [view documentation](../ikasaneip/test-harness/docs/views/README.md); this page says how they fit together. Paths are under `ikasaneip/visualisation/dashboard/src/main/java/org/ikasan/dashboard/`.
+
+## Watching integration modules
+
+| Feature | Screen | Code |
+|---|---|---|
+| Overview: business streams, modules and agents, flows by state, exclusions per day, errors per minute | [Dashboard](../ikasaneip/test-harness/docs/views/dashboard/README.md) | `ui/dashboard` |
+| A module and its flows as a diagram | [Visualisation](../ikasaneip/test-harness/docs/views/visualisation/README.md), [by link](../ikasaneip/test-harness/docs/views/visualisationTab/README.md) | `ui/visualisation` |
+| Several modules' flows drawn as one business stream | [Designer](../ikasaneip/test-harness/docs/views/designer/README.md) | `ui/visualisation`, `visualisation/designer` |
+| Find wiretaps, errors, exclusions and replay events | [Search](../ikasaneip/test-harness/docs/views/Search/README.md) | `ui/search` |
+| Everything recorded about one event | [Event life id](../ikasaneip/test-harness/docs/views/eventLifeId/README.md) | `ui/general/component` |
+
+## Acting on integration modules
+
+- **Control flows**: start, stop, pause and resume a flow, and set how it starts. Module activation is there too.
+- **Change configuration** of a module, flow, component or invoker, and manage wiretap triggers.
+- **Resubmit or ignore an exclusion**, alone or in bulk. See [Exclusion](../ikasaneip/test-harness/docs/views/exclusion/README.md).
+- **Replay** recorded events into a flow.
+
+These are calls to the module's REST API, made when the user acts. See [module integration](module-integration.md#what-the-dashboard-calls).
+
+## Running job plans
+
+Only when `is.ikasan.enterprise.scheduler.instance` is `true`. The code is in `ui/scheduler`, over `ikasaneip/job-orchestration`.
+
+| Feature | Screen |
+|---|---|
+| Agents, job states and instances at a glance; upload, create, enable, disable, export and delete plans | [Scheduler](../ikasaneip/test-harness/docs/views/scheduler/README.md) |
+| One plan: diagram, JSON, instances, jobs, parameters, notifications | [Job plan management](../ikasaneip/test-harness/docs/views/contextTemplateManagement/README.md) |
+| Draw a plan's jobs and their dependencies | [Job plan editor](../ikasaneip/test-harness/docs/views/jobTemplateManagement/README.md) |
+| One instance: follow it, and hold, release, skip, disable, submit or reset its jobs; its audit and dead letter queue | [Job plan instance](../ikasaneip/test-harness/docs/views/contextInstance/README.md) |
+| Active, prepared and completed instances | [Monitoring](../ikasaneip/test-harness/docs/views/contextInstanceMonitoring/README.md) |
+| Who holds and who waits for a job lock | [Job locks](../ikasaneip/test-harness/docs/views/jobLockView/README.md) |
+| A job's log, by link from an email | [Job log](../ikasaneip/test-harness/docs/views/schedulerJobLogFile/README.md) |
+
+How this works at run time is in [the scheduler](scheduler.md).
+
+## Notifications
+
+- **Scheduler**: emails when a job starts, completes, fails, is overdue, or runs for too long or too short a time (`MonitorType`). Set for each job plan.
+- **Business streams**: emails about errors in the flows of a stream.
+
+Emails are Thymeleaf templates, sent through `mail.*`. Links in them start with `mail.link.url`. **`notifications.enabled` is `false` in the shipped `application.properties`**, though the code defaults to `true`; it switches the scheduler's monitors.
+
+## Administration
+
+| Feature | Screen |
+|---|---|
+| Users, groups, roles, policies | [Users](../ikasaneip/test-harness/docs/views/userManagement/README.md), [groups](../ikasaneip/test-harness/docs/views/groupManagement/README.md), [roles](../ikasaneip/test-harness/docs/views/roleManagement/README.md), [policies](../ikasaneip/test-harness/docs/views/policyManagement/README.md) |
+| LDAP directories | [LDAP configuration](../ikasaneip/test-harness/docs/views/userDirectories/README.md) |
+| Audit: system events | [Audit](../ikasaneip/test-harness/docs/views/adminSearchView/README.md) |
+| Downloads of logs and system events | [Support](../ikasaneip/test-harness/docs/views/adminSupportView/README.md) |
+| Sessions, and ending them | [Sessions](../ikasaneip/test-harness/docs/views/sessionsView/README.md) |
+| The dashboard's own scheduled jobs | [Quartz scheduler](../ikasaneip/test-harness/docs/views/quartzSchedulerView/README.md) |
+
+## For other systems
+
+The same data and operations are open over REST: metrics, metadata, job plan status, provisioning, data sharing. The [REST API reference](../ikasaneip/rest/rest-dashboard/readme.md) describes them, and a running dashboard serves Swagger at `/swagger-ui.html`.
+
+## Languages
+
+English and Japanese. The user chooses at login.

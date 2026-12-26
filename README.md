@@ -2,13 +2,24 @@
 
 # Ikasan Visualisation Dashboard
 
-Unit tests are written with the assistance of (Karibu)(https://github.com/mvysny/karibu-testing/tree/master/karibu-testing-v10). This framework 
-allows UI components to be tested without the need for browser of and related drivers.
+A web application that shows what [Ikasan](https://github.com/ikasanEIP/ikasan) integration modules are doing, acts on them, and runs the Ikasan Enterprise Scheduler. It is built with Java, Spring Boot and Vaadin Flow, and stores its data in MongoDB or Solr.
 
-For documentation on using Vaadin Flow and Spring, visit [vaadin.com/docs](https://vaadin.com/docs/v10/flow/spring/tutorial-spring-basic.html)
+| Start here | |
+|---|---|
+| [Architectural overview](ARCHITECTURE.md) | How the application hangs together |
+| [Getting started](docs/getting-started.md) | Build it, run it, test it |
+| [Features](docs/features.md) | What it does, and where the code is |
+| [All documentation](docs/README.md) | The index of everything else |
 
-For more information on Vaadin Flow, visit https://vaadin.com/flow.
+The Maven build is in `ikasaneip/`. In short, with Java 25 and a Vaadin Pro key:
 
+```bash
+cd ikasaneip && mvn -Pall install -DskipTests
+```
+
+## Unit tests
+
+Unit tests of the user interface are written with [Karibu](https://github.com/mvysny/karibu-testing), which tests Vaadin components without a browser or its drivers. For Vaadin Flow itself, see [vaadin.com/docs](https://vaadin.com/docs).
 
 ## End-to-end tests
 

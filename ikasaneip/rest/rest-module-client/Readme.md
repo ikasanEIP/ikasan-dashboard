@@ -1,40 +1,32 @@
-[../](../../Readme.md)
-![IKASAN](../developer/docs/quickstart-images/Ikasan-title-transparent.png)
-# REST Dashboard Client
- 
-The REST Module Client provide default DashboardRestService implementation responsible 
-for exporting various data types to Ikasan Dashboard. Client is able to export following types
+![IKASAN](../../developer/docs/quickstart-images/Ikasan-title-transparent.png)
 
-- errors events
-- exclusions events
-- metrics events
-- replay events 
-- wiretaps events
-- metadata representation of module runtime
-- configuration metadata 
+# REST Module Client
 
-<br/>
-Dashboard REST endpoints do require authentication in order to publish data, which is handled internaly by the client.
+The dashboard's calls **to** Ikasan modules. When a user starts a flow, changes configuration or resubmits an exclusion, the call to the module is made here.
 
-<br/>
+| Service | Calls on the module |
+|---|---|
+| `ModuleControlRestServiceImpl` | `/rest/moduleControl/**`: flow states, start and stop, start-up mode, activation |
+| `ConfigurationRestServiceImpl` | `/rest/configuration/**` |
+| `MetaDataRestServiceImpl` | `/rest/metadata/**` |
+| `TriggerRestServiceImpl` | `/rest/wiretap/trigger/**` |
+| `ResubmissionRestServiceImpl` | `/rest/resubmission` |
+| `ReplayRestServiceImpl` | `/rest/replay` |
+| `SchedulerRestServiceImpl` | `/rest/scheduler/**` |
+| `DownloadLogFileServiceImpl` | `/rest/logs/**` |
+| `BigQueueModuleRestServiceImpl` | `/rest/big/queue/**` |
 
-By default data extraction of the module is disabled. In order to enable data extraction following properties need to be defined.
-<br/>
+The beans are defined in `ModuleRestClientAutoConfiguration`.
 
 ```properties
-# dashboard data extraction settings
-ikasan.dashboard.extract.enabled=true
-ikasan.dashboard.extract.base.url=http://localhost:9080/ikasan-dashboard
-ikasan.dashboard.extract.username=
-ikasan.dashboard.extract.password=
+# the user for every call; it must exist on each module
+rest.module.username=
+rest.module.password=
+
+# time limits, in milliseconds
+module.rest.connection.readTimeout=300000
+module.rest.connection.connectTimeout=300000
+module.rest.connection.connectionRequestTimeout=300000
 ```
 
-Http connection time outs can be set using the following properties:
-
-```properties
-dashboard.rest.connection.readTimeout=5000
-dashboard.rest.connection.connectTimeout=5000
-dashboard.rest.connection.connectionRequestTimeout=5000
-```
-
-<br/>
+The other direction, modules sending data to the dashboard (`ikasan.dashboard.extract.*`), is described in [module integration](../../../docs/module-integration.md). The calls to scheduler agents are in `job-orchestration/rest/rest-module-client`.
