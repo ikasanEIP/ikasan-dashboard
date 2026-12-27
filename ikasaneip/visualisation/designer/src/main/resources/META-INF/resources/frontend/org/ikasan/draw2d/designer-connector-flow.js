@@ -135,6 +135,13 @@ window.Vaadin.Flow.designerConnector = {
         }
 
         /**
+         * The ids of the figures in a group. A labelled icon is one: the user selects the group when they click it.
+         */
+        function getMembers(figure) {
+            return figure instanceof draw2d.shape.composite.Group ? figure.getAssignedFigures().asArray().map(member => member.getId()) : [];
+        }
+
+        /**
          * Retrieves the currently selected item from the designer connector.
          * @function getSelected
          * @memberof designer.$connector
@@ -146,8 +153,10 @@ window.Vaadin.Flow.designerConnector = {
             let figures = new Array();
 
             _this.getSelection().each((i, figure)=>{
-                figures.push(new FigureLite(figure.getId(), figure.x, figure.y, figure.getWidth()
-                    , figure.getHeight(), figure.NAME, figure.getPersistentAttributes(), figure.getUserData()));
+                let figureLite = new FigureLite(figure.getId(), figure.x, figure.y, figure.getWidth()
+                    , figure.getHeight(), figure.NAME, figure.getPersistentAttributes(), figure.getUserData());
+                figureLite.members = getMembers(figure);
+                figures.push(figureLite);
             });
 
             let container = new Container(figures,  designer.$connector.designer.getRightMouseX(),  designer.$connector.designer.getRightMouseY()
@@ -307,31 +316,209 @@ window.Vaadin.Flow.designerConnector = {
         }
 
         /**
+         * Creates an icon with the ports a user connects icons by: three on its left and three on its right.
+         */
+        function createIcon(identifier, image, x, y, h, w) {
+            let icon = new draw2d.shape.basic.Image({id: identifier, path: image, width:w, height:h, x:x, y:y, keepAspectRatio: true});
+
+            let inputLocator  = new draw2d.layout.locator.InputPortLocator();
+            let outputLocator = new draw2d.layout.locator.OutputPortLocator();
+
+            icon.createPort("hybrid", inputLocator);
+            icon.createPort("hybrid", inputLocator);
+            icon.createPort("hybrid", inputLocator);
+
+            icon.createPort("hybrid", outputLocator);
+            icon.createPort("hybrid", outputLocator);
+            icon.createPort("hybrid", outputLocator);
+
+            icon.getPorts().each((i, port) => {
+                port.setDiameter(5);
+            });
+
+            return icon;
+        }
+
+        // how a connection the dashboard suggests looks until the user accepts it, and how a connection looks
+        const SUGGESTED_CONNECTION = {dasharray: "- ", color: "#E07A00"};
+        const CONNECTION = {dasharray: null, color: "#000000"};
+
+        /**
+         * Creates a connection that looks and behaves like one the user draws.
+         */
+        function createConnection(source, target, suggested) {
+            let decorator = new draw2d.decoration.connection.ArrowDecorator();
+            decorator.setBackgroundColor("#ffffff");
+
+            let connection = new draw2d.Connection({
+                targetDecorator: decorator,
+                outlineColor: "#ffffff",
+                outlineStroke: 1,
+                router: new draw2d.layout.connection.InteractiveManhattanConnectionRouter(),
+                stroke: 2,
+                radius: 5
+            });
+            connection.attr(suggested ? SUGGESTED_CONNECTION : CONNECTION);
+            connection.setSource(middlePort(source, "draw2d.layout.locator.OutputPortLocator"));
+            connection.setTarget(middlePort(target, "draw2d.layout.locator.InputPortLocator"));
+
+            return connection;
+        }
+
+        /**
+         * The middle one of the ports on one side of an icon, or of all its ports when it has none on that side.
+         */
+        function middlePort(icon, locatorName) {
+            let ports = icon.getPorts().asArray();
+            let onSide = ports.filter(port => port.getLocator().NAME === locatorName);
+            let candidates = onSide.length > 0 ? onSide : ports;
+            return candidates[Math.floor(candidates.length / 2)];
+        }
+
+        /**
+         * Moves everything on the canvas. A route the user gave a connection keeps its shape.
+         */
+        function moveDiagram(dx, dy) {
+            if(dx === 0 && dy === 0) {
+                return;
+            }
+
+            let routes = _this.getLines().asArray().map(line => ({
+                line: line,
+                vertices: line.getVertices().asArray().map(vertex => new draw2d.geo.Point(vertex.x + dx, vertex.y + dy))
+            }));
+
+            // a group moves the figures in it
+            _this.getFigures().each((i, figure) => {
+                if(figure.getComposite() === null) {
+                    figure.translate(dx, dy);
+                }
+            });
+
+            routes.forEach(route => route.line.setVertices(route.vertices));
+        }
+
+        /**
+         * Adds labelled icons and connections as one step, so that one undo takes all of it back.
+         */
+        let AddConnectedItemsCommand = draw2d.command.Command.extend({
+
+            NAME: "org.ikasan.designer.AddConnectedItemsCommand",
+
+            init: function (additions) {
+                this._super("Add Connected Items");
+                this.additions = additions;
+                this.items = [];
+                this.connections = [];
+            },
+
+            canExecute: function () {
+                return true;
+            },
+
+            execute: function () {
+                moveDiagram(this.additions.moveX, this.additions.moveY);
+
+                (this.additions.icons || []).forEach(addition => {
+                    let icon = createIcon(addition.identifier, addition.image, addition.x, addition.y, addition.height, addition.width);
+                    _this.add(icon);
+
+                    let label = new draw2d.shape.basic.Label({
+                        text: addition.label,
+                        color: "rgba(255,255,255,0)",
+                        fontColor: "#0d0d0d",
+                        bgColor: "rgba(255,255,255,0)",
+                        outlineColor: "rgba(255,255,255,0)",
+                        fontFamily: "Roboto Mono",
+                        fontSize: "14pt",
+                        x: addition.x,
+                        y: addition.y + addition.height + 10
+                    });
+                    _this.add(label);
+                    // its width is known only once it is on the canvas
+                    label.setX(addition.x + (addition.width / 2) - (label.getWidth() / 2));
+
+                    let item = {icon: icon, label: label, group: new draw2d.shape.composite.Group()};
+                    this.items.push(item);
+                    this.group(item);
+                });
+
+                (this.additions.links || []).forEach(link => {
+                    let connection = createConnection(_this.getFigure(link.source), _this.getFigure(link.target), link.suggested);
+                    this.connections.push(connection);
+                    _this.add(connection);
+                });
+
+                _this.setCurrentSelection(null);
+            },
+
+            undo: function () {
+                _this.setCurrentSelection(null);
+                this.connections.forEach(connection => _this.remove(connection));
+                this.items.forEach(item => {
+                    item.group.unassignFigure(item.icon);
+                    item.group.unassignFigure(item.label);
+                    _this.remove(item.group);
+                    _this.remove(item.label);
+                    _this.remove(item.icon);
+                });
+                moveDiagram(-this.additions.moveX, -this.additions.moveY);
+            },
+
+            redo: function () {
+                moveDiagram(this.additions.moveX, this.additions.moveY);
+                this.items.forEach(item => {
+                    _this.add(item.icon);
+                    _this.add(item.label);
+                    this.group(item);
+                });
+                this.connections.forEach(connection => {
+                    _this.add(connection);
+                    connection.reconnect();
+                });
+            },
+
+            group: function (item) {
+                item.group.assignFigure(item.label);
+                item.group.assignFigure(item.icon);
+                _this.add(item.group);
+                // in front, so that it can be double clicked
+                item.icon.setKeepAspectRatio(true);
+                item.icon.toFront();
+            }
+        });
+
+        /**
+         * Adds labelled icons and the connections between them, and to icons already on the canvas.
+         *
+         * @param {string} additions - the JSON of an org.ikasan.designer.model.CanvasAdditions.
+         * @returns {void}
+         */
+        designer.$connector.addConnectedItems = function (additions) {
+            _this.getCommandStack().execute(new AddConnectedItemsCommand(JSON.parse(additions)));
+        }
+
+        /**
+         * Makes the selected suggested connections look like any other.
+         *
+         * @returns {void}
+         */
+        designer.$connector.acceptSuggestedConnections = function () {
+            _this.getSelection().each((i, figure) => {
+                if(figure.NAME === 'draw2d.Connection' && figure.getDashArray() !== null) {
+                    _this.getCommandStack().execute(new draw2d.command.CommandAttr(figure, CONNECTION));
+                }
+            });
+        }
+
+        /**
          * Adds an icon to the connector without specifying coordinates.
          * This method is used by the designer to add an icon to the connector on the canvas without specifying the exact position.
          * The icon will be placed in a default position determined by the connector implementation.
          */
         designer.$connector.addIconNoCoordinates = function (identifier, image, h, w, isClickable) {
 
-            let icon = new draw2d.shape.basic.Image({id: identifier, path: image, width:w, height:h, x:x, y:y, keepAspectRatio: true});
-
-            let inputLocator  = new draw2d.layout.locator.InputPortLocator();
-            let outputLocator = new draw2d.layout.locator.OutputPortLocator();
-
-
-            icon.createPort("hybrid", inputLocator);
-            icon.createPort("hybrid", inputLocator);
-            icon.createPort("hybrid", inputLocator);
-
-            icon.createPort("hybrid", outputLocator);
-            icon.createPort("hybrid", outputLocator);
-            icon.createPort("hybrid", outputLocator);
-
-            let ports = icon.getPorts();
-
-            ports.each((i, port) => {
-                port.setDiameter(5);
-            });
+            let icon = createIcon(identifier, image, x, y, h, w);
 
             let command = new draw2d.command.CommandAdd(_this, icon, x, y);
             _this.getCommandStack().execute(command);
@@ -607,6 +794,7 @@ window.Vaadin.Flow.designerConnector = {
 
             let figureLite = new FigureLite(figure.id, $(':hover').last().offset().left, $(':hover').last().offset().top, figure.getWidth()
                 , figure.getHeight(), figure.NAME, figure.getPersistentAttributes(), figure.getUserData());
+            figureLite.members = getMembers(figure);
             let element = document.getElementById(canvasName);
             element.$server.rightClickEvent(JSON.stringify(figureLite));
         });

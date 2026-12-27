@@ -76,14 +76,15 @@ Registers a module, then assigns it to the role `AdminUser` with `POST /rest/sec
 - Every test that calls the API first gets its token from `POST /authenticate`.
 - [`ingestion`](../ingestion/README.md): `IngestionIT` sends data with `PUT /rest/harvest/...`, and checks the answers 400, 401 and 403.
 - [`dashboard`](../dashboard/README.md): `HomeDashboardIT` reports flow states with `PUT /rest/flowStates/cache`.
-- [`designer`](../designer/README.md): `BusinessStreamIT` reports flow states with `PUT /rest/flowStates/cache`.
+- [`designer`](../designer/README.md): `BusinessStreamIT` reports flow states with `PUT /rest/flowStates/cache`, and component configuration with `PUT /rest/configuration/metadata`.
 - [`jobLockView`](../jobLockView/README.md) and the scheduler views: tests that run job plan instances read instance and job states over REST through the helper `SchedulerApi`.
 
 ## Not covered
 
 - `/rest/dashboard/bigQueue` and `/rest/module/bigQueue`: no test calls them.
 - `POST /rest/security/jobplan/roles`.
-- `PUT /rest/configuration/metadata` and `GET /rest/data-sharing/configuration`.
+- `GET /rest/data-sharing/configuration`.
+- `PUT /rest/configuration/metadata` with a body that is not valid.
 - `PUT /rest/flowStatesAll/cache`.
 - `GET /rest/logs/module/zip`, `GET /rest/logs/solr/zip` and `GET /rest/systemevents/last24hours/zip`.
 - The metric counts and pages of one flow (`/rest/metrics/count/<module>/<flow>/...` and `/rest/metrics/paged/<module>/<flow>/...`).

@@ -18,6 +18,7 @@ import com.vaadin.flow.component.menubar.MenuBar;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.textfield.TextField;
+import com.vaadin.flow.function.SerializableConsumer;
 import com.vaadin.flow.router.BeforeEnterEvent;
 import com.vaadin.flow.router.BeforeEnterObserver;
 import com.vaadin.flow.router.BeforeLeaveEvent;
@@ -33,6 +34,7 @@ import org.ikasan.designer.function.ManageFunction;
 import org.ikasan.designer.function.OpenFunction;
 import org.ikasan.designer.function.SaveAsFunction;
 import org.ikasan.designer.function.SaveFunction;
+import org.ikasan.designer.model.CanvasAdditions;
 import org.ikasan.designer.pallet.DesignerPalletImageItem;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -380,6 +382,38 @@ public class Designer extends VerticalLayout implements BeforeEnterObserver, Bef
 
     public void addLabelToItem(DesignerPalletImageItem item, String label) {
         designerCanvas.addLabelToFigure(item.getIdentifier().toString(), label);
+    }
+
+    /**
+     * Read the diagram as it is now, with the changes that are not saved.
+     *
+     * @param reader called with the diagram's JSON.
+     */
+    public void readJson(SerializableConsumer<String> reader) {
+        this.designerCanvas.readJson(reader);
+    }
+
+    /**
+     * Add icons and the connections between them, as one step the user can undo.
+     *
+     * @param additions what to add.
+     */
+    public void addConnectedItems(CanvasAdditions additions) {
+        this.designerCanvas.addConnectedItems(additions);
+    }
+
+    /**
+     * Make the selected suggested connections ordinary ones.
+     */
+    public void acceptSuggestedConnections() {
+        this.designerCanvas.acceptSuggestedConnections();
+    }
+
+    /**
+     * Delete what is selected.
+     */
+    public void deleteSelected() {
+        this.designerCanvas.delete();
     }
 
     private Image getDivider() {

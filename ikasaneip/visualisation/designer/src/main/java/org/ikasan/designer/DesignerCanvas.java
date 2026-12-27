@@ -14,6 +14,7 @@ import org.ikasan.designer.event.*;
 import org.ikasan.designer.function.SaveAsFunction;
 import org.ikasan.designer.function.SaveFunction;
 import org.ikasan.designer.json.DesignerDynamicImageManager;
+import org.ikasan.designer.model.CanvasAdditions;
 import org.ikasan.designer.model.Container;
 import org.ikasan.designer.model.Figure;
 import org.ikasan.designer.pallet.DesignerPalletImageItem;
@@ -416,6 +417,27 @@ public class DesignerCanvas extends VerticalLayout implements HasSize, BeforeEnt
      * @param h the height of the image
      * @param w the width of the image
      */
+    /**
+     * Add icons and the connections between them, as one step the user can undo.
+     *
+     * @param additions what to add.
+     */
+    public void addConnectedItems(CanvasAdditions additions) {
+        String json = this.mapper.writeValueAsString(additions);
+        runBeforeClientResponse(
+            ui -> getElement().callJsFunction("$connector.addConnectedItems", json));
+        this.saved = false;
+    }
+
+    /**
+     * Make the selected suggested connections ordinary ones.
+     */
+    public void acceptSuggestedConnections() {
+        runBeforeClientResponse(
+            ui -> getElement().callJsFunction("$connector.acceptSuggestedConnections"));
+        this.saved = false;
+    }
+
     public void addImageToFigure(String figureIdentifier, String iconIdentifier, String image, double h, double w) {
         runBeforeClientResponse(
             ui -> getElement().callJsFunction("$connector.addImageToFigure"
@@ -986,6 +1008,15 @@ public class DesignerCanvas extends VerticalLayout implements HasSize, BeforeEnt
 
     public void addCanvasInitialisedListener(CanvasInitialisedListener listener) {
         this.canvasInitialisedListeners.add(listener);
+    }
+
+    /**
+     * Read the diagram as it is now, with the changes that are not saved.
+     *
+     * @param reader called with the diagram's JSON.
+     */
+    public void readJson(SerializableConsumer<String> reader) {
+        getElement().callJsFunction("$connector.exportJson").then(String.class, reader);
     }
 
     public void exportJson(){

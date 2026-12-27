@@ -13,6 +13,7 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Base64;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -137,6 +138,58 @@ public class FakeIkasanModule implements AutoCloseable
      */
     public void register(DashboardApi dashboard, String moduleName, String description, List<String> flows)
     {
+        putMetadata(dashboard, moduleName, description, flows.stream().map(flow -> Map.<String, Object>of("name", flow)).toList());
+    }
+
+    /**
+     * A flow with the configuration that says where it gets its data and where it leaves it.
+     *
+     * @param consumer  the parameters of its consumer's configuration, or null for a consumer without one
+     * @param producers the parameters of the configuration of each of its producers
+     */
+    public record ConfiguredFlow(String name, Map<String, Object> consumer, List<Map<String, Object>> producers) {}
+
+    /**
+     * Register a module as a real one does: its flows with their components ({@code PUT /rest/module/metadata}), and
+     * the configuration of the components ({@code PUT /rest/configuration/metadata}).
+     */
+    public void registerConfigured(DashboardApi dashboard, String moduleName, String description, List<ConfiguredFlow> flows)
+    {
+        List<Map<String, Object>> configurations = new ArrayList<>();
+        List<Map<String, Object>> flowMetadata = new ArrayList<>();
+        for (ConfiguredFlow flow : flows)
+        {
+            Map<String, Object> consumer = component("Consumer", moduleName, flow.name(), 0, flow.consumer(), configurations);
+            List<Map<String, Object>> components = new ArrayList<>(List.of(consumer));
+            for (Map<String, Object> producer : flow.producers())
+            {
+                components.add(component("Producer", moduleName, flow.name(), components.size(), producer, configurations));
+            }
+            flowMetadata.add(Map.of("name", flow.name(), "consumer", consumer, "flowElements", components));
+        }
+        putMetadata(dashboard, moduleName, description, flowMetadata);
+        dashboard.request("PUT", "/rest/configuration/metadata", JSON.writeValueAsString(configurations));
+    }
+
+    private static Map<String, Object> component(String type, String moduleName, String flowName, int index,
+                                                 Map<String, Object> parameters, List<Map<String, Object>> configurations)
+    {
+        Map<String, Object> component = new LinkedHashMap<>();
+        component.put("componentName", type + " " + index);
+        component.put("componentType", "org.ikasan.spec.component.endpoint." + type);
+        component.put("configurable", parameters != null);
+        if (parameters != null)
+        {
+            String configurationId = moduleName + "-" + flowName + "-" + index;
+            component.put("configurationId", configurationId);
+            configurations.add(Map.of("configurationId", configurationId, "parameters", parameters.entrySet().stream()
+                .map(parameter -> Map.of("name", parameter.getKey(), "value", parameter.getValue())).toList()));
+        }
+        return component;
+    }
+
+    private void putMetadata(DashboardApi dashboard, String moduleName, String description, List<Map<String, Object>> flows)
+    {
         URI uri = URI.create(url(moduleName));
         Map<String, Object> metadata = new LinkedHashMap<>();
         metadata.put("name", moduleName);
@@ -147,7 +200,7 @@ public class FakeIkasanModule implements AutoCloseable
         metadata.put("port", uri.getPort());
         metadata.put("context", moduleName);
         metadata.put("description", description);
-        metadata.put("flows", flows.stream().map(flow -> Map.of("name", flow)).toList());
+        metadata.put("flows", flows);
         dashboard.request("PUT", "/rest/module/metadata", JSON.writeValueAsString(metadata));
     }
 

@@ -1,5 +1,8 @@
 package org.ikasan.dashboard.ui.visualisation.view;
 
+import org.ikasan.dashboard.business.stream.link.ConnectedFlows;
+import org.ikasan.dashboard.business.stream.link.FlowLinkService;
+import org.ikasan.dashboard.security.SecurityUtils;
 import org.ikasan.dashboard.ui.util.DashboardContextNavigator;
 import org.ikasan.dashboard.ui.util.SecurityConstants;
 import org.ikasan.dashboard.ui.util.ComponentSecurityVisibility;
@@ -10,6 +13,7 @@ import com.vaadin.flow.component.ClickEvent;
 import com.vaadin.flow.component.ComponentEventListener;
 import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.button.Button;
+import com.vaadin.flow.component.dialog.Dialog;
 import com.vaadin.flow.component.dnd.DragSource;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.Image;
@@ -27,6 +31,7 @@ import org.ikasan.dashboard.ui.layout.IkasanAppLayout;
 import org.ikasan.dashboard.ui.visualisation.actions.BusinessStreamManageFunction;
 import org.ikasan.dashboard.ui.visualisation.actions.BusinessStreamOpenFunction;
 import org.ikasan.dashboard.ui.visualisation.actions.BusinessStreamSaveAsFunction;
+import org.ikasan.dashboard.ui.visualisation.adapter.service.ConnectedFlowsCanvasAdapter;
 import org.ikasan.dashboard.ui.visualisation.component.BusinessStreamIntegratedSystemUploadDialog;
 import org.ikasan.dashboard.ui.visualisation.component.FlowSelectDialog;
 import org.ikasan.dashboard.ui.visualisation.component.MessageChannelNameDialog;
@@ -41,8 +46,11 @@ import org.ikasan.designer.function.SaveFunction;
 import org.ikasan.designer.menu.LabelContextMenu;
 import org.ikasan.designer.menu.LineContextMenu;
 import org.ikasan.designer.menu.ShapeContextMenu;
+import org.ikasan.designer.model.CanvasAdditions;
+import org.ikasan.designer.model.Figure;
 import org.ikasan.designer.pallet.*;
 import org.ikasan.mongo.persistence.business.stream.metadata.model.BusinessStreamMetaDataImpl;
+import org.ikasan.security.service.authentication.IkasanAuthentication;
 import org.ikasan.spec.metadata.model.BusinessStreamMetaData;
 import org.ikasan.spec.metadata.service.BusinessStreamMetaDataService;
 import org.ikasan.spec.metadata.service.ModuleMetaDataService;
@@ -51,6 +59,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 
 import javax.annotation.security.PermitAll;
@@ -62,7 +71,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.Predicate;
+import java.util.stream.Stream;
 
 
 @Route(value = "designer", layout = IkasanAppLayout.class)
@@ -88,10 +102,17 @@ public class BusinessStreamDesignerView extends VerticalLayout implements Before
     @Autowired
     private BusinessStreamMetaDataService<BusinessStreamMetaData> businessStreamMetaDataService;
 
+    @Autowired
+    private FlowLinkService flowLinkService;
+
     @Value(value = "${integrated.systems.image.path}")
     private String integratedSystemsImagePath;
 
     private ArrayList<Image> integratedSystems;
+
+    private Dialog contextMenu;
+
+    private String contextMenuFigure;
 
     /**
      * Constructor
@@ -494,22 +515,147 @@ public class BusinessStreamDesignerView extends VerticalLayout implements Before
 
     @Override
     public void rightClickEvent(CanvasItemRightClickEvent canvasItemRightClickEvent) {
+        Figure figure = canvasItemRightClickEvent.getFigure();
 
-        if(canvasItemRightClickEvent.getFigure().getType().equals("draw2d.Connection")) {
-            LineContextMenu lineContextMenu = new LineContextMenu(this.businessStreamDesigner,
-                canvasItemRightClickEvent.getClickLocationX(), canvasItemRightClickEvent.getClickLocationY());
-            lineContextMenu.open();
+        // The canvas reports a right-click twice when what was clicked is selected: first the figure under the mouse, then
+        // the selection, which is the group when the figure is in one. It is one menu for the user.
+        if(this.contextMenu != null && this.contextMenu.isOpened()) {
+            if(figure.getIdentifier().equals(this.contextMenuFigure)) {
+                return;
+            }
+            if(ConnectedFlowsCanvasAdapter.flowName(this.contextMenuFigure).isPresent() && figure.getMembers().contains(this.contextMenuFigure)) {
+                this.contextMenu.add(new ShapeContextMenu(this.businessStreamDesigner, figure, 0, 0).getChildren().toList());
+                this.contextMenuFigure = figure.getIdentifier();
+                return;
+            }
+            this.contextMenu.close();
         }
-        else if(canvasItemRightClickEvent.getFigure().getType().equals("draw2d.shape.basic.NativeLabel")) {
-            LabelContextMenu lineContextMenu = new LabelContextMenu(this.businessStreamDesigner, canvasItemRightClickEvent.getFigure(),
-                canvasItemRightClickEvent.getClickLocationX(), canvasItemRightClickEvent.getClickLocationY());
-            lineContextMenu.open();
+
+        this.createContextMenu(figure, canvasItemRightClickEvent.getClickLocationX(), canvasItemRightClickEvent.getClickLocationY())
+            .ifPresent(menu -> {
+                this.contextMenu = menu;
+                this.contextMenuFigure = figure.getIdentifier();
+                menu.open();
+            });
+    }
+
+    /**
+     * Create the menu for a figure, or none when there is nothing to choose for it.
+     */
+    private Optional<Dialog> createContextMenu(Figure figure, int x, int y) {
+        if(figure.getType().equals("draw2d.Connection")) {
+            return Optional.of(new LineContextMenu(this.businessStreamDesigner, figure, x, y));
         }
-        else if(!canvasItemRightClickEvent.getFigure().getType().equals("draw2d.shape.basic.Image")) {
-            ShapeContextMenu shapeContextMenu = new ShapeContextMenu(this.businessStreamDesigner, canvasItemRightClickEvent.getFigure(),
-                canvasItemRightClickEvent.getClickLocationX(), canvasItemRightClickEvent.getClickLocationY());
-            shapeContextMenu.open();
+        if(figure.getType().equals("draw2d.shape.basic.NativeLabel")) {
+            return Optional.of(new LabelContextMenu(this.businessStreamDesigner, figure, x, y));
         }
+
+        Optional<String> flow = this.getFlowIdentifier(figure);
+        Dialog menu;
+        if(!figure.getType().equals("draw2d.shape.basic.Image")) {
+            menu = new ShapeContextMenu(this.businessStreamDesigner, figure, x, y);
+        }
+        else if(flow.isPresent()) {
+            menu = new Dialog();
+            menu.setWidth("200px");
+            menu.setLeft(x + "px");
+            menu.setTop(y + "px");
+        }
+        else {
+            return Optional.empty();
+        }
+
+        flow.ifPresent(identifier -> menu.addComponentAsFirst(this.createAddConnectedFlowsButton(identifier, menu)));
+
+        return Optional.of(menu);
+    }
+
+    /**
+     * Get the identifier of the flow a figure stands for: the figure itself, or the one in its group, as a flow and its
+     * label are grouped.
+     */
+    private Optional<String> getFlowIdentifier(Figure figure) {
+        List<String> flows = Stream.concat(Stream.of(figure.getIdentifier()), figure.getMembers().stream())
+            .filter(identifier -> ConnectedFlowsCanvasAdapter.flowName(identifier).isPresent())
+            .toList();
+
+        // of a group of several flows the user made, it is not clear which one is meant
+        return flows.size() == 1 ? Optional.of(flows.get(0)) : Optional.empty();
+    }
+
+    private Button createAddConnectedFlowsButton(String flowIdentifier, Dialog menu) {
+        Button button = new Button(getTranslation("button.add-connected-flows", UI.getCurrent().getLocale()), event -> {
+            menu.close();
+            this.addConnectedFlows(flowIdentifier);
+        });
+        button.setId("addConnectedFlowsButton");
+        button.setWidthFull();
+
+        return button;
+    }
+
+    /**
+     * Add the flows upstream and downstream of a flow on the canvas, with the queues, topics and file locations between
+     * them.
+     */
+    private void addConnectedFlows(String flowIdentifier) {
+        String flowName = ConnectedFlowsCanvasAdapter.flowName(flowIdentifier).orElseThrow();
+        try {
+            Optional<ConnectedFlows> connectedFlows = this.flowLinkService.findConnectedFlows(flowName, this.accessibleModules())
+                .filter(found -> !found.isEmpty());
+            if(connectedFlows.isEmpty()) {
+                NotificationHelper.showUserNotification(getTranslation("notification.no-connected-flows", UI.getCurrent().getLocale()));
+                return;
+            }
+
+            this.businessStreamDesigner.readJson(diagram -> this.addToCanvas(connectedFlows.get(), flowIdentifier, diagram));
+        }
+        catch (Exception e) {
+            this.reportConnectedFlowsError(flowName, e);
+        }
+    }
+
+    private void addToCanvas(ConnectedFlows connectedFlows, String flowIdentifier, String diagram) {
+        try {
+            CanvasAdditions additions = ConnectedFlowsCanvasAdapter.toAdditions(connectedFlows, flowIdentifier, diagram);
+            if(additions.icons().isEmpty() && additions.links().isEmpty()) {
+                NotificationHelper.showUserNotification(getTranslation("notification.connected-flows-on-diagram", UI.getCurrent().getLocale()));
+                return;
+            }
+
+            this.businessStreamDesigner.addConnectedItems(additions);
+
+            long flows = additions.icons().stream()
+                .filter(icon -> ConnectedFlowsCanvasAdapter.flowName(icon.identifier()).isPresent())
+                .count();
+            String message = String.format(getTranslation("notification.connected-flows-added", UI.getCurrent().getLocale())
+                , flows, additions.links().size());
+            if(additions.links().stream().anyMatch(CanvasAdditions.Link::suggested)) {
+                message += " " + getTranslation("notification.suggested-links-added", UI.getCurrent().getLocale());
+            }
+            NotificationHelper.showUserNotification(message);
+        }
+        catch (Exception e) {
+            this.reportConnectedFlowsError(connectedFlows.start().qualifiedName(), e);
+        }
+    }
+
+    private void reportConnectedFlowsError(String flowName, Exception e) {
+        logger.error("Could not add the flows connected to [{}]", flowName, e);
+        NotificationHelper.showErrorNotification(getTranslation("error.could-not-add-connected-flows", UI.getCurrent().getLocale()));
+    }
+
+    /**
+     * The modules the user may see, by the rule the flow picker has.
+     */
+    private Predicate<String> accessibleModules() {
+        IkasanAuthentication authentication = (IkasanAuthentication) SecurityContextHolder.getContext().getAuthentication();
+        if(authentication.hasGrantedAuthority(SecurityConstants.ALL_AUTHORITY)) {
+            return module -> true;
+        }
+
+        Set<String> accessible = Set.copyOf(SecurityUtils.getAccessibleModules(authentication));
+        return accessible::contains;
     }
 
     @Override
