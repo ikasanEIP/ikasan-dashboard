@@ -3,16 +3,19 @@ package org.ikasan.designer.menu;
 
 import com.vaadin.flow.component.ClickEvent;
 import com.vaadin.flow.component.ComponentEventListener;
+import com.vaadin.flow.component.UI;
+import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.dialog.Dialog;
 import com.vaadin.flow.component.html.Image;
 import com.vaadin.flow.component.orderedlayout.FlexComponent;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import org.ikasan.designer.Designer;
+import org.ikasan.designer.model.Figure;
 
 
 public class LineContextMenu extends Dialog {
 
-    public LineContextMenu(Designer designer, int x, int y) {
+    public LineContextMenu(Designer designer, Figure figure, int x, int y) {
         this.setWidth("200px");
         this.getElement().executeJs("this.$.overlay.$.overlay.style[$0]=$1", "align-self", "flex-start");
         this.getElement().executeJs("this.$.overlay.$.overlay.style[$0]=$1", "position", "absolute");
@@ -57,6 +60,26 @@ public class LineContextMenu extends Dialog {
 
         VerticalLayout layout = new VerticalLayout();
         layout.setWidthFull();
+
+        // a dashed connection is a suggestion of the dashboard's, for the user to decide on
+        if(figure.findAttributeStringValue("dasharray").isPresent()) {
+            Button accept = new Button(getTranslation("button.accept-suggested-link", UI.getCurrent().getLocale()), event -> {
+                designer.acceptSuggestedConnections();
+                this.close();
+            });
+            accept.setId("acceptSuggestedLinkButton");
+            accept.setWidthFull();
+
+            Button remove = new Button(getTranslation("button.remove-suggested-link", UI.getCurrent().getLocale()), event -> {
+                designer.deleteSelected();
+                this.close();
+            });
+            remove.setId("removeSuggestedLinkButton");
+            remove.setWidthFull();
+
+            layout.add(accept, remove);
+        }
+
         layout.add(noArrow, leftArrow, rightArrow, bothArrow);
         layout.setHorizontalComponentAlignment(FlexComponent.Alignment.CENTER, noArrow, leftArrow, rightArrow, bothArrow);
 

@@ -245,7 +245,89 @@ public class DesignerPage
             + "c.getFigure(a[0]).getPorts().get(3), c.getFigure(a[1]).getPorts().get(0))); }", List.of(fromFigureId, toFigureId));
     }
 
+    /** Right-click a flow on the canvas and choose "Add connected flows". */
+    public void addConnectedFlows(String module, String flow)
+    {
+        rightClick("c.getFigure(id)", flowFigureId(module, flow));
+        page.locator("#addConnectedFlowsButton").click();
+        Vaadin.waitForVaadin(page);
+    }
+
+    /** Right-click a suggested link (a dashed connection) and accept it. */
+    public void acceptLink(String fromFigureId, String toFigureId)
+    {
+        rightClick(CONNECTION, List.of(fromFigureId, toFigureId));
+        page.locator("#acceptSuggestedLinkButton").click();
+        Vaadin.waitForVaadin(page);
+    }
+
+    /** Right-click a suggested link (a dashed connection) and remove it. */
+    public void removeLink(String fromFigureId, String toFigureId)
+    {
+        rightClick(CONNECTION, List.of(fromFigureId, toFigureId));
+        page.locator("#removeSuggestedLinkButton").click();
+        Vaadin.waitForVaadin(page);
+    }
+
+    private static final String CONNECTION = "c.getLines().asArray().find(l => l.getSource().getParent().getId() === id[0]"
+        + " && l.getTarget().getParent().getId() === id[1])";
+
+    /** Select an item as a user does, with a click, then right-click it: the menu is for what is selected. */
+    private void rightClick(String figure, Object id)
+    {
+        page.locator(canvas).first().evaluate("(el, id) => { const c = el.$connector.designer; const f = " + figure + ";"
+            + " f.shape.node.scrollIntoView({ block: 'center', inline: 'center' }); }", id);
+        // the middle of the figure; for a connection the middle of a piece that no other connection covers
+        @SuppressWarnings("unchecked")
+        List<Number> at = (List<Number>) page.locator(canvas).first().evaluate("(el, id) => { const c = el.$connector.designer;"
+            + " const f = " + figure + "; let x = f.getX() + f.getWidth() / 2, y = f.getY() + f.getHeight() / 2;"
+            + " if (f.getVertices) { const v = f.getVertices().asArray();"
+            + " const middles = v.slice(1).map((to, i) => ({ x: (v[i].x + to.x) / 2, y: (v[i].y + to.y) / 2 }));"
+            + " const free = middles.find(m => c.getBestLine(m.x, m.y) === f);"
+            + " if (!free) throw new Error('other connections cover ' + JSON.stringify(id)); x = free.x; y = free.y; }"
+            + " const p = c.fromCanvasToDocumentCoordinate(x, y); return [p.x - window.scrollX, p.y - window.scrollY]; }", id);
+        page.mouse().click(at.get(0).doubleValue(), at.get(1).doubleValue());
+        page.mouse().click(at.get(0).doubleValue(), at.get(1).doubleValue(),
+            new com.microsoft.playwright.Mouse.ClickOptions().setButton(com.microsoft.playwright.options.MouseButton.RIGHT));
+    }
+
+    /** Press Undo or Redo. */
+    public void press(String undoOrRedo)
+    {
+        page.locator("vaadin-button[title='" + undoOrRedo + "']").first().click();
+        Vaadin.waitForVaadin(page);
+    }
+
     // ------------------------------------------------------------------------------------------------- reading the diagram
+
+    /**
+     * The connections by the labels of what they join, {@code "<from> -> <to>"}, a dashed one (a suggested link) as
+     * {@code "<from> - -> <to>"}.
+     */
+    @SuppressWarnings("unchecked")
+    public List<String> labelledConnections()
+    {
+        return (List<String>) page.locator(canvas).first().evaluate("el => { const c = el.$connector.designer;"
+            + " const label = icon => { const group = icon.getComposite(); const text = group === null ? null"
+            + " : group.getAssignedFigures().asArray().find(f => f.getText); return text ? text.getText() : icon.getId(); };"
+            + " return c.getLines().asArray().map(l => label(l.getSource().getParent())"
+            + " + (l.getDashArray() ? ' - -> ' : ' -> ') + label(l.getTarget().getParent())); }");
+    }
+
+    /** The texts on the canvas. */
+    public List<String> texts()
+    {
+        return figures().stream().map(Figure::text).filter(java.util.Objects::nonNull).toList();
+    }
+
+    /** The id of the message channel or file location with the label. */
+    public String channelFigureId(String label)
+    {
+        return String.valueOf(page.locator(canvas).first().evaluate("(el, label) => { const text = el.$connector.designer.getFigures()"
+            + ".asArray().find(f => f.getText && f.getText() === label);"
+            + " if (!text) throw new Error('no label ' + label); return text.getComposite().getAssignedFigures().asArray()"
+            + ".map(f => f.getId()).find(id => id.startsWith('MESSAGE_CHANNEL:')); }", label));
+    }
 
     @SuppressWarnings("unchecked")
     public List<Figure> figures()

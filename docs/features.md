@@ -14,6 +14,26 @@ What the dashboard does for its users, and where each part lives. Each screen ha
 | Find wiretaps, errors, exclusions and replay events | [Search](../ikasaneip/test-harness/docs/views/Search/README.md) | `ui/search` |
 | Everything recorded about one event | [Event life id](../ikasaneip/test-harness/docs/views/eventLifeId/README.md) | `ui/general/component` |
 
+### How the designer finds connected flows
+
+Right-click a flow in the designer and choose **Add connected flows**. The designer adds the flows upstream and downstream of it, and the queues, topics and file locations between them. The code is in `business/stream/link` (what is connected) and `ui/visualisation/adapter/service/ConnectedFlowsCanvasAdapter` (where it goes on the diagram).
+
+It works from the [metadata and configuration the modules sent](module-integration.md#what-modules-send). Two flows are connected when a producer of one and the consumer of the other use the same place:
+
+| Place | The same when these are equal | Read from the component's configuration |
+|---|---|---|
+| Queue or topic | Broker, name, and whether it is a queue or a topic | `java.naming.provider.url` in `connectionFactoryJndiProperties`, or in `destinationJndiProperties` when the first has none; `destinationJndiName`; `pubSubDomain` |
+| File location | Server, port and directory, and the user when the directory is relative | `remoteHost`, `remotePort`, `username`; `sourceDirectory` of a consumer, `outputDirectory` of a producer |
+
+- **A broker is its hosts and ports.** The order of failover hosts, URL options, client ids and credentials make no difference. `localhost` means the module's own host, and `vm://` the module itself.
+- **A solid link is certain**: both sides name the same broker and the same queue or topic.
+- **A dashed link is a suggestion**: one side does not say which broker it uses, or it is a file location. Select it and right-click it to accept or remove it.
+- **What is not found**: components that take their endpoint from somewhere else, such as code or a file the dashboard does not see. Draw those links by hand.
+- A user is offered only flows of modules they may see, and links are not followed through the others.
+- The diagram is drawn once. It does not follow later changes to the modules; choose **Add connected flows** again to add what is new.
+
+**Configuration ids must be unique across modules.** The dashboard keeps one configuration for each id, so when two modules use the same id the last one to report replaces the other. The links are then wrong for one of them, and the log has a warning that names both.
+
 ## Acting on integration modules
 
 - **Control flows**: start, stop, pause and resume a flow, and set how it starts. Module activation is there too.

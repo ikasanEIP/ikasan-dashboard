@@ -2,6 +2,9 @@ package org.ikasan.designer.model;
 
 import org.json.JSONObject;
 
+import java.util.List;
+import java.util.Optional;
+
 public class Figure {
     private String identifier;
     private int x;
@@ -12,6 +15,7 @@ public class Figure {
     private String attributes;
     private JSONObject attributesObject;
     private UserData userData;
+    private List<String> members;
 
     public String getIdentifier() {
         return identifier;
@@ -76,11 +80,32 @@ public class Figure {
         return this.attributesObject.getString(name);
     }
 
+    /**
+     * Get the value of an attribute the figure may not have.
+     */
+    public Optional<String> findAttributeStringValue(String name) {
+        if(this.attributesObject == null){
+            this.attributesObject = new JSONObject(this.attributes);
+        }
+        return this.attributesObject.isNull(name) ? Optional.empty() : Optional.of(this.attributesObject.getString(name));
+    }
+
     public Number getAttributeNumberValue(String name) {
         if(this.attributesObject == null){
             this.attributesObject = new JSONObject(this.attributes);
         }
         return this.attributesObject.getNumber(name);
+    }
+
+    /**
+     * Get the identifiers of the figures in this one, when it is a group such as an icon and its label.
+     */
+    public List<String> getMembers() {
+        return members == null ? List.of() : members;
+    }
+
+    public void setMembers(List<String> members) {
+        this.members = members;
     }
 
     public UserData getUserData() {

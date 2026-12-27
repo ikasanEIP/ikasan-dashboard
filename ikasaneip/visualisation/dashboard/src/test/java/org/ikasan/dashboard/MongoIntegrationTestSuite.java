@@ -1,6 +1,10 @@
 package org.ikasan.dashboard;
 
 import org.ikasan.dashboard.backup.schedule.SolrIndexBackupJobTest;
+import org.ikasan.dashboard.business.stream.link.FlowLinkServiceTest;
+import org.ikasan.dashboard.business.stream.link.FlowLinksTest;
+import org.ikasan.dashboard.business.stream.link.ServerLocationTest;
+import org.ikasan.dashboard.business.stream.link.SimplifiedFlowReaderTest;
 import org.ikasan.dashboard.cluster.config.LeaderElectionConfigurationTest;
 import org.ikasan.dashboard.cluster.config.ZooKeeperLeaderElectionPropertiesTest;
 import org.ikasan.dashboard.cluster.health.LeaderElectionHealthIndicatorTest;
@@ -27,6 +31,7 @@ import org.ikasan.dashboard.ui.scheduler.view.SchedulerViewTest;
 import org.ikasan.dashboard.ui.search.component.SearchFormTest;
 import org.ikasan.dashboard.ui.search.component.SearchFilteringGridTest;
 import org.ikasan.dashboard.ui.search.view.SearchViewTest;
+import org.ikasan.dashboard.ui.visualisation.adapter.service.ConnectedFlowsCanvasAdapterTest;
 import org.ikasan.dashboard.ui.visualisation.adapter.service.ModuleDraw2DAdapterTest;
 import org.ikasan.dashboard.ui.visualisation.component.FlowFilteringGridTest;
 import org.ikasan.dashboard.ui.visualisation.component.ModuleFilteringGridTest;
@@ -52,6 +57,10 @@ import org.springframework.test.context.DynamicPropertySource;
     ZooKeeperLeaderElectionServiceTest.class,
     LeaderElectionConfigurationTest.class,
     LeaderElectionHealthIndicatorTest.class,
+    ServerLocationTest.class,
+    SimplifiedFlowReaderTest.class,
+    FlowLinksTest.class,
+    FlowLinkServiceTest.class,
     BusinessStreamNotificationServiceTest.class,
     BusinessStreamNotificationJobTest.class,
     SchedulerNotificationJobTest.class,
@@ -77,6 +86,7 @@ import org.springframework.test.context.DynamicPropertySource;
     SearchFilteringGridTest.class,
     SearchFormTest.class,
     ModuleDraw2DAdapterTest.class,
+    ConnectedFlowsCanvasAdapterTest.class,
     ModuleMetaDataDaoImplTest.class,
     IkasanFlowLayoutManagerTest.class,
     BusinessStreamViewTest.class,

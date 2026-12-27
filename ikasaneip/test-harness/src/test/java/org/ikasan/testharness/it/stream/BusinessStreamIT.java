@@ -7,6 +7,7 @@ import org.ikasan.testharness.config.HarnessConfig;
 import org.ikasan.testharness.junit.HarnessSession;
 import org.ikasan.testharness.junit.HarnessTest;
 import org.ikasan.testharness.module.FakeIkasanModule;
+import org.ikasan.testharness.module.FakeIkasanModule.ConfiguredFlow;
 import org.ikasan.testharness.pages.DesignerPage;
 import org.ikasan.testharness.pages.DesignerPage.Figure;
 import org.ikasan.testharness.pages.HomePage;
@@ -48,6 +49,7 @@ class BusinessStreamIT
     private static final String MODULE = "bs-orders";
     private static final String INTAKE = "Order Intake";
     private static final String DISPATCH = "Order Dispatch";
+    private static final String PRICING = "bs-pricing";
     private static final String RUNNING = "#05E36C";
     private static final String STOPPED_IN_ERROR = "#FF0000";
 
@@ -213,6 +215,158 @@ class BusinessStreamIT
             .as("the stream's view link").endsWith("visualisationTab/BUSINESS_STREAM:" + name);
     }
 
+    /**
+     * One action on a flow draws what its modules' configuration says is upstream and downstream of it. A link that is not
+     * certain is dashed until the user accepts it. What was drawn is saved and opens again like a stream drawn by hand.
+     */
+    @Test
+    @Tag("smoke")
+    void theFlowsConnectedToAFlowAreAddedToTheDiagram(DesignerPage designer, HarnessSession session)
+    {
+        String name = "Harness Connected Stream";
+        registerConnectedModules(session);
+        designer.open();
+        designer.addFlow(PRICING, "Price Orders");
+        designer.addConnectedFlows(PRICING, "Price Orders");
+        Vaadin.expectNotification(designer.page(), "Flows added: 3. Links added: 6. Dashed links are suggestions.");
+
+        // the same queue on another broker and a queue with the topic's name are not connected
+        List<String> connected = List.of("bs-intake.Receive Orders -> orders.new", "orders.new -> bs-pricing.Price Orders",
+            "bs-pricing.Price Orders -> orders.priced", "orders.priced -> bs-billing.Bill Orders",
+            "bs-pricing.Price Orders - -> orders.audit", "orders.audit -> bs-billing.Audit Orders");
+        assertThat(designer.labelledConnections()).containsExactlyInAnyOrderElementsOf(connected);
+        List<String> labels = List.of("bs-intake.Receive Orders", "orders.new", "bs-pricing.Price Orders", "orders.priced",
+            "bs-billing.Bill Orders", "orders.audit", "bs-billing.Audit Orders");
+        assertThat(designer.texts()).containsExactlyInAnyOrderElementsOf(labels);
+
+        // one undo takes all of it back
+        designer.press("Undo");
+        assertThat(designer.texts()).containsExactly("bs-pricing.Price Orders");
+        assertThat(designer.connections()).isEmpty();
+        designer.press("Redo");
+        assertThat(designer.labelledConnections()).containsExactlyInAnyOrderElementsOf(connected);
+
+        designer.saveAs(name, "The flows connected to Price Orders");
+        Vaadin.expectNotification(designer.page(), "Business stream saved");
+        designer.file("New");
+        designer.openSaved(name);
+        designer.awaitText("bs-pricing.Price Orders");
+        assertThat(designer.texts()).containsExactlyInAnyOrderElementsOf(labels);
+        assertThat(designer.labelledConnections()).as("the suggested link still is one")
+            .containsExactlyInAnyOrderElementsOf(connected);
+
+        // there is nothing to add to the stream opened again
+        designer.addConnectedFlows(PRICING, "Price Orders");
+        Vaadin.expectNotification(designer.page(), "The diagram already has all the connected flows.");
+        assertThat(designer.texts()).containsExactlyInAnyOrderElementsOf(labels);
+
+        String price = designer.flowFigureId(PRICING, "Price Orders");
+        String audit = designer.channelFigureId("orders.audit");
+        designer.acceptLink(price, audit);
+        assertThat(designer.labelledConnections()).hasSize(6).contains("bs-pricing.Price Orders -> orders.audit");
+        designer.file("Save");
+        Vaadin.expectNotification(designer.page(), "Business stream saved");
+        designer.file("New");
+        designer.openSaved(name);
+        designer.awaitText("bs-pricing.Price Orders");
+        assertThat(designer.labelledConnections()).hasSize(6).contains("bs-pricing.Price Orders -> orders.audit");
+    }
+
+    /** A suggested link the user does not want goes, and nothing else does. */
+    @Test
+    void aSuggestedLinkIsRemoved(DesignerPage designer, HarnessSession session)
+    {
+        registerConnectedModules(session);
+        designer.open();
+        designer.addFlow(PRICING, "Price Orders");
+        designer.addConnectedFlows(PRICING, "Price Orders");
+        designer.awaitText("orders.audit");
+        int figures = designer.figures().size();
+
+        designer.removeLink(designer.flowFigureId(PRICING, "Price Orders"), designer.channelFigureId("orders.audit"));
+
+        assertThat(designer.labelledConnections()).hasSize(5).noneMatch(connection -> connection.contains("- ->"));
+        assertThat(designer.figures()).hasSize(figures);
+    }
+
+    /** The connected flows are added around what the user drew, and joined to it. */
+    @Test
+    void whatTheUserDrewIsKeptAndConnected(DesignerPage designer, HarnessSession session)
+    {
+        registerConnectedModules(session);
+        designer.open();
+        designer.addMessageChannel("orders.new");
+        designer.addFlow(PRICING, "Price Orders");
+        String channel = designer.channelFigureId("orders.new");
+        String price = designer.flowFigureId(PRICING, "Price Orders");
+        // near the left edge, so there is no room for what is upstream
+        designer.move(price, 40, 300);
+        designer.move(channel, 40, 600);
+        designer.connect(channel, price);
+        List<Number> channelBefore = designer.bounds(channel);
+        List<Number> priceBefore = designer.bounds(price);
+
+        designer.addConnectedFlows(PRICING, "Price Orders");
+        designer.awaitText("bs-intake.Receive Orders");
+
+        assertThat(designer.connections()).as("the connection the user drew").containsOnlyOnce(List.of(channel, price));
+        assertThat(designer.labelledConnections()).hasSize(6).contains("bs-intake.Receive Orders -> orders.new");
+        assertThat(designer.texts()).containsOnlyOnce("orders.new");
+        // the diagram made room by moving to the right, all of it by as much
+        double moved = designer.bounds(price).get(0).doubleValue() - priceBefore.get(0).doubleValue();
+        assertThat(moved).isPositive();
+        assertThat(designer.bounds(channel).get(0).doubleValue()).isEqualTo(channelBefore.get(0).doubleValue() + moved);
+        assertThat(designer.bounds(price).get(1)).isEqualTo(priceBefore.get(1));
+        assertThat(designer.bounds(channel).get(1)).isEqualTo(channelBefore.get(1));
+        assertThat(designer.bounds(designer.flowFigureId("bs-intake", "Receive Orders")).get(0).doubleValue()).isNotNegative();
+    }
+
+    /** A stream stored before there were connected flows: a flow without a label or a group, with a port on one side only. */
+    @Test
+    void connectedFlowsAreAddedToAStreamStoredEarlier(DesignerPage designer, HarnessSession session)
+    {
+        String name = "Harness Earlier Stream";
+        String price = "FLOW:" + PRICING + ".Price Orders:55555555-5555-5555-5555-555555555555";
+        registerConnectedModules(session);
+        seedStream(session, name, "Stored earlier", List.of(flowImage(price, 700, "hybrid3", "draw2d.layout.locator.OutputPortLocator")));
+        designer.open();
+        designer.openSaved(name);
+        designer.awaitFigure(price);
+        assertThat(designer.figures()).hasSize(1);
+
+        designer.addConnectedFlows(PRICING, "Price Orders");
+        designer.awaitText("bs-intake.Receive Orders");
+        assertThat(designer.labelledConnections()).containsExactlyInAnyOrder("bs-intake.Receive Orders -> orders.new",
+            "orders.new -> " + price, price + " -> orders.priced", "orders.priced -> bs-billing.Bill Orders",
+            price + " - -> orders.audit", "orders.audit -> bs-billing.Audit Orders");
+        assertThat(designer.bounds(price).get(0).doubleValue()).as("where the flow was").isEqualTo(700);
+    }
+
+    /** A flow whose endpoints are not known can be drawn, and says it has no connected flows. */
+    @Test
+    void aFlowWithoutConnectedFlowsSaysSo(DesignerPage designer)
+    {
+        designer.open();
+        designer.addFlow(MODULE, INTAKE);
+        designer.addConnectedFlows(MODULE, INTAKE);
+        Vaadin.expectNotification(designer.page(), "No connected flows were found.");
+        assertThat(designer.texts()).containsExactly(MODULE + "." + INTAKE);
+    }
+
+    /** The upstream flow belongs to a module the user's role does not have. */
+    @Test
+    @org.ikasan.testharness.junit.LoginAs("access-streams-pricing")
+    void onlyFlowsOfTheUsersModulesAreAdded(DesignerPage designer, HarnessSession session)
+    {
+        registerConnectedModules(session);
+        designer.open();
+        designer.addFlow(PRICING, "Price Orders");
+        designer.addConnectedFlows(PRICING, "Price Orders");
+        designer.awaitText("bs-billing.Bill Orders");
+        assertThat(designer.texts()).containsExactlyInAnyOrder("bs-pricing.Price Orders", "orders.priced", "bs-billing.Bill Orders",
+            "orders.audit", "bs-billing.Audit Orders");
+    }
+
     /** The designer is offered (and opens) only to users with business stream administration. */
     @Test
     @org.ikasan.testharness.junit.LoginAs("access-reader")
@@ -236,6 +390,35 @@ class BusinessStreamIT
     }
 
     // ------------------------------------------------------------------------------------------------- helpers
+
+    /**
+     * Modules whose configuration joins their flows: intake feeds pricing by a queue, pricing feeds billing by a topic,
+     * and by a queue on a broker its configuration does not name. Each module writes the broker's address its own way.
+     * The module bs-elsewhere has the queue on another broker, and a queue with the topic's name.
+     */
+    private static void registerConnectedModules(HarnessSession session)
+    {
+        DashboardApi dashboard = new DashboardApi(session.config());
+        String broker = "failover:(tcp://broker-a:61616)?jms.clientID=";
+        module.registerConfigured(dashboard, "bs-intake", "Receives orders", List.of(
+            new ConfiguredFlow("Receive Orders", null, List.of(jms(broker + "intake", "dynamicQueues/orders.new", false)))));
+        module.registerConfigured(dashboard, PRICING, "Prices orders", List.of(
+            new ConfiguredFlow("Price Orders", jms(broker + "pricing&jms.prefetchPolicy.all=1", "orders.new", false), List.of(
+                jms(broker + "pricing", "orders.priced", true), jms(null, "orders.audit", false)))));
+        module.registerConfigured(dashboard, "bs-billing", "Bills orders", List.of(
+            new ConfiguredFlow("Bill Orders", jms("tcp://broker-a:61616", "dynamicTopics/orders.priced", false), List.of()),
+            new ConfiguredFlow("Audit Orders", jms("tcp://broker-a:61616", "orders.audit", false), List.of())));
+        module.registerConfigured(dashboard, "bs-elsewhere", "Not connected", List.of(
+            new ConfiguredFlow("Other Broker", jms("tcp://broker-b:61616", "orders.new", false), List.of()),
+            new ConfiguredFlow("Other Kind", jms("tcp://broker-a:61616", "orders.priced", false), List.of())));
+    }
+
+    /** The configuration of a JMS consumer or producer, as far as it says what it connects to. */
+    private static Map<String, Object> jms(String providerUrl, String destination, boolean topic)
+    {
+        return Map.of("destinationJndiName", destination, "pubSubDomain", topic, "connectionFactoryJndiProperties",
+            providerUrl == null ? Map.of() : Map.of("java.naming.provider.url", providerUrl));
+    }
 
     /** Wait until the stored diagram's figure ids satisfy the condition (the save is asynchronous). */
     private static void awaitStoredDiagram(HarnessSession session, String name, java.util.function.Predicate<List<String>> condition,
