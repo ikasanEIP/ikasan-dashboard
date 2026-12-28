@@ -1288,6 +1288,33 @@ window.Vaadin.Flow.designerConnector = {
             return result;
         }
 
+        // The server keeps the view when the user refreshes the page, but not the changes since the diagram was last opened or
+        // saved. They are kept for the page that comes next in this tab, under the canvas's name, which stays the same.
+        const keptDiagram = "ikasan-diagram-before-refresh-" + canvasName;
+        const keepDiagram = function () {
+            // a canvas the user has left is not on the page any more
+            if(designer.isConnected) {
+                try {
+                    sessionStorage.setItem(keptDiagram, designer.$connector.exportJson());
+                }
+                catch (e) {
+                    console.warn("The diagram is too big to keep for after a refresh", e);
+                }
+            }
+        }
+
+        /**
+         * The diagram as it was before the user refreshed the page, or null when they did not. It is given once.
+         * From then on, the diagram is kept when the user refreshes the page.
+         */
+        designer.$connector.takeDiagramBeforeRefresh = function () {
+            window.addEventListener("pagehide", keepDiagram);
+
+            let diagram = sessionStorage.getItem(keptDiagram);
+            sessionStorage.removeItem(keptDiagram);
+            return diagram;
+        }
+
         /**
          * Starts the spinner for the given jQuery object with the `$connector.startSpinner` method of the `designer` object.
          * This function is used to show a loading spinner associated with a specific jQuery element.

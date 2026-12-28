@@ -13,6 +13,7 @@ Start with the [architectural overview](../ARCHITECTURE.md), then [getting start
 | [Features](features.md) | What the dashboard does for its users, and where the code is |
 | [The scheduler](scheduler.md) | Job plans, instances and context machines at run time |
 | [Module integration](module-integration.md) | What modules and agents send, and what the dashboard calls on them |
+| [Endpoint rules](endpoint-rules.md) | Linking flows by components of your own in business streams |
 | [Security](security.md) | Login, authorities, and limiting what a user sees |
 | [Configuration](configuration.md) | The settings that matter, and their defaults |
 

@@ -9,8 +9,16 @@ import org.ikasan.spec.metadata.model.ConfigurationMetaData;
 import org.ikasan.spec.metadata.model.FlowElementMetaData;
 import org.ikasan.spec.metadata.model.FlowMetaData;
 import org.ikasan.spec.metadata.model.ModuleMetaData;
+import org.springframework.boot.env.PropertiesPropertySourceLoader;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.Resource;
+import org.springframework.mock.env.MockEnvironment;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -21,6 +29,28 @@ import java.util.Map;
  */
 final class TestModules
 {
+    /** The settings in the dashboard's jar. By name, the class path has the file of the tests. */
+    private static final Resource IN_THE_JAR = new FileSystemResource("src/main/resources/application.properties");
+
+    /**
+     * The rules of an installation.
+     *
+     * @param settings what the installation's own application.properties has, which is read over the one in the jar.
+     */
+    static EndpointRules rules(String settings)
+    {
+        MockEnvironment environment = new MockEnvironment();
+        PropertiesPropertySourceLoader loader = new PropertiesPropertySourceLoader();
+        try {
+            loader.load("installation", new ByteArrayResource(settings.getBytes(StandardCharsets.UTF_8))).forEach(environment.getPropertySources()::addLast);
+            loader.load("jar", IN_THE_JAR).forEach(environment.getPropertySources()::addLast);
+        }
+        catch(IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        return new EndpointRules(environment);
+    }
+
     /** The class each datastore reads a stored configuration into. */
     enum Store
     {
@@ -40,6 +70,11 @@ final class TestModules
 
         ConfigurationMetaData configuration(String id, Map<String, Object> parameters)
         {
+            return configuration(id, null, parameters);
+        }
+
+        ConfigurationMetaData configuration(String id, String implementingClass, Map<String, Object> parameters)
+        {
             List<Map<String, Object>> list = new ArrayList<>();
             parameters.forEach((name, value) -> {
                 Map<String, Object> parameter = new LinkedHashMap<>();
@@ -47,7 +82,11 @@ final class TestModules
                 parameter.put("value", value);
                 list.add(parameter);
             });
-            return configuration(JSON.writeValueAsString(Map.of("configurationId", id, "parameters", list)));
+            Map<String, Object> configuration = new LinkedHashMap<>();
+            configuration.put("configurationId", id);
+            configuration.put("implementingClass", implementingClass);
+            configuration.put("parameters", list);
+            return configuration(JSON.writeValueAsString(configuration));
         }
     }
 

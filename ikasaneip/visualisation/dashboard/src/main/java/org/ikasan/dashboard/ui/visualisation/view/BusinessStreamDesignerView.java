@@ -33,6 +33,7 @@ import org.ikasan.dashboard.ui.visualisation.actions.BusinessStreamOpenFunction;
 import org.ikasan.dashboard.ui.visualisation.actions.BusinessStreamSaveAsFunction;
 import org.ikasan.dashboard.ui.visualisation.adapter.service.ConnectedFlowsCanvasAdapter;
 import org.ikasan.dashboard.ui.visualisation.component.BusinessStreamIntegratedSystemUploadDialog;
+import org.ikasan.dashboard.ui.visualisation.component.ConnectionDetailsDialog;
 import org.ikasan.dashboard.ui.visualisation.component.FlowSelectDialog;
 import org.ikasan.dashboard.ui.visualisation.component.MessageChannelNameDialog;
 import org.ikasan.dashboard.ui.visualisation.util.BusinessStreamItemTypes;
@@ -455,10 +456,10 @@ public class BusinessStreamDesignerView extends VerticalLayout implements Before
             logger.error("Could not read image [{}]", file, e);
         }
 
+        // a diagram knows the image by the name of its file, which must be in its address: the rest of it is another on each page
+        String fileName = file.getFileName().toString();
         DownloadHandler downloadHandler = DownloadHandler.fromInputStream(downloadEvent
-            -> new DownloadResponse(new FileInputStream(file.toFile())
-            , file.getFileName().toString(),
-            "text/plain", -1));
+            -> new DownloadResponse(new FileInputStream(file.toFile()), fileName, "text/plain", -1), fileName);
 
         DesignerPalletImageItem palletIconItem = new DesignerPalletIconImageItem(downloadHandler, designerPalletItem -> {
             designerPalletItem.setIdentifier(new DesignerItemIdentifier(type,
@@ -505,7 +506,7 @@ public class BusinessStreamDesignerView extends VerticalLayout implements Before
             initialised = true;
         }
 
-        this.businessStreamDesigner.importJson(false);
+        this.businessStreamDesigner.restore();
     }
 
     @Override
@@ -565,7 +566,10 @@ public class BusinessStreamDesignerView extends VerticalLayout implements Before
             return Optional.empty();
         }
 
-        flow.ifPresent(identifier -> menu.addComponentAsFirst(this.createAddConnectedFlowsButton(identifier, menu)));
+        flow.ifPresent(identifier -> {
+            menu.addComponentAtIndex(0, this.createAddConnectedFlowsButton(identifier, menu));
+            menu.addComponentAtIndex(1, this.createConnectionDetailsButton(identifier, menu));
+        });
 
         return Optional.of(menu);
     }
@@ -592,6 +596,36 @@ public class BusinessStreamDesignerView extends VerticalLayout implements Before
         button.setWidthFull();
 
         return button;
+    }
+
+    private Button createConnectionDetailsButton(String flowIdentifier, Dialog menu) {
+        Button button = new Button(getTranslation("button.connection-details", UI.getCurrent().getLocale()), event -> {
+            menu.close();
+            this.showConnectionDetails(flowIdentifier);
+        });
+        button.setId("connectionDetailsButton");
+        button.setWidthFull();
+
+        // the details have values of the components' configuration in them, so they are for those who may see it elsewhere
+        ComponentSecurityVisibility.applySecurity(button, SecurityConstants.ALL_AUTHORITY, SecurityConstants.PLATFORM_CONFIGURATION_ADMIN,
+            SecurityConstants.PLATFORM_CONFIGURATION_WRITE, SecurityConstants.PLATFORM_CONFIGURATION_READ);
+
+        return button;
+    }
+
+    /**
+     * Show why a flow is connected to others, as the modules are configured, whatever is on the canvas.
+     */
+    private void showConnectionDetails(String flowIdentifier) {
+        String flowName = ConnectedFlowsCanvasAdapter.flowName(flowIdentifier).orElseThrow();
+        try {
+            this.flowLinkService.findConnectedFlows(flowName, this.accessibleModules()).ifPresentOrElse(
+                connectedFlows -> new ConnectionDetailsDialog(connectedFlows, this.flowLinkService.ruleProblems()).open(),
+                () -> NotificationHelper.showUserNotification(getTranslation("notification.no-connected-flows", UI.getCurrent().getLocale())));
+        }
+        catch (Exception e) {
+            this.reportConnectedFlowsError(flowName, e);
+        }
     }
 
     /**

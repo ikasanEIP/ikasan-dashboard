@@ -40,6 +40,8 @@ public class DesignerCanvas extends VerticalLayout implements HasSize, BeforeEnt
 
     Logger logger = LoggerFactory.getLogger(DesignerCanvas.class);
 
+    private static final String EMPTY_DIAGRAM = "[]";
+
     private String canvasJson;
     private final JsonMapper mapper;
     private Map<String, DesignerPalletImageItem> designerPalletItemMap = new HashMap<>();
@@ -107,17 +109,7 @@ public class DesignerCanvas extends VerticalLayout implements HasSize, BeforeEnt
         this.getElement().getStyle().set("width", "100%");
         this.getElement().getStyle().set("background-color", "#FFFFFF");
 
-        ui.getPage().addJavaScript("/frontend/org/ikasan/draw2d/jquery.js");
-        ui.getPage().addJavaScript("/frontend/org/ikasan/draw2d/jquery-ui.js");
-        ui.getPage().addJavaScript("/frontend/org/ikasan/draw2d/draw2d.js");
-        ui.getPage().addJavaScript("/frontend/org/ikasan/draw2d/spinner.umd.js");
-        ui.getPage().addJavaScript("/frontend/org/ikasan/draw2d/designer-connector-flow.js");
-        ui.getPage().addJavaScript("/frontend/org/ikasan/draw2d/mousetrap.min.js");
-        ui.getPage().addJavaScript("/frontend/org/ikasan/draw2d/view.js");
-        ui.getPage().addJavaScript("/frontend/org/ikasan/draw2d/RotateRectangleFeedbackSelectionPolicy.js");
-        ui.getPage().addJavaScript("/frontend/org/ikasan/draw2d/RotateHandle.js");
-        ui.getPage().addJavaScript("/frontend/org/ikasan/draw2d/Triangle.js");
-        ui.getPage().addJavaScript("/frontend/org/ikasan/draw2d/NoDecorator.js");
+        loadScripts(ui);
 
          this.mapper = JsonMapper.builder()
              .configure(ESCAPE_NON_ASCII, true)
@@ -172,6 +164,23 @@ public class DesignerCanvas extends VerticalLayout implements HasSize, BeforeEnt
     }
 
     /**
+     * Load the scripts the canvas needs. A page loads each of them once, however often this is called.
+     */
+    private static void loadScripts(UI ui) {
+        ui.getPage().addJavaScript("/frontend/org/ikasan/draw2d/jquery.js");
+        ui.getPage().addJavaScript("/frontend/org/ikasan/draw2d/jquery-ui.js");
+        ui.getPage().addJavaScript("/frontend/org/ikasan/draw2d/draw2d.js");
+        ui.getPage().addJavaScript("/frontend/org/ikasan/draw2d/spinner.umd.js");
+        ui.getPage().addJavaScript("/frontend/org/ikasan/draw2d/designer-connector-flow.js");
+        ui.getPage().addJavaScript("/frontend/org/ikasan/draw2d/mousetrap.min.js");
+        ui.getPage().addJavaScript("/frontend/org/ikasan/draw2d/view.js");
+        ui.getPage().addJavaScript("/frontend/org/ikasan/draw2d/RotateRectangleFeedbackSelectionPolicy.js");
+        ui.getPage().addJavaScript("/frontend/org/ikasan/draw2d/RotateHandle.js");
+        ui.getPage().addJavaScript("/frontend/org/ikasan/draw2d/Triangle.js");
+        ui.getPage().addJavaScript("/frontend/org/ikasan/draw2d/NoDecorator.js");
+    }
+
+    /**
      * This method works in combination with designer-connector-flow.js to set up the
      * interaction between the Vaadin framework and draw2d javascript.
      */
@@ -190,6 +199,8 @@ public class DesignerCanvas extends VerticalLayout implements HasSize, BeforeEnt
     protected void onAttach(AttachEvent attachEvent) {
         super.onAttach(attachEvent);
 
+        // a refresh moves the canvas to a new page, which has none of the scripts
+        loadScripts(attachEvent.getUI());
         initConnector();
 
         if(this.canvasJson != null && !connectorInitialised) {
@@ -1064,6 +1075,38 @@ public class DesignerCanvas extends VerticalLayout implements HasSize, BeforeEnt
             getElement().callJsFunction("$connector.importJson", this.canvasJson, toBack);
             this.connectorInitialised = true;
         }
+    }
+
+    /**
+     * Draw the diagram again when the user comes back to the canvas. After a refresh of the page it is the diagram as it
+     * was before, with the changes that are not saved, and otherwise the one that was last opened or saved.
+     */
+    public void restore(){
+        boolean wasSaved = this.saved;
+        getElement().callJsFunction("$connector.takeDiagramBeforeRefresh").then(String.class, diagram -> {
+            if(diagram == null) {
+                this.importJson(false);
+                return;
+            }
+
+            if(diagram.equals(EMPTY_DIAGRAM)) {
+                return;
+            }
+
+            String lastOpenedOrSaved = this.canvasJson;
+            try {
+                // the images have other addresses on the new page
+                this.setCanvasJson(diagram);
+                this.importJson(false);
+                this.saved = wasSaved;
+            }
+            catch (IOException e) {
+                logger.error("Could not draw the diagram again after a refresh of the page", e);
+            }
+            finally {
+                this.canvasJson = lastOpenedOrSaved;
+            }
+        });
     }
 
     public void exportPng(){

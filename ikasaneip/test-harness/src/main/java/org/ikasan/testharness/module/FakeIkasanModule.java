@@ -144,10 +144,18 @@ public class FakeIkasanModule implements AutoCloseable
     /**
      * A flow with the configuration that says where it gets its data and where it leaves it.
      *
-     * @param consumer  the parameters of its consumer's configuration, or null for a consumer without one
-     * @param producers the parameters of the configuration of each of its producers
+     * @param consumer  its consumer's configuration, or null for a consumer without one
+     * @param producers the configuration of each of its producers
      */
-    public record ConfiguredFlow(String name, Map<String, Object> consumer, List<Map<String, Object>> producers) {}
+    public record ConfiguredFlow(String name, Configuration consumer, List<Configuration> producers) {}
+
+    /**
+     * The configuration of a component.
+     *
+     * @param implementingClass the class of the configuration
+     * @param parameters        its parameters, with a value or null
+     */
+    public record Configuration(String implementingClass, Map<String, Object> parameters) {}
 
     /**
      * Register a module as a real one does: its flows with their components ({@code PUT /rest/module/metadata}), and
@@ -161,7 +169,7 @@ public class FakeIkasanModule implements AutoCloseable
         {
             Map<String, Object> consumer = component("Consumer", moduleName, flow.name(), 0, flow.consumer(), configurations);
             List<Map<String, Object>> components = new ArrayList<>(List.of(consumer));
-            for (Map<String, Object> producer : flow.producers())
+            for (Configuration producer : flow.producers())
             {
                 components.add(component("Producer", moduleName, flow.name(), components.size(), producer, configurations));
             }
@@ -172,18 +180,23 @@ public class FakeIkasanModule implements AutoCloseable
     }
 
     private static Map<String, Object> component(String type, String moduleName, String flowName, int index,
-                                                 Map<String, Object> parameters, List<Map<String, Object>> configurations)
+                                                 Configuration configuration, List<Map<String, Object>> configurations)
     {
         Map<String, Object> component = new LinkedHashMap<>();
         component.put("componentName", type + " " + index);
         component.put("componentType", "org.ikasan.spec.component.endpoint." + type);
-        component.put("configurable", parameters != null);
-        if (parameters != null)
+        component.put("configurable", configuration != null);
+        if (configuration != null)
         {
             String configurationId = moduleName + "-" + flowName + "-" + index;
             component.put("configurationId", configurationId);
-            configurations.add(Map.of("configurationId", configurationId, "parameters", parameters.entrySet().stream()
-                .map(parameter -> Map.of("name", parameter.getKey(), "value", parameter.getValue())).toList()));
+            configurations.add(Map.of("configurationId", configurationId, "implementingClass", configuration.implementingClass(),
+                "parameters", configuration.parameters().entrySet().stream().map(parameter -> {
+                    Map<String, Object> metadata = new LinkedHashMap<>();
+                    metadata.put("name", parameter.getKey());
+                    metadata.put("value", parameter.getValue());
+                    return metadata;
+                }).toList()));
         }
         return component;
     }

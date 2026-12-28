@@ -46,6 +46,21 @@ public class DesignerPage
         return this;
     }
 
+    /** Refresh the page in the browser, as F5 does. */
+    public void refresh()
+    {
+        page.reload();
+        awaitCanvas();
+    }
+
+    /** Whether the browser can load the image of a figure from the address the canvas has for it. */
+    public boolean imageLoads(String figureId)
+    {
+        return (Boolean) page.locator(canvas).first().evaluate("(el, id) => new Promise(done => { const image = new Image();"
+            + " image.onload = () => done(true); image.onerror = () => done(false);"
+            + " image.src = el.$connector.designer.getFigure(id).getPath(); })", figureId);
+    }
+
     /** Open the read-only view of a saved business stream. */
     public DesignerPage openStream(String name)
     {
@@ -209,6 +224,8 @@ public class DesignerPage
         page.locator("#canvas-palette img[src$='flow.png']").first().dblclick();
         Locator dialog = Vaadin.dialog(page, "Please select a flow");
         Grid flows = new Grid(dialog.locator("vaadin-grid").first());
+        // with many modules, the grid renders the first of them only
+        flows.filterBy(dialog.locator("vaadin-text-field").first(), module);
         flows.waitForText(module);
         // several modules can have a flow of this name: choose the module's
         flows.doubleClickRowWhere(module, flow);
@@ -251,6 +268,62 @@ public class DesignerPage
         rightClick("c.getFigure(id)", flowFigureId(module, flow));
         page.locator("#addConnectedFlowsButton").click();
         Vaadin.waitForVaadin(page);
+    }
+
+    /** Right-click a flow on the canvas and choose "Connection details". */
+    public ConnectionDetails openConnectionDetails(String module, String flow)
+    {
+        rightClick("c.getFigure(id)", flowFigureId(module, flow));
+        page.locator("#connectionDetailsButton").click();
+        Vaadin.waitForVaadin(page);
+        return new ConnectionDetails(Vaadin.dialog(page, "Connections of " + module + "." + flow));
+    }
+
+    /**
+     * The rows of the connections that "Connection details" of a flow shows. None when no dialog opens, which is so when the
+     * dashboard has not read the configuration of the flow's module yet.
+     */
+    public List<java.util.Map<String, String>> connectionsOf(String module, String flow)
+    {
+        rightClick("c.getFigure(id)", flowFigureId(module, flow));
+        page.locator("#connectionDetailsButton").click();
+        Vaadin.waitForVaadin(page);
+        if (page.locator("vaadin-dialog[opened] #connectionsGrid").count() == 0)
+        {
+            return List.of();
+        }
+        ConnectionDetails details = new ConnectionDetails(Vaadin.dialog(page, "Connections of " + module + "." + flow));
+        List<java.util.Map<String, String>> rows = details.connections().rows();
+        details.close();
+        return rows;
+    }
+
+    /** Right-click a flow on the canvas and give the texts of the buttons its menu shows. */
+    public List<String> flowMenu(String module, String flow)
+    {
+        rightClick("c.getFigure(id)", flowFigureId(module, flow));
+        page.locator("#addConnectedFlowsButton").waitFor();
+        return page.locator("vaadin-dialog[opened] vaadin-button:visible").allInnerTexts().stream().map(String::trim).toList();
+    }
+
+    /** The dialog that says why flows are connected, and which consumers and producers are not recognised. */
+    public record ConnectionDetails(Locator dialog)
+    {
+        public Grid connections()
+        {
+            return new Grid(dialog.locator("#connectionsGrid"));
+        }
+
+        public Grid unrecognised()
+        {
+            return new Grid(dialog.locator("#unrecognisedComponentsGrid"));
+        }
+
+        public void close()
+        {
+            dialog.page().keyboard().press("Escape");
+            com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat(dialog).hasCount(0);
+        }
     }
 
     /** Right-click a suggested link (a dashed connection) and accept it. */
@@ -363,6 +436,17 @@ public class DesignerPage
         page.getByRole(com.microsoft.playwright.options.AriaRole.MENUITEM,
             new Page.GetByRoleOptions().setName(item).setExact(true)).first().click();
         Vaadin.waitForVaadin(page);
+    }
+
+    /** File > New, confirming that what is on the canvas need not be saved. */
+    public void newCanvasWithoutSaving()
+    {
+        file("New");
+        page.locator("vaadin-confirm-dialog[opened]").filter(new Locator.FilterOptions().setHasText("unsaved changes"))
+            .locator("vaadin-button[slot='confirm-button']").click();
+        Vaadin.waitForVaadin(page);
+        page.waitForFunction("sel => { const el = document.querySelector(sel); return el && el.$connector && el.$connector.designer"
+            + " && el.$connector.designer.getFigures().getSize() === 0; }", canvas);
     }
 
     /** File > Save as: name and describe the stream and save it. */

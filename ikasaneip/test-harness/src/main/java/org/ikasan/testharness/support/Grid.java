@@ -367,7 +367,13 @@ public class Grid
      */
     public void filterBy(int filterIndex, String text)
     {
-        Vaadin.fillField(headerFilter(filterIndex), text);
+        filterBy(headerFilter(filterIndex), text);
+    }
+
+    /** The same with a filter field that is not in the grid's header, as in the designer's list of flows. */
+    public void filterBy(Locator filter, String text)
+    {
+        Vaadin.fillField(filter, text);
         Vaadin.waitForVaadin(root.page());
         // a row matches when it contains every alphanumeric part of the filter: backends differ in how they match
         // a value with separators (Solr requires each part, Mongo the whole text), this accepts both

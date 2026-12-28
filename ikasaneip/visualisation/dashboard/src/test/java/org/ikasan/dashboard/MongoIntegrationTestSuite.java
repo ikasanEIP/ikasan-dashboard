@@ -1,6 +1,8 @@
 package org.ikasan.dashboard;
 
 import org.ikasan.dashboard.backup.schedule.SolrIndexBackupJobTest;
+import org.ikasan.dashboard.business.stream.link.EndpointRulesTest;
+import org.ikasan.dashboard.business.stream.link.FlowLinkRefreshTest;
 import org.ikasan.dashboard.business.stream.link.FlowLinkServiceTest;
 import org.ikasan.dashboard.business.stream.link.FlowLinksTest;
 import org.ikasan.dashboard.business.stream.link.ServerLocationTest;
@@ -32,7 +34,9 @@ import org.ikasan.dashboard.ui.search.component.SearchFormTest;
 import org.ikasan.dashboard.ui.search.component.SearchFilteringGridTest;
 import org.ikasan.dashboard.ui.search.view.SearchViewTest;
 import org.ikasan.dashboard.ui.visualisation.adapter.service.ConnectedFlowsCanvasAdapterTest;
+import org.ikasan.dashboard.ui.visualisation.adapter.service.ConnectionDetailsAdapterTest;
 import org.ikasan.dashboard.ui.visualisation.adapter.service.ModuleDraw2DAdapterTest;
+import org.ikasan.dashboard.ui.visualisation.component.ConnectionDetailsDialogTest;
 import org.ikasan.dashboard.ui.visualisation.component.FlowFilteringGridTest;
 import org.ikasan.dashboard.ui.visualisation.component.ModuleFilteringGridTest;
 import org.ikasan.dashboard.ui.visualisation.dao.ModuleMetaDataDaoImplTest;
@@ -59,7 +63,9 @@ import org.springframework.test.context.DynamicPropertySource;
     LeaderElectionHealthIndicatorTest.class,
     ServerLocationTest.class,
     SimplifiedFlowReaderTest.class,
+    EndpointRulesTest.class,
     FlowLinksTest.class,
+    FlowLinkRefreshTest.class,
     FlowLinkServiceTest.class,
     BusinessStreamNotificationServiceTest.class,
     BusinessStreamNotificationJobTest.class,
@@ -86,6 +92,8 @@ import org.springframework.test.context.DynamicPropertySource;
     SearchFilteringGridTest.class,
     SearchFormTest.class,
     ModuleDraw2DAdapterTest.class,
+    ConnectionDetailsAdapterTest.class,
+    ConnectionDetailsDialogTest.class,
     ConnectedFlowsCanvasAdapterTest.class,
     ModuleMetaDataDaoImplTest.class,
     IkasanFlowLayoutManagerTest.class,

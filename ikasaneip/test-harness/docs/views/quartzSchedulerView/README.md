@@ -8,7 +8,7 @@
 | **Dashboard class** | `ui/administration/view/QuartzSchedulerView.java` |
 | **How a user gets here** | The side menu: Administration, then Quartz Scheduler (`quartzSchedulerViewMenuItem`). The item is shown to users who hold any scheduler policy or `ALL`. |
 
-The view lists the jobs of the dashboard's own Quartz scheduler, which are its harvesting and housekeeping jobs, with each job's group and its next and previous fire times. The list can be filtered by job name and job group, and refreshed. Nothing can be changed here.
+The view lists the jobs of the dashboard's own Quartz scheduler, which harvest, remove old data and read what links the flows of business streams, with each job's group and its next and previous fire times. The list can be filtered by job name and job group, and refreshed. Nothing can be changed here.
 
 ## Tests
 
@@ -27,7 +27,7 @@ Opens the scenario's route and waits for its grid to load. It then checks what t
 - **Tags:** `admin`, `portable`
 - **Expectations:** `expectations/admin/grids.yaml`
 - **Scenarios:**
-  - `quartz scheduler view lists the dashboard jobs` (`quartz`): the columns Job Name, Job Group, Next Fire Time and Previous Fire Time, and exactly sixteen jobs, nine of group `harvest` and seven of group `housekeeping`. Fire times move, so they are matched by pattern, and a previous fire time may be empty.
+  - `quartz scheduler view lists the dashboard jobs` (`quartz`): the columns Job Name, Job Group, Next Fire Time and Previous Fire Time, and exactly seventeen jobs, nine of group `harvest`, seven of group `housekeeping` and one of group `business-stream`. Fire times move, so they are matched by pattern, and a previous fire time may be empty.
 
 ### `admin/AdminNavigationIT`
 

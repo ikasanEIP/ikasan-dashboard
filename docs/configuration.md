@@ -74,6 +74,8 @@ All MongoDB settings are in its [README](../ikasaneip/persistence/mongo/README.m
 | `ikasan.dashboard.extract.*` | | on, to itself | The dashboard's reports about itself |
 | `module.metadata.cache.expiry.seconds` | `60` | not set | How long a changed module takes to show |
 | `mail.*`, `mail.link.url` | none | placeholders | Mail server, sender, and the start of links in emails |
+| `business.stream.flow.links.refresh.cron.expression` | `0 0/5 * * * ?` | not set | When the configuration of the modules is read for the links between flows, besides at start-up. This is how long a changed module takes to show in **Add connected flows** and **Connection details** |
+| `business.stream.endpoint.*` | none | for the components of Ikasan | How business streams recognise what a component reads or writes. Add [rules](endpoint-rules.md) for components of your own. An installation without the jar's `application.properties` has no rules, and finds no links |
 | `server.servlet.session.timeout` | | `7200s` | |
 | `banner.text.message` | empty | an example | The environment's name, shown on every page |
 

@@ -1,11 +1,12 @@
 package org.ikasan.dashboard.ui.visualisation.adapter.service;
 
 import org.ikasan.dashboard.business.stream.link.ConnectedFlows;
+import org.ikasan.dashboard.business.stream.link.Doubt;
 import org.ikasan.dashboard.business.stream.link.Endpoint;
 import org.ikasan.dashboard.business.stream.link.EndpointType;
+import org.ikasan.dashboard.business.stream.link.EndpointUse;
 import org.ikasan.dashboard.business.stream.link.FlowLink;
 import org.ikasan.dashboard.business.stream.link.FlowLink.Direction;
-import org.ikasan.dashboard.business.stream.link.LinkCertainty;
 import org.ikasan.dashboard.business.stream.link.SimplifiedFlow;
 import org.ikasan.designer.model.CanvasAdditions;
 import org.ikasan.designer.model.CanvasAdditions.Icon;
@@ -20,6 +21,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -87,6 +89,20 @@ public class ConnectedFlowsCanvasAdapterTest
         assertEquals("MESSAGE_CHANNEL", channel.getType());
         assertEquals("C_/orders", channel.getName());
         assertEquals("frontend/images/file-location.png", location.image());
+    }
+
+    /** Saved streams have these identifiers: with others, an endpoint would be added to them a second time. */
+    @Test
+    public void anEndpointKeepsItsIdentifier()
+    {
+        Map.of(new Endpoint(EndpointType.QUEUE, "broker1:61616", "orders.in"), "0f66e3e2-0656-313f-aeef-7984f1bde60c",
+            new Endpoint(EndpointType.TOPIC, null, "orders"), "3ee668e7-895c-3665-9b0e-149c5c91f818",
+            new Endpoint(EndpointType.FILE_LOCATION, "files1:22", "/orders"), "bc4fad37-7f04-3f5c-a935-ce8550420a82").forEach((endpoint, uuid) -> {
+                SimplifiedFlow reader = flow("orders", "Read", endpoint);
+                CanvasAdditions additions = ConnectedFlowsCanvasAdapter.toAdditions(
+                    connected(reader, List.of(reader), link(reader, endpoint, Direction.CONSUMES_FROM)), START_ID, diagram(icon(START_ID, 500, 500)));
+                assertEquals(uuid, DesignerItemIdentifier.getIdentifier(icon(additions, endpoint.name()).identifier()).getUuid());
+            });
     }
 
     @Test
@@ -180,7 +196,7 @@ public class ConnectedFlowsCanvasAdapterTest
     @Test
     public void aSuggestedLinkIsMarked()
     {
-        FlowLink suggestion = new FlowLink(DISPATCH, OUT, Direction.CONSUMES_FROM, LinkCertainty.SUGGESTED);
+        FlowLink suggestion = new FlowLink(DISPATCH, EndpointUse.of(OUT), OUT, Direction.CONSUMES_FROM, Set.of(Doubt.SERVER_NOT_NAMED));
         ConnectedFlows connectedFlows = connected(ENRICH, List.of(ENRICH, DISPATCH), link(ENRICH, OUT, Direction.PRODUCES_TO), suggestion);
 
         CanvasAdditions additions = ConnectedFlowsCanvasAdapter.toAdditions(connectedFlows, START_ID, diagram(icon(START_ID, 500, 500)));
@@ -279,17 +295,18 @@ public class ConnectedFlowsCanvasAdapterTest
 
     private static SimplifiedFlow flow(String module, String name, Endpoint consumesFrom, Endpoint... producesTo)
     {
-        return new SimplifiedFlow(module, name, consumesFrom, Set.of(producesTo));
+        return new SimplifiedFlow(module, name, consumesFrom == null ? List.of() : List.of(EndpointUse.of(consumesFrom)),
+            Arrays.stream(producesTo).map(EndpointUse::of).toList(), List.of());
     }
 
     private static FlowLink link(SimplifiedFlow flow, Endpoint endpoint, Direction direction)
     {
-        return new FlowLink(flow, endpoint, direction, LinkCertainty.CONFIRMED);
+        return new FlowLink(flow, EndpointUse.of(endpoint), endpoint, direction, Set.of());
     }
 
     private static ConnectedFlows connected(SimplifiedFlow start, List<SimplifiedFlow> flows, FlowLink... links)
     {
-        return new ConnectedFlows(start, new LinkedHashSet<>(flows), List.of(links));
+        return new ConnectedFlows(start, new LinkedHashSet<>(flows), List.of(links), List.of());
     }
 
     private static Icon icon(CanvasAdditions additions, String label)

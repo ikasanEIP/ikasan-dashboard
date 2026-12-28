@@ -16,21 +16,30 @@ What the dashboard does for its users, and where each part lives. Each screen ha
 
 ### How the designer finds connected flows
 
-Right-click a flow in the designer and choose **Add connected flows**. The designer adds the flows upstream and downstream of it, and the queues, topics and file locations between them. The code is in `business/stream/link` (what is connected) and `ui/visualisation/adapter/service/ConnectedFlowsCanvasAdapter` (where it goes on the diagram).
+Right-click a flow in the designer and choose **Add connected flows**. The designer adds the flows upstream and downstream of it, and the queues, topics, file locations and other places between them. **Connection details**, in the same menu, says why each link is there. The code is in `business/stream/link` (what is connected) and `ui/visualisation/adapter/service/ConnectedFlowsCanvasAdapter` (where it goes on the diagram).
 
 It works from the [metadata and configuration the modules sent](module-integration.md#what-modules-send). Two flows are connected when a producer of one and the consumer of the other use the same place:
 
 | Place | The same when these are equal | Read from the component's configuration |
 |---|---|---|
 | Queue or topic | Broker, name, and whether it is a queue or a topic | `java.naming.provider.url` in `connectionFactoryJndiProperties`, or in `destinationJndiProperties` when the first has none; `destinationJndiName`; `pubSubDomain` |
-| File location | Server, port and directory, and the user when the directory is relative | `remoteHost`, `remotePort`, `username`; `sourceDirectory` of a consumer, `outputDirectory` of a producer |
+| Files on an SFTP or FTP server | Server, port and directory, and the consumer can take the producer's files | `remoteHost`, `remotePort`, `username`; `sourceDirectory`, `filenamePattern` and `isRecursive` of a consumer; `outputDirectory` of a producer |
+| Local files | The module's host and the directory, and the consumer can take the producer's file | `filePath`, `filenames` and `directoryDepth` of a consumer; `filename` of a producer |
+| Kafka topic | Servers and name | `bootstrapServers`, `topicName` |
+| Pulsar topic | Servers and name | `serviceUrl`; `topic` of a producer, `topicsPattern` of a consumer |
+| Anything else | As your rule says | [Endpoint rules](endpoint-rules.md) for components of your own |
+
+These are [rules](endpoint-rules.md) in `application.properties` (`business.stream.endpoint.*`). An organisation adds its own there, without a change to the dashboard. How files are compared is [described there](endpoint-rules.md#when-files-are-linked) too.
 
 - **A broker is its hosts and ports.** The order of failover hosts, URL options, client ids and credentials make no difference. `localhost` means the module's own host, and `vm://` the module itself.
-- **A solid link is certain**: both sides name the same broker and the same queue or topic.
-- **A dashed link is a suggestion**: one side does not say which broker it uses, or it is a file location. Select it and right-click it to accept or remove it.
+- **A solid link is certain**: the configuration of both flows says that they use the same place.
+- **A dashed link is a suggestion**: the configuration leaves room for doubt. One side does not name its broker, for example, or two flows log in to a file server as different users. Select it and right-click it to accept or remove it.
 - **What is not found**: components that take their endpoint from somewhere else, such as code or a file the dashboard does not see. Draw those links by hand.
+- **Connection details** also lists the consumers and producers that are not recognised. It shows values of the components' configuration, so it is only for users who may see that: those with `platform_configuration-read`, `-write` or `-admin`.
 - A user is offered only flows of modules they may see, and links are not followed through the others.
+- **The links are as the modules were configured up to 5 minutes ago.** The dashboard reads the configuration of all modules when it has started, and again every 5 minutes with the job `businessStreamFlowLinksRefreshJob` ([setting](configuration.md#modules-email-sessions)). It keeps only what the rules take from it, once for all users and in memory, so the designer does not read it for each request. On a cluster, each node does this for itself.
 - The diagram is drawn once. It does not follow later changes to the modules; choose **Add connected flows** again to add what is new.
+- **Refreshing the page keeps the diagram**, with the changes that are not saved. The browser holds these for the same tab only, so save before closing it.
 
 **Configuration ids must be unique across modules.** The dashboard keeps one configuration for each id, so when two modules use the same id the last one to report replaces the other. The links are then wrong for one of them, and the log has a warning that names both.
 
