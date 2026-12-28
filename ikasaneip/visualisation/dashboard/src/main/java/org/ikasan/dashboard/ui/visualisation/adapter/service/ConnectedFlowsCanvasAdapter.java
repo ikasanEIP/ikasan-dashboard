@@ -147,18 +147,14 @@ public class ConnectedFlowsCanvasAdapter
         String label = onlyOneOfTheName && !nameIsTaken ? endpoint.name() : endpoint.name() + " (" + whichOne(endpoint) + ")";
 
         return new Node(identifier.orElseGet(() -> identifier(BusinessStreamItemTypes.MESSAGE_CHANNEL, name, uuid)),
-            endpoint.type() == EndpointType.FILE_LOCATION ? FILE_LOCATION_IMAGE : CHANNEL_IMAGE, label, identifier.isPresent());
+            endpoint.type().equals(EndpointType.FILE_LOCATION) ? FILE_LOCATION_IMAGE : CHANNEL_IMAGE, label, identifier.isPresent());
     }
 
     /** Tells endpoints of the same name apart. */
     private static String whichOne(Endpoint endpoint)
     {
-        String type = switch(endpoint.type()) {
-            case QUEUE -> "queue";
-            case TOPIC -> "topic";
-            case FILE_LOCATION -> "directory";
-        };
-        return endpoint.isLocated() ? type + ", " + endpoint.location() : type;
+        String type = endpoint.type().label();
+        return endpoint.location() == null || endpoint.location().isEmpty() ? type : type + ", " + endpoint.location();
     }
 
     private static UUID uuid(Endpoint endpoint)

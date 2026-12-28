@@ -517,6 +517,13 @@ public class Designer extends VerticalLayout implements BeforeEnterObserver, Bef
         this.designerCanvas.importJson(toBack);
     }
 
+    /**
+     * Draw the diagram again when the user comes back to the designer, or refreshes the page.
+     */
+    public void restore(){
+        this.designerCanvas.restore();
+    }
+
     public void exportPng(){
         this.designerCanvas.exportPng();
     }

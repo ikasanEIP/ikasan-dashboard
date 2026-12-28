@@ -177,6 +177,7 @@ scenarios:
       - { "Job Name": "replayHousekeepingJob", "Job Group": "housekeeping", "Next Fire Time": "@timestamp", "Previous Fire Time": "@optionalTimestamp" }
       - { "Job Name": "persistenceHousekeepingJob", "Job Group": "housekeeping", "Next Fire Time": "@timestamp", "Previous Fire Time": "@optionalTimestamp" }
       - { "Job Name": "duplicateFilterHousekeepingJob", "Job Group": "housekeeping", "Next Fire Time": "@timestamp", "Previous Fire Time": "@optionalTimestamp" }
+      - { "Job Name": "businessStreamFlowLinksRefreshJob", "Job Group": "business-stream", "Next Fire Time": "@timestamp", "Previous Fire Time": "@optionalTimestamp" }
 
   # the job locks of uploaded plans (JobLocksIT uploads E2E-LOCKS, whose lock stays once the plan exists), so only
   # the columns are fixed here; JobLocksIT checks the rows

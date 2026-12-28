@@ -9,8 +9,9 @@ import java.util.Set;
  * @param start the flow the search started from.
  * @param flows all the flows, the start included.
  * @param links the flows' use of the endpoints between them. Every endpoint here has a producing and a consuming flow.
+ * @param connections the pairs of flows the links come from, which say why they are there.
  */
-public record ConnectedFlows(SimplifiedFlow start, Set<SimplifiedFlow> flows, List<FlowLink> links)
+public record ConnectedFlows(SimplifiedFlow start, Set<SimplifiedFlow> flows, List<FlowLink> links, List<FlowConnection> connections)
 {
     /**
      * @return true when no other flow, nor the flow itself, is on the other side of any of the flow's endpoints.

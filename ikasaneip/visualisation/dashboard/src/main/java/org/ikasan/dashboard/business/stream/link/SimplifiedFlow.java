@@ -1,24 +1,27 @@
 package org.ikasan.dashboard.business.stream.link;
 
+import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 
 /**
- * A flow reduced to what connects it to other flows: where it consumes from and where it produces to. A component whose
- * endpoint is not recognised is left out, so a flow may have no endpoint at all.
+ * A flow reduced to what connects it to other flows: where it consumes from and where it produces to.
  *
  * @param moduleName the module the flow belongs to.
  * @param flowName the flow.
- * @param consumesFrom the endpoint of the flow's consumer, or null when it is not recognised.
- * @param producesTo the endpoints of the flow's producers.
+ * @param consumesFrom what the flow's consumer uses: usually one endpoint, several when it reads several topics.
+ * @param producesTo what the flow's producers use.
+ * @param unrecognised the consumer and producers whose endpoint is not recognised.
  */
-public record SimplifiedFlow(String moduleName, String flowName, Endpoint consumesFrom, Set<Endpoint> producesTo)
+public record SimplifiedFlow(String moduleName, String flowName, List<EndpointUse> consumesFrom, List<EndpointUse> producesTo,
+                             List<UnrecognisedComponent> unrecognised)
 {
     public SimplifiedFlow
     {
         Objects.requireNonNull(moduleName, "moduleName cannot be null!");
         Objects.requireNonNull(flowName, "flowName cannot be null!");
-        producesTo = Set.copyOf(producesTo);
+        consumesFrom = consumesFrom.stream().distinct().toList();
+        producesTo = producesTo.stream().distinct().toList();
+        unrecognised = List.copyOf(unrecognised);
     }
 
     /**

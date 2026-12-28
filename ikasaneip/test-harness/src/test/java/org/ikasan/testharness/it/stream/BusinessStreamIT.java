@@ -1,14 +1,17 @@
 package org.ikasan.testharness.it.stream;
 
 import org.ikasan.testharness.support.Timeouts;
+import com.microsoft.playwright.BrowserContext;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import org.ikasan.testharness.config.HarnessConfig;
 import org.ikasan.testharness.junit.HarnessSession;
 import org.ikasan.testharness.junit.HarnessTest;
 import org.ikasan.testharness.module.FakeIkasanModule;
+import org.ikasan.testharness.module.FakeIkasanModule.Configuration;
 import org.ikasan.testharness.module.FakeIkasanModule.ConfiguredFlow;
 import org.ikasan.testharness.pages.DesignerPage;
+import org.ikasan.testharness.pages.DesignerPage.ConnectionDetails;
 import org.ikasan.testharness.pages.DesignerPage.Figure;
 import org.ikasan.testharness.pages.HomePage;
 import org.ikasan.testharness.seed.Seeder;
@@ -68,6 +71,18 @@ class BusinessStreamIT
         module.register(dashboard, MODULE, "Orders for the business stream tests", List.of(INTAKE, DISPATCH));
         reportState(dashboard, INTAKE, "running");
         reportState(dashboard, DISPATCH, "stoppedInError");
+        registerConnectedModules(session);
+        registerFileModules(session);
+        registerModulesOfTheOrganisation(session);
+
+        // the dashboard reads the configuration of the modules by a scheduled job: go on once it has that of the last module
+        try (BrowserContext context = session.newContext(session.authenticatedState()))
+        {
+            DesignerPage designer = new DesignerPage(context.newPage());
+            designer.open();
+            designer.addFlow("bs-prices", "Load Prices");
+            awaitConnectionFrom(designer, "bs-prices", "Load Prices", "bs-acme.Publish Prices");
+        }
     }
 
     @AfterAll
@@ -221,10 +236,9 @@ class BusinessStreamIT
      */
     @Test
     @Tag("smoke")
-    void theFlowsConnectedToAFlowAreAddedToTheDiagram(DesignerPage designer, HarnessSession session)
+    void theFlowsConnectedToAFlowAreAddedToTheDiagram(DesignerPage designer)
     {
         String name = "Harness Connected Stream";
-        registerConnectedModules(session);
         designer.open();
         designer.addFlow(PRICING, "Price Orders");
         designer.addConnectedFlows(PRICING, "Price Orders");
@@ -274,9 +288,8 @@ class BusinessStreamIT
 
     /** A suggested link the user does not want goes, and nothing else does. */
     @Test
-    void aSuggestedLinkIsRemoved(DesignerPage designer, HarnessSession session)
+    void aSuggestedLinkIsRemoved(DesignerPage designer)
     {
-        registerConnectedModules(session);
         designer.open();
         designer.addFlow(PRICING, "Price Orders");
         designer.addConnectedFlows(PRICING, "Price Orders");
@@ -291,9 +304,8 @@ class BusinessStreamIT
 
     /** The connected flows are added around what the user drew, and joined to it. */
     @Test
-    void whatTheUserDrewIsKeptAndConnected(DesignerPage designer, HarnessSession session)
+    void whatTheUserDrewIsKeptAndConnected(DesignerPage designer)
     {
-        registerConnectedModules(session);
         designer.open();
         designer.addMessageChannel("orders.new");
         designer.addFlow(PRICING, "Price Orders");
@@ -327,7 +339,6 @@ class BusinessStreamIT
     {
         String name = "Harness Earlier Stream";
         String price = "FLOW:" + PRICING + ".Price Orders:55555555-5555-5555-5555-555555555555";
-        registerConnectedModules(session);
         seedStream(session, name, "Stored earlier", List.of(flowImage(price, 700, "hybrid3", "draw2d.layout.locator.OutputPortLocator")));
         designer.open();
         designer.openSaved(name);
@@ -340,6 +351,109 @@ class BusinessStreamIT
             "orders.new -> " + price, price + " -> orders.priced", "orders.priced -> bs-billing.Bill Orders",
             price + " - -> orders.audit", "orders.audit -> bs-billing.Audit Orders");
         assertThat(designer.bounds(price).get(0).doubleValue()).as("where the flow was").isEqualTo(700);
+    }
+
+    /**
+     * Flows that exchange files are linked by the server, the directory, the user and the names of the files. The link is
+     * certain when the consumer takes what the producer writes, and dashed when the configuration leaves that open.
+     */
+    @Test
+    void filesAreLinkedByServerDirectoryUserAndName(DesignerPage designer)
+    {
+        designer.open();
+        designer.addFlow("bs-export", "Export Orders");
+        designer.addConnectedFlows("bs-export", "Export Orders");
+        designer.awaitText("bs-import.Load Orders");
+        assertThat(designer.labelledConnections()).containsExactlyInAnyOrder("bs-export.Export Orders -> /outbound/orders",
+            "/outbound/orders -> bs-import.Load Orders", "/outbound/orders - -> bs-import.Load Invoices",
+            "/outbound/orders - -> bs-import.Archive Orders");
+
+        // the name of the file is known, so the consumer of other files is not linked at all
+        designer.newCanvasWithoutSaving();
+        designer.addFlow("bs-export", "Write Report");
+        designer.addConnectedFlows("bs-export", "Write Report");
+        designer.awaitText("bs-import.Read Csv");
+        assertThat(designer.labelledConnections()).containsExactlyInAnyOrder("bs-export.Write Report -> /reports",
+            "/reports -> bs-import.Read Csv");
+    }
+
+    /** A producer the dashboard does not know is linked once a rule in a file says which of its properties name the topic. */
+    @Test
+    void componentsOfTheOrganisationAreLinkedByItsRules(DesignerPage designer)
+    {
+        designer.open();
+        designer.addFlow("bs-acme", "Publish Prices");
+        designer.addConnectedFlows("bs-acme", "Publish Prices");
+        designer.awaitText("bs-prices.Load Prices");
+        assertThat(designer.labelledConnections()).containsExactlyInAnyOrder("bs-acme.Publish Prices -> prices.published",
+            "prices.published -> bs-prices.Load Prices");
+    }
+
+    /** The dashboard reads the configuration of the modules again by a scheduled job, and links a flow as it is configured now. */
+    @Test
+    void theLinksFollowTheConfigurationOfTheModules(DesignerPage designer, HarnessSession session)
+    {
+        registerModuleThatMoves(session, "moves.before");
+        designer.open();
+        designer.addFlow("bs-moves", "Receive");
+        awaitConnectionFrom(designer, "bs-moves", "Receive", "bs-moves.Send Before");
+
+        registerModuleThatMoves(session, "moves.after");
+        awaitConnectionFrom(designer, "bs-moves", "Receive", "bs-moves.Send After");
+        designer.addConnectedFlows("bs-moves", "Receive");
+        designer.awaitText("bs-moves.Send After");
+        assertThat(designer.labelledConnections()).containsExactlyInAnyOrder("bs-moves.Send After -> moves.after", "moves.after -> bs-moves.Receive");
+    }
+
+    /** The details of a flow say why each link is there, and what a rule for a producer that is not recognised needs. */
+    @Test
+    void theConnectionDetailsSayWhyFlowsAreLinked(DesignerPage designer)
+    {
+        designer.open();
+        designer.addFlow("bs-export", "Export Orders");
+        ConnectionDetails files = designer.openConnectionDetails("bs-export", "Export Orders");
+        files.connections().waitForText("bs-import.Archive Orders");
+        String through = "directory /outbound/orders on files-a:22";
+        assertThat(files.connections().rows()).containsExactlyInAnyOrder(
+            connection("bs-export.Export Orders", through, "bs-import.Load Orders", "Certain",
+                "Both flows use this directory. User: esb. Files taken: .*."),
+            connection("bs-export.Export Orders", through, "bs-import.Load Invoices", "Suggested",
+                "Both flows use this directory. User: esb. Files taken: invoice.*\\.csv. It is not known whether the producer writes files with such names."),
+            connection("bs-export.Export Orders", through, "bs-import.Archive Orders", "Suggested",
+                "Both flows use this directory. The flows log in as different users, who may not see the same files: esb and archive. Files taken: .*."),
+            connection("", "queue orders.to.export on broker-a:61616", "bs-export.Export Orders", "Not linked", "No flow was found on the other side."));
+        assertThat(files.dialog().locator("#unrecognisedComponentsGrid")).hasCount(0);
+        files.close();
+
+        designer.newCanvasWithoutSaving();
+        designer.addFlow("bs-acme", "Publish Prices");
+        ConnectionDetails prices = designer.openConnectionDetails("bs-acme", "Publish Prices");
+        prices.unrecognised().waitForText("AuditTrailConfiguration");
+        assertThat(prices.connections().rows()).containsExactly(connection("bs-acme.Publish Prices",
+            "kafka topic prices.published on kafka-a:9092,kafka-b:9092", "bs-prices.Load Prices", "Certain", "The configuration of both flows names it."));
+        assertThat(prices.unrecognised().rows()).containsExactly(
+            Map.of("Flow", "bs-acme.Publish Prices", "Component", "Consumer 0", "Component class", "", "Configuration class", "",
+                "Configuration properties", "", "Reason", "The dashboard has no configuration for it."),
+            Map.of("Flow", "bs-acme.Publish Prices", "Component", "Producer 2", "Component class", "",
+                "Configuration class", "com.acme.esb.AuditTrailConfiguration", "Configuration properties", "auditPassword, auditTable",
+                "Reason", "There is no rule for this configuration."));
+        assertThat(prices.dialog()).not().containsText("a-secret");
+        assertThat(prices.dialog()).not().containsText("price_audit");
+    }
+
+    private static Map<String, String> connection(String from, String through, String to, String certainty, String reason)
+    {
+        return Map.of("From", from, "Through", through, "To", to, "Certainty", certainty, "Reason", reason);
+    }
+
+    /** The details have values of the components' configuration, so a user who may not see configuration is not offered them. */
+    @Test
+    @org.ikasan.testharness.junit.LoginAs("access-streams-pricing")
+    void theConnectionDetailsAreForUsersWhoMaySeeConfiguration(DesignerPage designer)
+    {
+        designer.open();
+        designer.addFlow(PRICING, "Price Orders");
+        assertThat(designer.flowMenu(PRICING, "Price Orders")).containsExactly("Add connected flows");
     }
 
     /** A flow whose endpoints are not known can be drawn, and says it has no connected flows. */
@@ -356,15 +470,65 @@ class BusinessStreamIT
     /** The upstream flow belongs to a module the user's role does not have. */
     @Test
     @org.ikasan.testharness.junit.LoginAs("access-streams-pricing")
-    void onlyFlowsOfTheUsersModulesAreAdded(DesignerPage designer, HarnessSession session)
+    void onlyFlowsOfTheUsersModulesAreAdded(DesignerPage designer)
     {
-        registerConnectedModules(session);
         designer.open();
         designer.addFlow(PRICING, "Price Orders");
         designer.addConnectedFlows(PRICING, "Price Orders");
         designer.awaitText("bs-billing.Bill Orders");
         assertThat(designer.texts()).containsExactlyInAnyOrder("bs-pricing.Price Orders", "orders.priced", "bs-billing.Bill Orders",
             "orders.audit", "bs-billing.Audit Orders");
+    }
+
+    /** Refreshing the page loses nothing the user drew, saved or not, and the designer goes on working. */
+    @Test
+    void theDiagramIsStillThereWhenThePageIsRefreshed(DesignerPage designer, HarnessSession session)
+    {
+        String name = "Harness Refreshed Stream";
+        designer.open();
+        designer.refresh();
+        assertThat(designer.figures()).as("an empty canvas, refreshed").isEmpty();
+
+        // not saved yet, with an image an administrator uploaded, whose address is another on each page
+        designer.addFlow(MODULE, INTAKE);
+        designer.addFlow(MODULE, DISPATCH);
+        String intake = designer.flowFigureId(MODULE, INTAKE);
+        String dispatch = designer.flowFigureId(MODULE, DISPATCH);
+        designer.connect(intake, dispatch);
+        designer.move(dispatch, 500, 300);
+        designer.openPalette("Integrated Systems");
+        designer.page().locator("#canvas-palette img[src$='harness-warehouse.png']").first().dblclick();
+        designer.awaitFigureContaining("INTEGRATED_SYSTEM:");
+        String warehouse = designer.figures().stream().map(Figure::id).filter(id -> id.startsWith("INTEGRATED_SYSTEM:")).findFirst().orElseThrow();
+        List<Figure> drawn = designer.figures();
+        List<Number> bounds = designer.bounds(dispatch);
+        designer.refresh();
+        designer.awaitFigure(warehouse);
+        // the colour is left out: that of a label's group, whose frame is not visible, is another once a diagram is read
+        assertThat(designer.figures()).usingRecursiveFieldByFieldElementComparatorIgnoringFields("color").containsExactlyInAnyOrderElementsOf(drawn);
+        assertThat(designer.connections()).containsExactly(List.of(intake, dispatch));
+        assertThat(designer.bounds(dispatch)).isEqualTo(bounds);
+        assertThat(designer.imageLoads(warehouse)).as("the uploaded image, after the refresh").isTrue();
+
+        // saved, then changed: the change is there after a refresh, and Save still knows the stream
+        designer.saveAs(name, "Refreshed in the designer");
+        Vaadin.expectNotification(designer.page(), "Business stream saved");
+        designer.addMessageChannel("orders.queue");
+        designer.refresh();
+        designer.awaitText("orders.queue");
+        designer.file("Save");
+        awaitStoredDiagram(session, name, ids -> ids.stream().anyMatch(id -> id.startsWith("MESSAGE_CHANNEL:orders.queue:")),
+            "the stream saved with the change made before the refresh");
+
+        // the designer still knows that a change is not saved, and a canvas the user emptied stays empty
+        designer.addMessageChannel("orders.dlq");
+        designer.refresh();
+        designer.awaitText("orders.dlq");
+        designer.newCanvasWithoutSaving();
+        designer.refresh();
+        designer.addMessageChannel("orders.new");
+        assertThat(designer.figures()).extracting(Figure::id).filteredOn(id -> id.startsWith("MESSAGE_CHANNEL:") || id.startsWith("FLOW:"))
+            .singleElement().asString().startsWith("MESSAGE_CHANNEL:orders.new:");
     }
 
     /** The designer is offered (and opens) only to users with business stream administration. */
@@ -413,11 +577,102 @@ class BusinessStreamIT
             new ConfiguredFlow("Other Kind", jms("tcp://broker-a:61616", "orders.priced", false), List.of())));
     }
 
-    /** The configuration of a JMS consumer or producer, as far as it says what it connects to. */
-    private static Map<String, Object> jms(String providerUrl, String destination, boolean topic)
+    /** A module with a flow that consumes from the queue given, and two that produce to moves.before and moves.after. */
+    private static void registerModuleThatMoves(HarnessSession session, String queue)
     {
-        return Map.of("destinationJndiName", destination, "pubSubDomain", topic, "connectionFactoryJndiProperties",
-            providerUrl == null ? Map.of() : Map.of("java.naming.provider.url", providerUrl));
+        String broker = "tcp://broker-a:61616";
+        module.registerConfigured(new DashboardApi(session.config()), "bs-moves", "Consumes from another queue", List.of(
+            new ConfiguredFlow("Send Before", null, List.of(jms(broker, "moves.before", false))),
+            new ConfiguredFlow("Send After", null, List.of(jms(broker, "moves.after", false))),
+            new ConfiguredFlow("Receive", jms(broker, queue, false), List.of())));
+    }
+
+    /** Ask for the connection details of a flow until they say that it is connected to the flow given, and to no other. */
+    private static void awaitConnectionFrom(DesignerPage designer, String moduleName, String flow, String from)
+    {
+        long deadline = System.nanoTime() + WAIT.toNanos();
+        List<Map<String, String>> connections;
+        do
+        {
+            connections = designer.connectionsOf(moduleName, flow);
+            if (connections.stream().map(connection -> connection.get("From")).toList().equals(List.of(from)))
+            {
+                return;
+            }
+        }
+        while (System.nanoTime() < deadline);
+        throw new AssertionError(moduleName + "." + flow + " is not connected to " + from + " after " + WAIT + ": " + connections);
+    }
+
+    /** The configuration of a JMS consumer or producer, as far as it says what it connects to. */
+    private static Configuration jms(String providerUrl, String destination, boolean topic)
+    {
+        return new Configuration("org.ikasan.component.endpoint.jms.JmsConfiguration", Map.of("destinationJndiName", destination,
+            "pubSubDomain", topic, "connectionFactoryJndiProperties",
+            providerUrl == null ? Map.of() : Map.of("java.naming.provider.url", providerUrl)));
+    }
+
+    /**
+     * Modules that exchange files. {@code Export Orders} delivers to a directory of an SFTP server, whose files have names the
+     * configuration does not know, and {@code Write Report} writes one file on the host of the modules. The harness's
+     * settings say that files-a and files-a.example.com are the same server.
+     */
+    private static void registerFileModules(HarnessSession session)
+    {
+        DashboardApi dashboard = new DashboardApi(session.config());
+        module.registerConfigured(dashboard, "bs-export", "Delivers files", List.of(
+            new ConfiguredFlow("Export Orders", jms("tcp://broker-a:61616", "orders.to.export", false), List.of(new Configuration("org.ikasan.endpoint.sftp.producer.SftpProducerConfiguration",
+                Map.of("remoteHost", "files-a", "remotePort", 22, "username", "esb", "password", "a-secret", "outputDirectory", "/outbound/orders")))),
+            new ConfiguredFlow("Write Report", null, List.of(localFile("/reports/daily.csv")))));
+        module.registerConfigured(dashboard, "bs-import", "Fetches files", List.of(
+            new ConfiguredFlow("Load Orders", sftp("files-a.example.com", "esb", "/outbound/orders/", ".*"), List.of()),
+            new ConfiguredFlow("Load Invoices", sftp("files-a", "esb", "/outbound/orders", "invoice.*\\.csv"), List.of()),
+            new ConfiguredFlow("Archive Orders", sftp("files-a", "archive", "/outbound/orders", ".*"), List.of()),
+            new ConfiguredFlow("Load Prices", sftp("files-a", "esb", "/outbound/prices", ".*"), List.of()),
+            new ConfiguredFlow("Read Csv", localFiles("/reports", ".*\\.csv"), List.of()),
+            new ConfiguredFlow("Read Xml", localFiles("/reports", ".*\\.xml"), List.of())));
+    }
+
+    private static Configuration sftp(String host, String user, String directory, String filenamePattern)
+    {
+        return new Configuration("org.ikasan.endpoint.sftp.consumer.SftpConsumerConfiguration", Map.of("remoteHost", host, "remotePort", 22,
+            "username", user, "password", "a-secret", "sourceDirectory", directory, "filenamePattern", filenamePattern, "isRecursive", false));
+    }
+
+    private static Configuration localFiles(String directory, String filenames)
+    {
+        return new Configuration("org.ikasan.component.endpoint.filesystem.messageprovider.FileConsumerConfiguration",
+            Map.of("filePath", directory, "filenames", List.of(filenames), "directoryDepth", 1, "dynamicFileName", false));
+    }
+
+    private static Configuration localFile(String filename)
+    {
+        Map<String, Object> parameters = new LinkedHashMap<>();
+        parameters.put("filename", filename);
+        parameters.put("tempFilename", null);
+        return new Configuration("org.ikasan.component.endpoint.filesystem.producer.FileProducerConfiguration", parameters);
+    }
+
+    /**
+     * A module with producers of an organisation's own: one for which the harness's settings have a rule, that says it
+     * writes to a Kafka topic, and one for which it has none. Two flows consume from a topic of that name, on two clusters.
+     */
+    private static void registerModulesOfTheOrganisation(HarnessSession session)
+    {
+        DashboardApi dashboard = new DashboardApi(session.config());
+        module.registerConfigured(dashboard, "bs-acme", "Publishes prices", List.of(new ConfiguredFlow("Publish Prices", null, List.of(
+            new Configuration("com.acme.esb.PricePublisherConfiguration", Map.of("brokers", List.of("kafka-b:9092", "kafka-a:9092"),
+                "stream", "prices.published", "batchSize", 100)),
+            new Configuration("com.acme.esb.AuditTrailConfiguration", Map.of("auditTable", "price_audit", "auditPassword", "a-secret"))))));
+        module.registerConfigured(dashboard, "bs-prices", "Consumes prices", List.of(
+            new ConfiguredFlow("Load Prices", kafka("kafka-a:9092", "kafka-b:9092"), List.of()),
+            new ConfiguredFlow("Other Cluster", kafka("kafka-c:9092"), List.of())));
+    }
+
+    private static Configuration kafka(String... bootstrapServers)
+    {
+        return new Configuration("org.ikasan.component.endpoint.kafka.client.reactive.consumer.KafkaConsumerConfiguration",
+            Map.of("bootstrapServers", List.of(bootstrapServers), "topicName", "prices.published", "groupId", "prices"));
     }
 
     /** Wait until the stored diagram's figure ids satisfy the condition (the save is asynchronous). */

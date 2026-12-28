@@ -11,6 +11,7 @@ import org.junit.Test;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -26,6 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 
 public class SimplifiedFlowReaderTest
 {
+    private static final SimplifiedFlowReader READER = new SimplifiedFlowReader(TestModules.rules(""));
     private static final String BROKER = "tcp://broker1:61616?jms.clientIDPrefix=orders";
 
     @Test
@@ -50,10 +52,11 @@ public class SimplifiedFlowReaderTest
 
         assertEquals(Set.of("in", "out", "audit"), SimplifiedFlowReader.configurationIds(module));
         assertEquals(List.of(new SimplifiedFlow("orders", "Intake",
-                new Endpoint(EndpointType.QUEUE, "broker1:61616", "orders.in"),
-                Set.of(new Endpoint(EndpointType.TOPIC, "broker1:61616", "orders.out"),
-                    new Endpoint(EndpointType.FILE_LOCATION, "files1:22", "/audit")))),
-            SimplifiedFlowReader.read(module, configurations));
+                List.of(EndpointUse.of(new Endpoint(EndpointType.QUEUE, "broker1:61616", "orders.in"))),
+                List.of(EndpointUse.of(new Endpoint(EndpointType.TOPIC, "broker1:61616", "orders.out")),
+                    new EndpointUse(new Endpoint(EndpointType.FILE_LOCATION, "files1:22", "/audit"), false, "audit", null, null, false)),
+                List.of())),
+            READER.read(module, configurations));
     }
 
     @Test
@@ -79,13 +82,13 @@ public class SimplifiedFlowReaderTest
             configurations.put(configuration.getConfigurationId(), configuration);
         }
 
-        List<SimplifiedFlow> flows = SimplifiedFlowReader.read(module, configurations);
+        List<SimplifiedFlow> flows = READER.read(module, configurations);
 
         Endpoint queue = new Endpoint(EndpointType.QUEUE, null, "sftp.private.jms.queue");
         assertEquals(List.of("Sftp To Jms Flow", "Jms To Sftp Flow"), flows.stream().map(SimplifiedFlow::flowName).toList());
-        assertEquals(Set.of(queue), flows.get(0).producesTo());
-        assertEquals(queue, flows.get(1).consumesFrom());
-        assertEquals(List.of(EndpointType.FILE_LOCATION), flows.get(1).producesTo().stream().map(Endpoint::type).toList());
+        assertEquals(List.of(EndpointUse.of(queue)), flows.get(0).producesTo());
+        assertEquals(List.of(EndpointUse.of(queue)), flows.get(1).consumesFrom());
+        assertEquals(List.of(EndpointType.FILE_LOCATION), flows.get(1).producesTo().stream().map(use -> use.endpoint().type()).toList());
     }
 
     @Test
@@ -166,14 +169,95 @@ public class SimplifiedFlowReaderTest
     }
 
     @Test
-    public void aComponentWithoutARecognisedEndpointIsLeftOut()
+    public void aComponentWithoutARecognisedEndpointIsListedWithWhatARuleForItNeeds()
     {
         ModuleMetaData module = module("orders", "host1", flow("Intake", null, null, "missing", "other"));
         Map<String, ConfigurationMetaData> configurations = new HashMap<>();
-        configurations.put("other", Store.MONGO.configuration("other", Map.of("cronExpression", "0/5 * * * * ?")));
+        configurations.put("other", Store.MONGO.configuration("other", "com.acme.OtherConfiguration", Map.of("cronExpression", "0/5 * * * * ?")));
 
-        assertEquals(List.of(new SimplifiedFlow("orders", "Intake", null, Set.of())), SimplifiedFlowReader.read(module, configurations));
+        assertEquals(List.of(new SimplifiedFlow("orders", "Intake", List.of(), List.of(), List.of(
+                new UnrecognisedComponent("Consumer null", "com.sun.proxy.$Proxy154", null, List.of(), null, null),
+                new UnrecognisedComponent("Producer null", "com.sun.proxy.$Proxy154", null, List.of(), null, null),
+                new UnrecognisedComponent("Producer missing", "com.sun.proxy.$Proxy154", null, List.of(), null, null),
+                new UnrecognisedComponent("Producer other", "com.sun.proxy.$Proxy154", "com.acme.OtherConfiguration", List.of("cronExpression"), null, null)))),
+            READER.read(module, configurations));
         assertEquals(Set.of("missing", "other"), SimplifiedFlowReader.configurationIds(module));
+    }
+
+    @Test
+    public void theFilesAConsumerTakesAreRead()
+    {
+        Map<String, Object> parameters = files("sourceDirectory", "files1", 22, "reader", "/out");
+        parameters.put("filenamePattern", ".*\\.csv");
+        parameters.put("isRecursive", true);
+
+        assertEquals(List.of(new EndpointUse(new Endpoint(EndpointType.FILE_LOCATION, "files1:22", "/out"), false, "reader", null, ".*\\.csv", true)),
+            consumer(parameters).consumesFrom());
+    }
+
+    /** Ikasan cannot write to a directory that is not given: it is a mistake in the configuration, not the home directory. */
+    @Test
+    public void aConfigurationWithoutADirectoryIsListedWithWhatIsMissing()
+    {
+        SimplifiedFlow flow = producer(files("outputDirectory", "files1", 22, "writer", ""));
+
+        assertEquals(List.of(), flow.producesTo());
+        assertEquals("sftp-producer", flow.unrecognised().getLast().rule());
+        assertEquals("outputDirectory", flow.unrecognised().getLast().missing());
+        assertEquals(List.of("outputDirectory", "password", "remoteHost", "remotePort", "username"), flow.unrecognised().getLast().properties());
+    }
+
+    @Test
+    public void localFilesAreOnTheHostOfTheModule()
+    {
+        Endpoint in = new Endpoint(EndpointType.FILE_LOCATION, "host1", "/data/in");
+
+        assertEquals(List.of(new EndpointUse(in, false, null, "orders.csv", null, false)),
+            producer(parameters("filename", "/data/in/orders.csv", "tempFilename", null, "useTempFile", false)).producesTo());
+        assertEquals(List.of(new EndpointUse(in, false, null, null, ".*\\.csv", false), new EndpointUse(in, false, null, null, ".*\\.xml", false)),
+            consumer(parameters("filenames", List.of("/data/in/.*\\.csv", "/data/in/.*\\.xml"), "filePath", null, "directoryDepth", 1)).consumesFrom());
+        assertEquals(List.of(new EndpointUse(in, false, null, null, ".*", true)),
+            consumer(parameters("filenames", List.of(".*"), "filePath", "/data/in", "directoryDepth", 3, "dynamicFileName", false)).consumesFrom());
+    }
+
+    @Test
+    public void theNamesOfFilesFromAnExpressionAreNotKnown()
+    {
+        assertEquals(List.of(new EndpointUse(new Endpoint(EndpointType.FILE_LOCATION, "host1", "/data/in"), false, null, null, null, false)),
+            consumer(parameters("filenames", List.of("template"), "filePath", "/data/in", "directoryDepth", 1, "dynamicFileName", true)).consumesFrom());
+        assertEquals(List.of(),
+            consumer(parameters("filenames", List.of("/data/in/template"), "directoryDepth", 1, "dynamicFileName", true)).consumesFrom());
+    }
+
+    /** Where a relative path leads depends on the directory the module was started in. */
+    @Test
+    public void aRelativeLocalPathBelongsToTheModule()
+    {
+        assertEquals("host1 in orders", producer(parameters("filename", "out/orders.csv", "tempFilename", null)).producesTo().getFirst().endpoint().location());
+        assertEquals(".", producer(parameters("filename", "orders.csv", "tempFilename", null)).producesTo().getFirst().endpoint().name());
+    }
+
+    @Test
+    public void aKafkaTopicIsOnItsBootstrapServers()
+    {
+        assertEquals(List.of(EndpointUse.of(new Endpoint(EndpointType.of("kafka-topic"), "kafka1:9092,kafka2:9092", "orders"))),
+            consumer(parameters("bootstrapServers", List.of("kafka2:9092", "Kafka1:9092"), "topicName", "orders")).consumesFrom());
+    }
+
+    @Test
+    public void aPulsarTopicIsOnItsService()
+    {
+        String service = "pulsar://pulsar1:6650,pulsar2:6650";
+        EndpointUse orders = EndpointUse.of(new Endpoint(EndpointType.PULSAR_TOPIC, "pulsar1:6650,pulsar2:6650", "orders"));
+
+        assertEquals(List.of(orders), producer(parameters("serviceUrl", service, "topic", "orders")).producesTo());
+        assertEquals(List.of(orders), producer(parameters("serviceUrl", service, "topic", "persistent://public/default/orders")).producesTo());
+        assertEquals(List.of(orders), consumer(parameters("serviceUrl", service, "topicsPattern", null, "topics", List.of("orders"))).consumesFrom());
+        assertEquals(List.of(new EndpointUse(new Endpoint(EndpointType.PULSAR_TOPIC, "pulsar1:6650,pulsar2:6650", "order.*"), true, null, null, null, false)),
+            consumer(parameters("serviceUrl", service, "topicsPattern", "persistent://public/default/order.*")).consumesFrom());
+
+        // what an ikasan module sends today: it leaves out properties that are arrays, as the consumer's topics are
+        assertEquals("topics", consumer(parameters("serviceUrl", service, "topicsPattern", null)).unrecognised().getFirst().missing());
     }
 
     @Test
@@ -182,7 +266,7 @@ public class SimplifiedFlowReaderTest
         ModuleMetaData module = module("orders", "host1");
         module.setFlows(null);
 
-        assertEquals(List.of(), SimplifiedFlowReader.read(module, Map.of()));
+        assertEquals(List.of(), READER.read(module, Map.of()));
         assertEquals(Set.of(), SimplifiedFlowReader.configurationIds(module));
     }
 
@@ -199,8 +283,29 @@ public class SimplifiedFlowReaderTest
 
     private static Endpoint consumerEndpoint(Map<String, Object> parameters)
     {
-        return SimplifiedFlowReader.read(module("orders", "host1", flow("Intake", "in")),
-            Map.of("in", Store.MONGO.configuration("in", parameters))).getFirst().consumesFrom();
+        List<EndpointUse> uses = consumer(parameters).consumesFrom();
+        return uses.isEmpty() ? null : uses.getFirst().endpoint();
+    }
+
+    private static SimplifiedFlow consumer(Map<String, Object> parameters)
+    {
+        return READER.read(module("orders", "host1", flow("Intake", "in")),
+            Map.of("in", Store.MONGO.configuration("in", parameters))).getFirst();
+    }
+
+    private static SimplifiedFlow producer(Map<String, Object> parameters)
+    {
+        return READER.read(module("orders", "host1", flow("Intake", null, "out")),
+            Map.of("out", Store.MONGO.configuration("out", parameters))).getFirst();
+    }
+
+    private static Map<String, Object> parameters(Object... namesAndValues)
+    {
+        Map<String, Object> parameters = new LinkedHashMap<>();
+        for(int i = 0; i < namesAndValues.length; i += 2) {
+            parameters.put((String) namesAndValues[i], namesAndValues[i + 1]);
+        }
+        return parameters;
     }
 
     private static String load(String file) throws IOException

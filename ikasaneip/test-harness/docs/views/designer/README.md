@@ -8,17 +8,19 @@
 | **Dashboard class** | `ui/visualisation/view/BusinessStreamDesignerView.java` |
 | **How a user gets here** | The **Designer** item of the side menu. The menu offers it, and the view opens, only for users who hold business stream administration or `ALL`. |
 
-The designer is a canvas for drawing a business stream: the flows of modules, message channels, integrated systems, shapes and text, joined by connections. From a flow on the canvas it can add the flows connected to it, which it finds from the configuration the modules sent ([how](../../../../../docs/features.md#how-the-designer-finds-connected-flows)). Its File menu starts a new stream, opens, saves and manages the stored ones.
+The designer is a canvas for drawing a business stream: the flows of modules, message channels, integrated systems, shapes and text, joined by connections. From a flow on the canvas it can add the flows connected to it, which it finds from the configuration the modules sent ([how](../../../../../docs/features.md#how-the-designer-finds-connected-flows)), and say why they are connected. Its File menu starts a new stream, opens, saves and manages the stored ones.
 
 ## Tests
 
-13 test methods.
+19 test methods.
 
 ### `stream/BusinessStreamIT`
 
 Business streams from end to end: drawing and saving one in the designer, opening and deleting stored ones, the read-only view of a stream, and the list of streams on the home dashboard. A fake Ikasan module, `bs-orders`, supplies the flows `Order Intake` (running) and `Order Dispatch` (stopped in error). Every stream the tests create is named "Harness ..." and is removed before and after the class.
 
-The tests of connected flows register four more modules, with the configuration of their consumers and producers. `bs-intake` feeds `bs-pricing` by the queue `orders.new`, and `bs-pricing` feeds `bs-billing` by the topic `orders.priced` and by the queue `orders.audit`, for which its configuration does not name the broker. Each writes the address of the same broker in its own way. `bs-elsewhere` consumes from a queue `orders.new` on another broker and from a queue, not a topic, named `orders.priced`.
+Seven more modules are registered before the tests, with the configuration of their consumers and producers. The dashboard reads the configuration by a scheduled job, which runs every two seconds in the harness, and the tests start once **Connection details** shows a link of the last module. Four modules are for the tests of connected flows. `bs-intake` feeds `bs-pricing` by the queue `orders.new`, and `bs-pricing` feeds `bs-billing` by the topic `orders.priced` and by the queue `orders.audit`, for which its configuration does not name the broker. Each writes the address of the same broker in its own way. `bs-elsewhere` consumes from a queue `orders.new` on another broker and from a queue, not a topic, named `orders.priced`.
+
+For the tests of files there is `bs-export`, with a flow that delivers to a directory of an SFTP server and one that writes a local file, and `bs-import`, whose six flows fetch from these and other directories. For the tests of an organisation's own components there is `bs-acme`, whose flow has two producers Ikasan does not have, and `bs-prices`, with two flows that consume from a Kafka topic `prices.published` on different servers. The settings of the harness's dashboard, `docker/dashboard/application-harness.properties`, have a rule for one of the two producers, and say that `files-a` and `files-a.example.com` are the same server.
 
 #### `aStreamDrawnFromFlowsIsSavedAndOpensAgain`
 
@@ -74,6 +76,37 @@ Writes a stream to the store that holds the icon of `Price Orders` only, without
 
 - **Tags:** `stream`, `mutating`
 
+#### `filesAreLinkedByServerDirectoryUserAndName`
+
+Adds the connected flows of `Export Orders`, which delivers files to a directory of an SFTP server. The link to the consumer that takes every file as the same user must be solid, although it names the server and directory in another way. The links to the consumer that takes only invoices and to the one that logs in as another user must be dashed, and the consumer of another directory must not be there. On a new canvas, it adds the connected flows of `Write Report`, which writes a `.csv` file. The consumer of `.csv` files must have a solid link, and the consumer of `.xml` files in the same directory must not be there.
+
+- **Tags:** `stream`, `mutating`
+
+#### `componentsOfTheOrganisationAreLinkedByItsRules`
+
+Adds the connected flows of `Publish Prices`, whose producer is recognised only by the rule in the harness's settings. It must have a solid link, through the topic, to the flow that consumes from the topic on the same Kafka servers, and none to the flow that does so on another.
+
+- **Tags:** `stream`, `mutating`
+
+#### `theLinksFollowTheConfigurationOfTheModules`
+
+Registers `bs-moves`, whose flow `Receive` consumes from the queue that `Send Before` produces to, and waits until **Connection details** of `Receive` shows that link. It then registers the module with `Receive` consuming from the queue of `Send After`. The details must come to show the link to `Send After` only, once the scheduled job has run, and **Add connected flows** must add that flow and queue.
+
+- **Tags:** `stream`, `mutating`
+
+#### `theConnectionDetailsSayWhyFlowsAreLinked`
+
+Chooses **Connection details** on `Export Orders`. The dialog must list its three connections with the place, whether each is certain, and the reason: the user, the names of the files, and what is not known. It must also list the queue the flow consumes from, as not linked. It must have no list of components that are not recognised. The details of `Publish Prices` must list the connection by the rule, the consumer as one without a configuration, and the producer without a rule with the class of its configuration and the names of its properties. No value of these may be in the dialog, in particular no password.
+
+- **Tags:** `stream`, `mutating`
+
+#### `theConnectionDetailsAreForUsersWhoMaySeeConfiguration`
+
+As a user who may draw business streams and may not see the configuration of components, right-clicks `Price Orders`. The menu must have **Add connected flows** only.
+
+- **Tags:** `stream`, `mutating`
+- **Persona:** `access-streams-pricing`
+
 #### `aFlowWithoutConnectedFlowsSaysSo`
 
 Chooses **Add connected flows** on `Order Intake` of `bs-orders`, which has no configuration. The notification "No connected flows were found." must be shown, and the canvas must hold that flow only.
@@ -86,6 +119,12 @@ As a user whose role has the modules `bs-pricing` and `bs-billing`, adds the con
 
 - **Tags:** `stream`, `mutating`
 - **Persona:** `access-streams-pricing`
+
+#### `theDiagramIsStillThereWhenThePageIsRefreshed`
+
+Refreshes the page in the browser, first with an empty canvas, which must be there and empty. It then draws the two flows of `bs-orders`, a connection and an integrated system with an uploaded image, and refreshes without saving. The same figures and connection must be there, the moved flow where it was, and the image must load. After **Save as**, a further change and a refresh, the change must still be there, and **Save** must store it in the same stream without asking for a name. After one more change and a refresh, **New** must ask whether to go on without saving. The emptied canvas must stay empty when the page is refreshed, and take a new message channel.
+
+- **Tags:** `stream`, `mutating`
 
 #### `theDesignerTurnsAwayUsersWithoutBusinessStreamAccess`
 
@@ -110,5 +149,5 @@ Nothing else.
 - Adding a flow of a scheduler agent from the **General** palette.
 - Uploading an image for a new integrated system.
 - The right-click menus of labels and shapes, and the arrows a connection's menu offers.
-- Connected flows by file location: `ConnectedFlowsCanvasAdapterTest` and the tests of `business/stream/link` cover them without a browser.
+- Connected flows by Pulsar topics, default brokers, files of subdirectories, and mistakes in the settings of the endpoint rules: the tests of `business/stream/link` and `ConnectionDetailsAdapterTest` cover them without a browser.
 - The Designer menu item: the tests open the route directly, and `expectations/access/views.yaml` does not list this view.

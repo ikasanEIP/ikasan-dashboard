@@ -1,5 +1,6 @@
 package org.ikasan.designer.component;
 
+import com.vaadin.flow.component.AttachEvent;
 import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.dependency.StyleSheet;
 import com.vaadin.flow.component.icon.Icon;
@@ -20,9 +21,7 @@ public class ColorPicker extends TextField {
 
 
     private void init(){
-        UI.getCurrent().getPage().addJavaScript("/frontend/org/ikasan/draw2d/jquery.js");
-        UI.getCurrent().getPage().addJavaScript("/frontend/org/ikasan/draw2d/jquery-ui.js");
-        UI.getCurrent().getPage().addJavaScript("/frontend/org/ikasan/color-picker/spectrum.js");
+        loadScripts(UI.getCurrent());
         this.identifier = UUID.randomUUID().toString();
         this.setId("color-picker");
 
@@ -38,6 +37,19 @@ public class ColorPicker extends TextField {
         this.setWidth("155px");
 
         this.attachSpectrum();
+    }
+
+    private static void loadScripts(UI ui) {
+        ui.getPage().addJavaScript("/frontend/org/ikasan/draw2d/jquery.js");
+        ui.getPage().addJavaScript("/frontend/org/ikasan/draw2d/jquery-ui.js");
+        ui.getPage().addJavaScript("/frontend/org/ikasan/color-picker/spectrum.js");
+    }
+
+    @Override
+    protected void onAttach(AttachEvent attachEvent) {
+        super.onAttach(attachEvent);
+        // a refresh moves the field to a new page, which has none of the scripts
+        loadScripts(attachEvent.getUI());
     }
 
     public void attachSpectrum() {
