@@ -1,0 +1,120 @@
+{
+  "name": "E2E-FUTURE-NESTED",
+  "description": "Harness job plan: two child job plans, the second with two command jobs in a row; its prepared instance waits for the next 1 January",
+  "timezone": "Europe/London",
+  "timeWindowStart": "0 0 0 1 1 ? *",
+  "contextTtlMilliseconds": 86400000,
+  "ableToRunConcurrently": true,
+  "endJobPlanUponCompletion": true,
+  "contexts": [
+    {
+      "name": "E2E-FUTURE-NESTED-STEP-1",
+      "scheduledJobs": [
+        {
+          "agentName": "scheduler-agent",
+          "jobName": "trigger",
+          "startupControlType": "AUTOMATIC",
+          "identifier": "scheduler-agent-trigger"
+        },
+        {
+          "agentName": "scheduler-agent",
+          "jobName": "futureFirstJob",
+          "startupControlType": "AUTOMATIC",
+          "identifier": "scheduler-agent-futureFirstJob"
+        },
+        {
+          "agentName": "CONTEXT_TERMINAL_JOB",
+          "jobName": "E2E-FUTURE-NESTED-STEP-1 Terminal",
+          "startupControlType": "AUTOMATIC",
+          "identifier": "CONTEXT_TERMINAL_JOB-E2E-FUTURE-NESTED-STEP-1 Terminal"
+        }
+      ],
+      "jobDependencies": [
+        {
+          "jobIdentifier": "scheduler-agent-trigger"
+        },
+        {
+          "jobIdentifier": "scheduler-agent-futureFirstJob",
+          "logicalGrouping": {
+            "and": [
+              {
+                "identifier": "scheduler-agent-trigger"
+              }
+            ]
+          }
+        },
+        {
+          "jobIdentifier": "CONTEXT_TERMINAL_JOB-E2E-FUTURE-NESTED-STEP-1 Terminal",
+          "logicalGrouping": {
+            "and": [
+              {
+                "identifier": "scheduler-agent-futureFirstJob"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "E2E-FUTURE-NESTED-STEP-2",
+      "scheduledJobs": [
+        {
+          "agentName": "CONTEXT_TERMINAL_JOB",
+          "jobName": "E2E-FUTURE-NESTED-STEP-1 Terminal",
+          "startupControlType": "AUTOMATIC",
+          "identifier": "CONTEXT_TERMINAL_JOB-E2E-FUTURE-NESTED-STEP-1 Terminal"
+        },
+        {
+          "agentName": "CONTEXT_START_JOB",
+          "jobName": "E2E-FUTURE-NESTED-STEP-2 Start",
+          "startupControlType": "AUTOMATIC",
+          "identifier": "CONTEXT_START_JOB-E2E-FUTURE-NESTED-STEP-2 Start"
+        },
+        {
+          "agentName": "scheduler-agent",
+          "jobName": "futureSecondJob",
+          "startupControlType": "AUTOMATIC",
+          "identifier": "scheduler-agent-futureSecondJob"
+        },
+        {
+          "agentName": "scheduler-agent",
+          "jobName": "futureThirdJob",
+          "startupControlType": "AUTOMATIC",
+          "identifier": "scheduler-agent-futureThirdJob"
+        }
+      ],
+      "jobDependencies": [
+        {
+          "jobIdentifier": "CONTEXT_START_JOB-E2E-FUTURE-NESTED-STEP-2 Start",
+          "logicalGrouping": {
+            "and": [
+              {
+                "identifier": "CONTEXT_TERMINAL_JOB-E2E-FUTURE-NESTED-STEP-1 Terminal"
+              }
+            ]
+          }
+        },
+        {
+          "jobIdentifier": "scheduler-agent-futureSecondJob",
+          "logicalGrouping": {
+            "and": [
+              {
+                "identifier": "CONTEXT_START_JOB-E2E-FUTURE-NESTED-STEP-2 Start"
+              }
+            ]
+          }
+        },
+        {
+          "jobIdentifier": "scheduler-agent-futureThirdJob",
+          "logicalGrouping": {
+            "and": [
+              {
+                "identifier": "scheduler-agent-futureSecondJob"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

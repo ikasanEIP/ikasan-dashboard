@@ -39,7 +39,7 @@ One README for each view of the dashboard, and for each area that is not a view.
 | [Job plan management](contextTemplateManagement/README.md) | `/contextTemplateManagement/<plan>` | One job plan: its settings, jobs, parameters, child plans and exports. | 9 |  |
 | [Job plan editor](jobTemplateManagement/README.md) | `/jobTemplateManagement/<plan>/<child plan>` | The visual editor of a job plan's jobs and dependencies. | 14 |  |
 | [Job plan instance](contextInstance/README.md) | `/contextInstance/<instance id>_scheduledContextInstance` | One job plan instance: its jobs, the operator actions on them, its tabs and history. | 43 |  |
-| [Job plan instance monitoring](contextInstanceMonitoring/README.md) | `/contextInstanceMonitoring` | The live, prepared and completed job plan instances. | 6 |  |
+| [Job plan instance monitoring](contextInstanceMonitoring/README.md) | `/contextInstanceMonitoring` | The live, prepared and completed job plan instances. | 8 |  |
 | [Scheduler job log file](schedulerJobLogFile/README.md) | `/schedulerJobLogFile/<...>` | A job's log file, reached from a notification email. | **no tests** |  |
 
 ## Areas that are not a view

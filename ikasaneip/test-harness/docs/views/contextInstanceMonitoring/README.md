@@ -14,7 +14,7 @@ The fake scheduler agent, the job plan fixtures (`E2E-...`) and how an instance 
 
 ## Tests
 
-6 test methods.
+8 test methods.
 
 ### `scheduler/ContextInstanceMonitoringIT`
 
@@ -54,7 +54,7 @@ Runs an instance of `E2E-CHAIN` to its end. The active tab must no longer list i
 
 ### `scheduler/PreparedInstancesIT`
 
-The Prepared Future Job Plan Instances tab, on a plan whose time window opens once a year, so its prepared instance never starts during a run.
+The Prepared Future Job Plan Instances tab, on plans whose time window opens once a year, so their prepared instances never start during a run.
 
 #### `preparedInstanceFollowsThePlansEnabledState`
 
@@ -62,6 +62,20 @@ Uploads the plan if it is missing, enables it if it is disabled, and waits until
 
 - **Tags:** `scheduler`, `mutating`
 - **Job plan:** `E2E-PREPARED` (a copy of `E2E-CHAIN`, kept for this test)
+
+#### `preparedInstanceStaysPreparedWhenAJobIsSkippedAndEnabled`
+
+Uploads and enables the plan if need be, and waits for its prepared instance; if none comes, it disables and enables the plan to prepare a new one. Its jobs `futureSecondJob` and `futureThirdJob` must be `WAITING`. The test opens the prepared instance and clicks Skip Job on `futureThirdJob`, which waits on `futureSecondJob`, then Enable Job. After each, the job must reach `SKIPPED`, then `WAITING`, over REST, the instance must still be `PREPARED` over REST, and the prepared tab must list exactly that instance for the plan.
+
+- **Tags:** `scheduler`, `mutating`
+- **Job plan:** `E2E-FUTURE-NESTED` (child plan `E2E-FUTURE-NESTED-STEP-1`, with `trigger`, then `futureFirstJob`; child plan `E2E-FUTURE-NESTED-STEP-2`, with `futureSecondJob`, then `futureThirdJob`)
+
+#### `preparedInstanceStaysPreparedWhenAJobIsDisabledAndReinstated`
+
+Gets the prepared instance of the plan as the test above does. It clicks Disable Job on `futureThirdJob`, then Reinstate Disabled Job. After each, the job must reach `DISABLED`, then `WAITING`, over REST, the instance must still be `PREPARED` over REST, and the prepared tab must list exactly that instance for the plan.
+
+- **Tags:** `scheduler`, `mutating`
+- **Job plan:** `E2E-FUTURE-NESTED`
 
 ### `scheduler/CronStartIT`
 

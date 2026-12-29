@@ -1386,7 +1386,10 @@ public class ContextMachineImpl implements ContextMachine {
 
             this.saveContext();
             this.recursivelySetContextStatus(this.contextInstance, true);
-            this.contextInstance.setStatus(InstanceStatus.WAITING);
+            // A PREPARED instance has not started yet: it stays PREPARED.
+            if(!this.contextInstance.getStatus().equals(InstanceStatus.PREPARED)) {
+                this.contextInstance.setStatus(InstanceStatus.WAITING);
+            }
             this.setContextStatus(this.contextInstance, true);
             logger.info(String.format("Successfully disabled job[%s]. Context[%s], Context Instance[%s]."
                 , schedulerJobInstance.getIdentifier(), this.contextInstance.getName(), this.contextInstance.getId()));
@@ -1448,7 +1451,10 @@ public class ContextMachineImpl implements ContextMachine {
 
             this.saveContext();
             this.recursivelySetContextStatus(this.contextInstance, true);
-            this.contextInstance.setStatus(InstanceStatus.WAITING);
+            // A PREPARED instance has not started yet: it stays PREPARED.
+            if(!this.contextInstance.getStatus().equals(InstanceStatus.PREPARED)) {
+                this.contextInstance.setStatus(InstanceStatus.WAITING);
+            }
             this.setContextStatus(this.contextInstance, true);
             logger.info(String.format("Successfully reinstated disabled job[%s]. Context[%s], Context Instance[%s]."
                 , schedulerJobInstance.getIdentifier(), this.contextInstance.getName(), this.contextInstance.getId()));
@@ -2381,19 +2387,20 @@ public class ContextMachineImpl implements ContextMachine {
         // the current context instance.
         InstanceStatus previousStatus = contextInstance.getStatus();
 
-        if (anyErrorJobs.get() || anyErrorContexts.get()) {
-            contextInstance.setStatus(InstanceStatus.ERROR);
-            contextInstance.setUpdatedDateTime(System.currentTimeMillis());
-        } else if(allJobsComplete.get() && allContextsComplete.get() && allLogicSatisfied.get()) {
-            contextInstance.setStatus(InstanceStatus.COMPLETE);
-            contextInstance.setUpdatedDateTime(System.currentTimeMillis());
-        } else if(anyRunningOrCompletedOrQueuedJobs.get() || anyRunningOrCompletedContexts.get()) {
-            contextInstance.setStatus(InstanceStatus.RUNNING);
-            contextInstance.setUpdatedDateTime(System.currentTimeMillis());
-        }
-        else {
-            contextInstance.setStatus(InstanceStatus.WAITING);
-            contextInstance.setUpdatedDateTime(System.currentTimeMillis());
+        if(!contextInstance.getStatus().equals(InstanceStatus.PREPARED)) {
+            if (anyErrorJobs.get() || anyErrorContexts.get()) {
+                contextInstance.setStatus(InstanceStatus.ERROR);
+                contextInstance.setUpdatedDateTime(System.currentTimeMillis());
+            } else if (allJobsComplete.get() && allContextsComplete.get() && allLogicSatisfied.get()) {
+                contextInstance.setStatus(InstanceStatus.COMPLETE);
+                contextInstance.setUpdatedDateTime(System.currentTimeMillis());
+            } else if (anyRunningOrCompletedOrQueuedJobs.get() || anyRunningOrCompletedContexts.get()) {
+                contextInstance.setStatus(InstanceStatus.RUNNING);
+                contextInstance.setUpdatedDateTime(System.currentTimeMillis());
+            } else {
+                contextInstance.setStatus(InstanceStatus.WAITING);
+                contextInstance.setUpdatedDateTime(System.currentTimeMillis());
+            }
         }
 
         InstanceStatus newStatus = contextInstance.getStatus();
