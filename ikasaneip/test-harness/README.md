@@ -612,7 +612,7 @@ Fixture rules learnt the hard way:
 
 **What is tested is described view by view in [`docs/views/`](docs/views/README.md):** one README for each of the dashboard's 28 views, and for the four areas that are not a view (access by persona, the REST api, ingestion, job plan runs). Each says what every test does and what must be true afterwards, which tests of other views pass through it, and what it does not cover. The index there shows the views that have no tests.
 
-- The harness has 197 test methods in 50 classes. 12 are data-driven and run 87 YAML scenarios between them.
+- The harness has 199 test methods in 50 classes. 12 are data-driven and run 87 YAML scenarios between them.
 - **These READMEs are written by hand. Keep them true:** when a test is added, changed or removed, update the README of the view it is about, and the counts in the index. A new view of the dashboard gets a folder and a row in the index. The steps are in the project skill [`document-the-tests`](../../skills/document-the-tests/SKILL.md).
 - **`audit` says what is out of date.** It reads the sources and changes nothing. It is run by hand, not by the build, so a lagging README never fails a build:
   ```bash

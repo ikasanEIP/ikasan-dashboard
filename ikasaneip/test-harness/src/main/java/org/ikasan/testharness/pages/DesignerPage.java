@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
+import static com.microsoft.playwright.options.MouseButton.RIGHT;
 
 /**
  * The business stream designer (BusinessStreamDesignerView, route 'designer') and the read-only business stream
@@ -262,18 +263,18 @@ public class DesignerPage
             + "c.getFigure(a[0]).getPorts().get(3), c.getFigure(a[1]).getPorts().get(0))); }", List.of(fromFigureId, toFigureId));
     }
 
-    /** Right-click a flow on the canvas and choose "Add connected flows". */
+    /** Double-click a flow on the canvas and choose "Add connected flows". */
     public void addConnectedFlows(String module, String flow)
     {
-        rightClick("c.getFigure(id)", flowFigureId(module, flow));
+        doubleClick(flowFigureId(module, flow));
         page.locator("#addConnectedFlowsButton").click();
         Vaadin.waitForVaadin(page);
     }
 
-    /** Right-click a flow on the canvas and choose "Connection details". */
+    /** Double-click a flow on the canvas and choose "Connection details". */
     public ConnectionDetails openConnectionDetails(String module, String flow)
     {
-        rightClick("c.getFigure(id)", flowFigureId(module, flow));
+        doubleClick(flowFigureId(module, flow));
         page.locator("#connectionDetailsButton").click();
         Vaadin.waitForVaadin(page);
         return new ConnectionDetails(Vaadin.dialog(page, "Connections of " + module + "." + flow));
@@ -285,7 +286,7 @@ public class DesignerPage
      */
     public List<java.util.Map<String, String>> connectionsOf(String module, String flow)
     {
-        rightClick("c.getFigure(id)", flowFigureId(module, flow));
+        doubleClick(flowFigureId(module, flow));
         page.locator("#connectionDetailsButton").click();
         Vaadin.waitForVaadin(page);
         if (page.locator("vaadin-dialog[opened] #connectionsGrid").count() == 0)
@@ -298,12 +299,26 @@ public class DesignerPage
         return rows;
     }
 
-    /** Right-click a flow on the canvas and give the texts of the buttons its menu shows. */
+    /** Double-click a flow on the canvas and give the texts of the buttons its menu shows. */
     public List<String> flowMenu(String module, String flow)
     {
-        rightClick("c.getFigure(id)", flowFigureId(module, flow));
+        doubleClick(flowFigureId(module, flow));
         page.locator("#addConnectedFlowsButton").waitFor();
         return page.locator("vaadin-dialog[opened] vaadin-button:visible").allInnerTexts().stream().map(String::trim).toList();
+    }
+
+    /** Close the menu that is open. */
+    public void closeMenu()
+    {
+        page.keyboard().press("Escape");
+        assertThat(page.locator("vaadin-dialog[opened]")).hasCount(0);
+    }
+
+    /** The id of the label grouped with a figure. */
+    public String labelFigureId(String figureId)
+    {
+        return (String) page.locator(canvas).first().evaluate("(el, id) => el.$connector.designer.getFigure(id).getComposite()"
+            + ".getAssignedFigures().asArray().find(f => f.getText).getId()", figureId);
     }
 
     /** The dialog that says why flows are connected, and which consumers and producers are not recognised. */
@@ -348,9 +363,56 @@ public class DesignerPage
     /** Select an item as a user does, with a click, then right-click it: the menu is for what is selected. */
     private void rightClick(String figure, Object id)
     {
+        Point at = middleOf(figure, id);
+        page.mouse().click(at.x(), at.y());
+        page.mouse().click(at.x(), at.y(), new com.microsoft.playwright.Mouse.ClickOptions().setButton(RIGHT));
+    }
+
+    /** Double-click an item, such as a flow. */
+    public void doubleClick(String figureId)
+    {
+        Point at = middleOf("c.getFigure(id)", figureId);
+        page.mouse().dblclick(at.x(), at.y());
+        Vaadin.waitForVaadin(page);
+    }
+
+    /** Right-click an item that is a figure, not a connection. */
+    public void rightClick(String figureId)
+    {
+        rightClick("c.getFigure(id)", figureId);
+        Vaadin.waitForVaadin(page);
+    }
+
+    /**
+     * Right-click an item in the order of Windows: the menu of the item opens while the button is down, and the browser is
+     * asked for its own menu when it is released, wherever the mouse is by then. True when the browser would show it.
+     */
+    public boolean browserMenuOpensOverTheMenuOf(String figureId)
+    {
+        Point at = middleOf("c.getFigure(id)", figureId);
+        page.mouse().click(at.x(), at.y());
+        // other systems ask for the browser's menu when the button is pressed, which does not happen on Windows
+        page.evaluate("() => window.addEventListener('contextmenu', e => { e.preventDefault(); e.stopImmediatePropagation(); },"
+            + " { capture: true, once: true })");
+        page.mouse().down(new com.microsoft.playwright.Mouse.DownOptions().setButton(RIGHT));
+        assertThat(page.locator("vaadin-dialog[opened]")).hasCount(1);
+        Vaadin.waitForVaadin(page);
+        page.mouse().up(new com.microsoft.playwright.Mouse.UpOptions().setButton(RIGHT));
+        return (Boolean) page.evaluate("([x, y]) => { const under = document.elementFromPoint(x, y);"
+            + " if (under.closest('[id^=canvas-viewport-]')) throw new Error('the menu is not under the mouse');"
+            + " return under.dispatchEvent(new MouseEvent('contextmenu',"
+            + " { bubbles: true, cancelable: true, composed: true, button: 2, clientX: x, clientY: y })); }", List.of(at.x(), at.y()));
+    }
+
+    private record Point(double x, double y)
+    {
+    }
+
+    /** The middle of an item in the window, once it is scrolled there; for a connection that of a piece no other one covers. */
+    private Point middleOf(String figure, Object id)
+    {
         page.locator(canvas).first().evaluate("(el, id) => { const c = el.$connector.designer; const f = " + figure + ";"
             + " f.shape.node.scrollIntoView({ block: 'center', inline: 'center' }); }", id);
-        // the middle of the figure; for a connection the middle of a piece that no other connection covers
         @SuppressWarnings("unchecked")
         List<Number> at = (List<Number>) page.locator(canvas).first().evaluate("(el, id) => { const c = el.$connector.designer;"
             + " const f = " + figure + "; let x = f.getX() + f.getWidth() / 2, y = f.getY() + f.getHeight() / 2;"
@@ -359,9 +421,7 @@ public class DesignerPage
             + " const free = middles.find(m => c.getBestLine(m.x, m.y) === f);"
             + " if (!free) throw new Error('other connections cover ' + JSON.stringify(id)); x = free.x; y = free.y; }"
             + " const p = c.fromCanvasToDocumentCoordinate(x, y); return [p.x - window.scrollX, p.y - window.scrollY]; }", id);
-        page.mouse().click(at.get(0).doubleValue(), at.get(1).doubleValue());
-        page.mouse().click(at.get(0).doubleValue(), at.get(1).doubleValue(),
-            new com.microsoft.playwright.Mouse.ClickOptions().setButton(com.microsoft.playwright.options.MouseButton.RIGHT));
+        return new Point(at.get(0).doubleValue(), at.get(1).doubleValue());
     }
 
     /** Press Undo or Redo. */

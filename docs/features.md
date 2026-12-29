@@ -16,7 +16,7 @@ What the dashboard does for its users, and where each part lives. Each screen ha
 
 ### How the designer finds connected flows
 
-Right-click a flow in the designer and choose **Add connected flows**. The designer adds the flows upstream and downstream of it, and the queues, topics, file locations and other places between them. **Connection details**, in the same menu, says why each link is there. The code is in `business/stream/link` (what is connected) and `ui/visualisation/adapter/service/ConnectedFlowsCanvasAdapter` (where it goes on the diagram).
+Double-click a flow in the designer, on its icon or its name, and choose **Add connected flows**. It works from that one flow: the designer adds the flows upstream and downstream of it, and the queues, topics, file locations and other places between them, and what is connected to those flows in turn. **Connection details**, in the same menu, says why each link is there. The code is in `business/stream/link` (what is connected) and `ui/visualisation/adapter/service/ConnectedFlowsCanvasAdapter` (where it goes on the diagram).
 
 It works from the [metadata and configuration the modules sent](module-integration.md#what-modules-send). Two flows are connected when a producer of one and the consumer of the other use the same place:
 

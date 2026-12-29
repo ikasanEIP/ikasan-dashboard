@@ -68,6 +68,17 @@ window.Vaadin.Flow.designerConnector = {
                 rightClickY=e.pageY;
                 return false;
             });
+            // The handler above is not enough on Windows. It asks for the browser's menu when the button is released, by when
+            // the menu of the item can be open under the mouse: that is not on the canvas.
+            document.getElementById(canvasName).addEventListener("mousedown", function(press) {
+                if(press.button !== 2) {
+                    return;
+                }
+                const refuse = menu => menu.preventDefault();
+                document.addEventListener("contextmenu", refuse, true);
+                document.addEventListener("mousedown", () => document.removeEventListener("contextmenu", refuse, true)
+                    , {capture: true, once: true});
+            }, true);
         });
 
         /**
@@ -774,8 +785,13 @@ window.Vaadin.Flow.designerConnector = {
 
         designer.$connector.designer.on("dblclick", function(emitter, event){
             let figure = event.figure;
+            if(figure === null) {
+                return; // an empty place on the canvas
+            }
             let figureLite = new FigureLite(figure.id, $(':hover').last().offset().left, $(':hover').last().offset().top, figure.getWidth()
                 , figure.getHeight(), figure.NAME, figure.getPersistentAttributes(), figure.getUserData());
+            // a labelled icon is a group: a double-click on the label is meant for the icon too
+            figureLite.members = getMembers(figure.getComposite() || figure);
             let element = document.getElementById(canvasName);
             element.$server.doubleClickEvent(JSON.stringify(figureLite));
         });

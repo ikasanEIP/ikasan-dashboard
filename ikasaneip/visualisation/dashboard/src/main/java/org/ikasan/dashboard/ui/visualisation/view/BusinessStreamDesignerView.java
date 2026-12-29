@@ -518,15 +518,9 @@ public class BusinessStreamDesignerView extends VerticalLayout implements Before
     public void rightClickEvent(CanvasItemRightClickEvent canvasItemRightClickEvent) {
         Figure figure = canvasItemRightClickEvent.getFigure();
 
-        // The canvas reports a right-click twice when what was clicked is selected: first the figure under the mouse, then
-        // the selection, which is the group when the figure is in one. It is one menu for the user.
+        // The canvas can report a right-click twice when what was clicked is selected: it is one menu for the user.
         if(this.contextMenu != null && this.contextMenu.isOpened()) {
             if(figure.getIdentifier().equals(this.contextMenuFigure)) {
-                return;
-            }
-            if(ConnectedFlowsCanvasAdapter.flowName(this.contextMenuFigure).isPresent() && figure.getMembers().contains(this.contextMenuFigure)) {
-                this.contextMenu.add(new ShapeContextMenu(this.businessStreamDesigner, figure, 0, 0).getChildren().toList());
-                this.contextMenuFigure = figure.getIdentifier();
                 return;
             }
             this.contextMenu.close();
@@ -541,37 +535,30 @@ public class BusinessStreamDesignerView extends VerticalLayout implements Before
     }
 
     /**
-     * Create the menu for a figure, or none when there is nothing to choose for it.
+     * Create the menu with the look of a figure, or none when there is nothing to choose for it.
      */
     private Optional<Dialog> createContextMenu(Figure figure, int x, int y) {
-        if(figure.getType().equals("draw2d.Connection")) {
-            return Optional.of(new LineContextMenu(this.businessStreamDesigner, figure, x, y));
-        }
-        if(figure.getType().equals("draw2d.shape.basic.NativeLabel")) {
-            return Optional.of(new LabelContextMenu(this.businessStreamDesigner, figure, x, y));
-        }
+        return switch(figure.getType()) {
+            case "draw2d.Connection" -> Optional.of(new LineContextMenu(this.businessStreamDesigner, figure, x, y));
+            case "draw2d.shape.basic.NativeLabel" -> Optional.of(new LabelContextMenu(this.businessStreamDesigner, figure, x, y));
+            case "draw2d.shape.basic.Image" -> Optional.empty();
+            default -> Optional.of(new ShapeContextMenu(this.businessStreamDesigner, figure, x, y));
+        };
+    }
 
-        Optional<String> flow = this.getFlowIdentifier(figure);
-        Dialog menu;
-        if(!figure.getType().equals("draw2d.shape.basic.Image")) {
-            menu = new ShapeContextMenu(this.businessStreamDesigner, figure, x, y);
-        }
-        else if(flow.isPresent()) {
-            menu = new Dialog();
+    /**
+     * A double-click on a flow, or on its label, opens the menu with what the dashboard can say about its connections.
+     */
+    @Override
+    public void doubleClickEvent(CanvasItemDoubleClickEvent canvasItemDoubleClickEvent) {
+        this.getFlowIdentifier(canvasItemDoubleClickEvent.getFigure()).ifPresent(flowIdentifier -> {
+            Dialog menu = new Dialog();
             menu.setWidth("200px");
-            menu.setLeft(x + "px");
-            menu.setTop(y + "px");
-        }
-        else {
-            return Optional.empty();
-        }
-
-        flow.ifPresent(identifier -> {
-            menu.addComponentAtIndex(0, this.createAddConnectedFlowsButton(identifier, menu));
-            menu.addComponentAtIndex(1, this.createConnectionDetailsButton(identifier, menu));
+            menu.setLeft(canvasItemDoubleClickEvent.getClickLocationX() + "px");
+            menu.setTop(canvasItemDoubleClickEvent.getClickLocationY() + "px");
+            menu.add(this.createAddConnectedFlowsButton(flowIdentifier, menu), this.createConnectionDetailsButton(flowIdentifier, menu));
+            menu.open();
         });
-
-        return Optional.of(menu);
     }
 
     /**
@@ -579,7 +566,11 @@ public class BusinessStreamDesignerView extends VerticalLayout implements Before
      * label are grouped.
      */
     private Optional<String> getFlowIdentifier(Figure figure) {
-        List<String> flows = Stream.concat(Stream.of(figure.getIdentifier()), figure.getMembers().stream())
+        if(ConnectedFlowsCanvasAdapter.flowName(figure.getIdentifier()).isPresent()) {
+            return Optional.of(figure.getIdentifier());
+        }
+
+        List<String> flows = figure.getMembers().stream()
             .filter(identifier -> ConnectedFlowsCanvasAdapter.flowName(identifier).isPresent())
             .toList();
 
@@ -690,11 +681,6 @@ public class BusinessStreamDesignerView extends VerticalLayout implements Before
 
         Set<String> accessible = Set.copyOf(SecurityUtils.getAccessibleModules(authentication));
         return accessible::contains;
-    }
-
-    @Override
-    public void doubleClickEvent(CanvasItemDoubleClickEvent canvasItemDoubleClickEvent) {
-
     }
 }
 

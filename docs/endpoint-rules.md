@@ -8,7 +8,7 @@ The rules are settings in the dashboard's `application.properties`. Those for th
 
 ## Write a rule
 
-1. In the designer, right-click a flow with your component and choose **Connection details**. Under **Consumers and producers that are not recognised** are the names a rule needs: the class of the configuration and its properties.
+1. In the designer, double-click a flow with your component and choose **Connection details**. Under **Consumers and producers that are not recognised** are the names a rule needs: the class of the configuration and its properties.
 2. Add the rule to `config/application.properties`. Give it a name of your own, here `acme-sftp-producer`:
 
    ```properties

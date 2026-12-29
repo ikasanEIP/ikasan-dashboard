@@ -286,6 +286,46 @@ class BusinessStreamIT
         assertThat(designer.labelledConnections()).hasSize(6).contains("bs-pricing.Price Orders -> orders.audit");
     }
 
+    /** The menu of a flow opens with a double-click on its icon or its name. A right-click has the look of the item only. */
+    @Test
+    void theMenuOfAFlowOpensWithADoubleClick(DesignerPage designer)
+    {
+        designer.open();
+        designer.addMessageChannel("orders.new");
+        designer.addFlow(PRICING, "Price Orders");
+        String price = designer.flowFigureId(PRICING, "Price Orders");
+        designer.move(price, 500, 300);
+        Locator dialogs = designer.page().locator("vaadin-dialog[opened]");
+
+        designer.doubleClick(designer.channelFigureId("orders.new"));
+        assertThat(dialogs).hasCount(0);
+
+        assertThat(designer.flowMenu(PRICING, "Price Orders")).containsExactly("Add connected flows", "Connection details");
+        designer.closeMenu();
+        designer.doubleClick(designer.labelFigureId(price));
+        assertThat(designer.page().locator("#addConnectedFlowsButton")).isVisible();
+        designer.closeMenu();
+
+        designer.rightClick(price);
+        assertThat(dialogs).hasCount(1);
+        assertThat(dialogs).containsText("Line width");
+        assertThat(designer.page().locator("#addConnectedFlowsButton")).hasCount(0);
+    }
+
+    /**
+     * The menu of a right-click opens under the mouse while the button is down. Windows asks for the browser's menu when it is
+     * released, and that must not open over the menu.
+     */
+    @Test
+    void theBrowserMenuDoesNotOpenOverTheMenuOfTheDesigner(DesignerPage designer)
+    {
+        designer.open();
+        designer.addFlow(PRICING, "Price Orders");
+        String label = designer.labelFigureId(designer.flowFigureId(PRICING, "Price Orders"));
+
+        assertThat(designer.browserMenuOpensOverTheMenuOf(label)).as("the browser shows its own menu").isFalse();
+    }
+
     /** A suggested link the user does not want goes, and nothing else does. */
     @Test
     void aSuggestedLinkIsRemoved(DesignerPage designer)
