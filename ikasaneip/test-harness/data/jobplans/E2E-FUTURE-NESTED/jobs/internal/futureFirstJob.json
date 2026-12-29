@@ -1,0 +1,19 @@
+{
+  "agentName": "scheduler-agent",
+  "jobName": "futureFirstJob",
+  "jobDescription": "futureFirstJob",
+  "contextName": "E2E-FUTURE-NESTED",
+  "childContextNames": [
+    "E2E-FUTURE-NESTED-STEP-1"
+  ],
+  "startupControlType": "AUTOMATIC",
+  "identifier": "scheduler-agent-futureFirstJob",
+  "successfulReturnCodes": [
+    "0"
+  ],
+  "workingDirectory": "",
+  "commandLine": "echo first",
+  "minExecutionTime": 0,
+  "maxExecutionTime": 600000,
+  "contextParameters": []
+}

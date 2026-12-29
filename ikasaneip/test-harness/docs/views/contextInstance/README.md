@@ -413,6 +413,7 @@ Creates the instance from the Job Plans grid with "Update Parameters Prior to In
 
 - [`job-plan-runs`](../job-plan-runs/README.md): `JobPlanRunIT.planRun` creates the instance of each scenario from the Job Plans grid, submits jobs from the Job Instances grid (from the row of the job's own child plan, judged by the job's status, not by the notification), reads the job statuses from it, and ends an instance that is still live from the Actions popup.
 - [`contextInstanceMonitoring`](../contextInstanceMonitoring/README.md): `ContextInstanceMonitoringIT` creates its instances from the Job Plans grid, so each opens here; its checks are on the monitoring view.
+- [`contextInstanceMonitoring`](../contextInstanceMonitoring/README.md): `PreparedInstancesIT` opens a prepared instance here and skips, enables, disables and reinstates a job in its Job Instances grid; the instance must stay prepared.
 - [`jobLockView`](../jobLockView/README.md): `JobLocksIT` creates two instances of `E2E-LOCKS` the same way; its checks are on the job locks view and over REST.
 - [`contextTemplateManagement`](../contextTemplateManagement/README.md): `JobPlanParametersIT.planParametersAreValidatedSavedAndUsedByTheNextInstance` creates an instance to check that it uses the plan's saved parameters.
 - [`access`](../access/README.md): `AccessSchedulerIT.schedulerPagesTurnAwayUsersWithoutSchedulerAccess` opens `contextInstance/no-such-instance` as a persona without scheduler access, and must land on the dashboard.
