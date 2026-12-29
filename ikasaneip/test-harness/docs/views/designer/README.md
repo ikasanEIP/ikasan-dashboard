@@ -12,7 +12,7 @@ The designer is a canvas for drawing a business stream: the flows of modules, me
 
 ## Tests
 
-19 test methods.
+21 test methods.
 
 ### `stream/BusinessStreamIT`
 
@@ -54,9 +54,21 @@ This test is about the home dashboard ([`dashboard`](../dashboard/README.md)), n
 
 #### `theFlowsConnectedToAFlowAreAddedToTheDiagram`
 
-Puts `Price Orders` of `bs-pricing` on the canvas and chooses **Add connected flows** from its right-click menu. The three connected flows, the two queues and the topic must be added with six connections, and nothing of `bs-elsewhere`. The connection to `orders.audit`, whose broker is not named, must be dashed, and the notification must say how much was added and that dashed links are suggestions. One **Undo** must leave only `Price Orders`, and **Redo** must bring all of it back. Saved and opened again, the stream must have the same labels and connections, with the same one dashed, and choosing **Add connected flows** again must add nothing. Accepting the dashed link from its right-click menu must make it solid, also after the stream is saved and opened once more.
+Puts `Price Orders` of `bs-pricing` on the canvas and double-clicks it to choose **Add connected flows**. The three connected flows, the two queues and the topic must be added with six connections, and nothing of `bs-elsewhere`. The connection to `orders.audit`, whose broker is not named, must be dashed, and the notification must say how much was added and that dashed links are suggestions. One **Undo** must leave only `Price Orders`, and **Redo** must bring all of it back. Saved and opened again, the stream must have the same labels and connections, with the same one dashed, and choosing **Add connected flows** again must add nothing. Accepting the dashed link from its right-click menu must make it solid, also after the stream is saved and opened once more.
 
 - **Tags:** `stream`, `mutating`, `smoke`
+
+#### `theMenuOfAFlowOpensWithADoubleClick`
+
+Draws a message channel and `Price Orders`. A double-click on the channel must open nothing. One on the flow's icon must open a menu of **Add connected flows** and **Connection details**, and one on its name must open it too. A right-click on the flow must open the menu for the look of the item, without these two.
+
+- **Tags:** `stream`, `mutating`
+
+#### `theBrowserMenuDoesNotOpenOverTheMenuOfTheDesigner`
+
+Right-clicks the name of a flow in the order Windows has: the designer's menu opens under the mouse while the button is down, and the browser is asked for its own menu when the button is released. The test sends that request itself, as other systems make it when the button is pressed. The browser's menu must be refused.
+
+- **Tags:** `stream`, `mutating`
 
 #### `aSuggestedLinkIsRemoved`
 
@@ -102,7 +114,7 @@ Chooses **Connection details** on `Export Orders`. The dialog must list its thre
 
 #### `theConnectionDetailsAreForUsersWhoMaySeeConfiguration`
 
-As a user who may draw business streams and may not see the configuration of components, right-clicks `Price Orders`. The menu must have **Add connected flows** only.
+As a user who may draw business streams and may not see the configuration of components, double-clicks `Price Orders`. The menu must have **Add connected flows** only.
 
 - **Tags:** `stream`, `mutating`
 - **Persona:** `access-streams-pricing`
@@ -148,6 +160,6 @@ Nothing else.
 - The **Shapes** palette (rectangle, triangle, oval, circle) and text labels.
 - Adding a flow of a scheduler agent from the **General** palette.
 - Uploading an image for a new integrated system.
-- The right-click menus of labels and shapes, and the arrows a connection's menu offers.
+- What the right-click menus of labels and shapes change, and the arrows a connection's menu offers.
 - Connected flows by Pulsar topics, default brokers, files of subdirectories, and mistakes in the settings of the endpoint rules: the tests of `business/stream/link` and `ConnectionDetailsAdapterTest` cover them without a browser.
 - The Designer menu item: the tests open the route directly, and `expectations/access/views.yaml` does not list this view.
