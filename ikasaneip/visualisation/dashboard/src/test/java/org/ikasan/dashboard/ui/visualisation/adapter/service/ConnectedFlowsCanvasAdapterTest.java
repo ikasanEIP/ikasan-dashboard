@@ -5,6 +5,7 @@ import org.ikasan.dashboard.business.stream.link.Doubt;
 import org.ikasan.dashboard.business.stream.link.Endpoint;
 import org.ikasan.dashboard.business.stream.link.EndpointType;
 import org.ikasan.dashboard.business.stream.link.EndpointUse;
+import org.ikasan.dashboard.business.stream.link.FlowEndpoint;
 import org.ikasan.dashboard.business.stream.link.FlowLink;
 import org.ikasan.dashboard.business.stream.link.FlowLink.Direction;
 import org.ikasan.dashboard.business.stream.link.SimplifiedFlow;
@@ -19,11 +20,14 @@ import org.junit.Test;
 import java.awt.geom.Rectangle2D;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -91,18 +95,134 @@ public class ConnectedFlowsCanvasAdapterTest
         assertEquals("frontend/images/file-location.png", location.image());
     }
 
-    /** Saved streams have these identifiers: with others, an endpoint would be added to them a second time. */
+    /** A diagram is moved to environments with other servers, and must not say where it was made. */
     @Test
-    public void anEndpointKeepsItsIdentifier()
+    public void nothingThatIsAddedSaysWhichServerItIsOn()
     {
-        Map.of(new Endpoint(EndpointType.QUEUE, "broker1:61616", "orders.in"), "0f66e3e2-0656-313f-aeef-7984f1bde60c",
-            new Endpoint(EndpointType.TOPIC, null, "orders"), "3ee668e7-895c-3665-9b0e-149c5c91f818",
-            new Endpoint(EndpointType.FILE_LOCATION, "files1:22", "/orders"), "bc4fad37-7f04-3f5c-a935-ce8550420a82").forEach((endpoint, uuid) -> {
-                SimplifiedFlow reader = flow("orders", "Read", endpoint);
-                CanvasAdditions additions = ConnectedFlowsCanvasAdapter.toAdditions(
-                    connected(reader, List.of(reader), link(reader, endpoint, Direction.CONSUMES_FROM)), START_ID, diagram(icon(START_ID, 500, 500)));
-                assertEquals(uuid, DesignerItemIdentifier.getIdentifier(icon(additions, endpoint.name()).identifier()).getUuid());
-            });
+        Endpoint otherBroker = new Endpoint(EndpointType.QUEUE, "broker2:61616", "orders.out");
+        SimplifiedFlow enrich = flow("orders", "Enrich", IN, OUT, otherBroker);
+        SimplifiedFlow audit = flow("audit", "Record", otherBroker);
+        ConnectedFlows connectedFlows = connected(enrich, List.of(enrich, DISPATCH, audit),
+            link(enrich, OUT, Direction.PRODUCES_TO), link(DISPATCH, OUT, Direction.CONSUMES_FROM),
+            link(enrich, otherBroker, Direction.PRODUCES_TO), link(audit, otherBroker, Direction.CONSUMES_FROM));
+
+        CanvasAdditions additions = ConnectedFlowsCanvasAdapter.toAdditions(connectedFlows, START_ID, diagram(icon(START_ID, 500, 500)));
+        CanvasAdditions again = ConnectedFlowsCanvasAdapter.toAdditions(connectedFlows, START_ID, diagram(icon(START_ID, 500, 500)));
+
+        List<Icon> queues = icons(additions, "orders.out");
+        assertEquals(2, queues.size());
+        assertFalse(queues.get(0).identifier().equals(queues.get(1).identifier()));
+        assertFalse(additions.toString(), additions.toString().contains("broker"));
+        // nor by an identifier made from the server
+        icons(again, "orders.out").forEach(queue -> assertTrue(queues.stream().noneMatch(first -> first.identifier().equals(queue.identifier()))));
+    }
+
+    /** The same modules, with another broker. */
+    @Test
+    public void whatIsOnADiagramFromAnotherEnvironmentIsNotAddedAgain()
+    {
+        JSONObject start = icon(START_ID, 500, 500);
+        CanvasAdditions there = ConnectedFlowsCanvasAdapter.toAdditions(CHAIN, START_ID, diagram(start));
+
+        CanvasAdditions here = ConnectedFlowsCanvasAdapter.toAdditions(chainOn("broker2:61616"), START_ID, diagram(there, start));
+
+        assertTrue(here.icons() + "", here.icons().isEmpty());
+        assertTrue(here.links() + "", here.links().isEmpty());
+    }
+
+    /** Endpoints used to have an identifier made from their server, and labels with it. */
+    @Test
+    public void whatWasAddedWithTheServerInItsIdentifierIsNotAddedAgain()
+    {
+        String in = "MESSAGE_CHANNEL:orders.in:0f66e3e2-0656-313f-aeef-7984f1bde60c";
+        String intake = "FLOW:intake.Receive:33333333-3333-4333-8333-333333333333";
+        JSONObject[] saved = {icon(intake, 100, 500), icon(in, 300, 500), icon(START_ID, 500, 500), connection(intake, in), connection(in, START_ID)};
+
+        for(String broker : List.of("broker1:61616", "broker2:61616")) {
+            CanvasAdditions additions = ConnectedFlowsCanvasAdapter.toAdditions(chainOn(broker), START_ID, diagram(saved));
+
+            assertEquals(broker, Set.of("orders.out", "dispatch.Send"), labels(additions));
+            assertEquals(broker, 2, additions.links().size());
+        }
+    }
+
+    @Test
+    public void onlyWhatIsMissingIsAddedToADiagramFromAnotherEnvironment()
+    {
+        JSONObject start = icon(START_ID, 500, 500);
+        CanvasAdditions there = ConnectedFlowsCanvasAdapter.toAdditions(CHAIN, START_ID, diagram(start));
+        Endpoint in = new Endpoint(EndpointType.QUEUE, "broker2:61616", "orders.in");
+        SimplifiedFlow enrich = flow("orders", "Enrich", in);
+        SimplifiedFlow resend = flow("support", "Resend", null, in);
+        SimplifiedFlow intake = flow("intake", "Receive", null, in);
+        ConnectedFlows connectedFlows = connected(enrich, List.of(intake, enrich, resend), link(intake, in, Direction.PRODUCES_TO),
+            link(resend, in, Direction.PRODUCES_TO), link(enrich, in, Direction.CONSUMES_FROM));
+
+        CanvasAdditions here = ConnectedFlowsCanvasAdapter.toAdditions(connectedFlows, START_ID, diagram(there, start));
+
+        assertEquals(Set.of("support.Resend"), labels(here));
+        assertEquals(List.of(new Link(icon(here, "support.Resend").identifier(), icon(there, "orders.in").identifier(), false)), here.links());
+    }
+
+    /** orders.Enrich writes to a queue orders.out on two brokers: dispatch reads the one, audit the other. */
+    @Test
+    public void queuesOfOneNameAreToldApartByTheirFlows()
+    {
+        JSONObject start = icon(START_ID, 500, 500);
+        CanvasAdditions there = ConnectedFlowsCanvasAdapter.toAdditions(twoQueuesOfOneName("a:1", "b:1", false), START_ID, diagram(start));
+
+        // the brokers have other names, and the one that came first comes last
+        CanvasAdditions here = ConnectedFlowsCanvasAdapter.toAdditions(twoQueuesOfOneName("z:1", "y:1", true), START_ID, diagram(there, start));
+
+        assertEquals(Set.of("billing.Charge"), labels(here));
+        String queueOfDispatch = there.links().stream().filter(link -> link.target().equals(icon(there, "dispatch.Send").identifier()))
+            .findFirst().orElseThrow().source();
+        assertEquals(List.of(new Link(queueOfDispatch, icon(here, "billing.Charge").identifier(), false)), here.links());
+    }
+
+    /** With the same flow on both sides, only the direction of the connections says which queue is which. */
+    @Test
+    public void queuesOfOneNameAreToldApartByTheDirectionOfTheData()
+    {
+        String read = "MESSAGE_CHANNEL:orders:44444444-4444-4444-8444-444444444444";
+        String written = "MESSAGE_CHANNEL:orders:55555555-5555-4555-8555-555555555555";
+        Endpoint from = new Endpoint(EndpointType.QUEUE, "broker1:61616", "orders");
+        Endpoint to = new Endpoint(EndpointType.QUEUE, "broker2:61616", "orders");
+        SimplifiedFlow bridge = flow("orders", "Enrich", from, to);
+        SimplifiedFlow writer = flow("intake", "Receive", null, from);
+        SimplifiedFlow reader = flow("dispatch", "Send", to);
+        ConnectedFlows connectedFlows = connected(bridge, List.of(writer, bridge, reader), link(writer, from, Direction.PRODUCES_TO),
+            link(bridge, from, Direction.CONSUMES_FROM), link(bridge, to, Direction.PRODUCES_TO), link(reader, to, Direction.CONSUMES_FROM));
+
+        CanvasAdditions additions = ConnectedFlowsCanvasAdapter.toAdditions(connectedFlows, START_ID, diagram(icon(written, 800, 500),
+            icon(read, 200, 500), icon(START_ID, 500, 500), connection(START_ID, written), connection(read, START_ID)));
+
+        assertEquals(Set.of(new Link(icon(additions, "intake.Receive").identifier(), read, false),
+            new Link(written, icon(additions, "dispatch.Send").identifier(), false)), Set.copyOf(additions.links()));
+    }
+
+    /** A wrong connection would be worse than a second icon. */
+    @Test
+    public void aChannelThatCouldBeEitherOfTwoEndpointsIsNotUsed()
+    {
+        CanvasAdditions additions = ConnectedFlowsCanvasAdapter.toAdditions(twoQueuesOfOneName("a:1", "b:1", false), START_ID,
+            diagram(icon(START_ID, 500, 500), icon("MESSAGE_CHANNEL:orders.out:44444444-4444-4444-8444-444444444444", 800, 500),
+                connection(START_ID, "MESSAGE_CHANNEL:orders.out:44444444-4444-4444-8444-444444444444")));
+
+        assertEquals(2, icons(additions, "orders.out").size());
+    }
+
+    /** One that is gone, is of a module the user may not see, or uses nothing of that name now. */
+    @Test
+    public void aFlowThatIsNotKnownSaysNothingAboutAChannel()
+    {
+        String gone = "FLOW:old.Gone:66666666-6666-4666-8666-666666666666";
+
+        CanvasAdditions additions = ConnectedFlowsCanvasAdapter.toAdditions(CHAIN, START_ID, diagram(icon(START_ID, 2000, 500),
+            icon(DRAWN_CHANNEL_ID, 1500, 500), icon(gone, 1000, 500), connection(gone, DRAWN_CHANNEL_ID)));
+
+        assertEquals(Set.of("intake.Receive", "orders.out", "dispatch.Send"), labels(additions));
+        assertTrue(additions.links().contains(new Link(DRAWN_CHANNEL_ID, START_ID, false)));
     }
 
     @Test
@@ -169,12 +289,13 @@ public class ConnectedFlowsCanvasAdapterTest
         CanvasAdditions additions = ConnectedFlowsCanvasAdapter.toAdditions(connectedFlows, START_ID,
             diagram(icon(START_ID, 2000, 500), icon(DRAWN_CHANNEL_ID, 1500, 100)));
 
-        Set<String> identifiers = Set.of(icon(additions, "orders.in (queue, broker1:61616)").identifier(),
-            icon(additions, "orders.in (queue, broker2:61616)").identifier(), icon(additions, "orders.in (topic)").identifier());
-        assertEquals(3, identifiers.size());
+        List<Icon> queues = icons(additions, "orders.in (queue)");
+        assertEquals(2, queues.size());
+        Set<String> identifiers = Set.of(queues.get(0).identifier(), queues.get(1).identifier(), icon(additions, "orders.in (topic)").identifier());
         assertFalse(identifiers.contains(DRAWN_CHANNEL_ID));
     }
 
+    /** dispatch.Send reads from another broker now, while orders.Enrich still writes to the one before. */
     @Test
     public void anEndpointAddedBeforeIsNotUsedForAnotherOfItsName()
     {
@@ -183,14 +304,14 @@ public class ConnectedFlowsCanvasAdapterTest
         Endpoint otherBroker = new Endpoint(EndpointType.QUEUE, "broker2:61616", "orders.out");
         SimplifiedFlow dispatchElsewhere = flow("dispatch", "Send", otherBroker);
         SimplifiedFlow archive = flow("archive", "Copy", null, otherBroker);
-        ConnectedFlows elsewhere = connected(dispatchElsewhere, List.of(archive, dispatchElsewhere),
+        ConnectedFlows elsewhere = connected(dispatchElsewhere, List.of(archive, dispatchElsewhere), List.of(ENRICH, INTAKE),
             link(archive, otherBroker, Direction.PRODUCES_TO), link(dispatchElsewhere, otherBroker, Direction.CONSUMES_FROM));
 
         CanvasAdditions second = ConnectedFlowsCanvasAdapter.toAdditions(elsewhere, icon(first, "dispatch.Send").identifier(),
             diagram(first, start));
 
         assertEquals(2, second.icons().size());
-        assertFalse(icon(first, "orders.out").identifier().equals(icon(second, "orders.out (queue, broker2:61616)").identifier()));
+        assertFalse(icon(first, "orders.out").identifier().equals(icon(second, "orders.out").identifier()));
     }
 
     @Test
@@ -304,9 +425,60 @@ public class ConnectedFlowsCanvasAdapterTest
         return new FlowLink(flow, EndpointUse.of(endpoint), endpoint, direction, Set.of());
     }
 
+    /** The flows of {@link #CHAIN}, on another broker. */
+    private static ConnectedFlows chainOn(String broker)
+    {
+        Endpoint in = new Endpoint(EndpointType.QUEUE, broker, "orders.in");
+        Endpoint out = new Endpoint(EndpointType.QUEUE, broker, "orders.out");
+        SimplifiedFlow intake = flow("intake", "Receive", null, in);
+        SimplifiedFlow enrich = flow("orders", "Enrich", in, out);
+        SimplifiedFlow dispatch = flow("dispatch", "Send", out);
+        return connected(enrich, List.of(intake, enrich, dispatch), link(intake, in, Direction.PRODUCES_TO), link(enrich, in, Direction.CONSUMES_FROM),
+            link(enrich, out, Direction.PRODUCES_TO), link(dispatch, out, Direction.CONSUMES_FROM));
+    }
+
+    /** orders.Enrich writes to orders.out on two brokers. When there is billing, it reads the same one as dispatch. */
+    private static ConnectedFlows twoQueuesOfOneName(String brokerOfDispatch, String brokerOfAudit, boolean withBilling)
+    {
+        Endpoint one = new Endpoint(EndpointType.QUEUE, brokerOfDispatch, "orders.out");
+        Endpoint other = new Endpoint(EndpointType.QUEUE, brokerOfAudit, "orders.out");
+        SimplifiedFlow enrich = flow("orders", "Enrich", null, other, one);
+        SimplifiedFlow dispatch = flow("dispatch", "Send", one);
+        SimplifiedFlow audit = flow("audit", "Record", other);
+        SimplifiedFlow billing = flow("billing", "Charge", one);
+        List<FlowLink> links = new ArrayList<>(List.of(link(enrich, other, Direction.PRODUCES_TO), link(audit, other, Direction.CONSUMES_FROM),
+            link(enrich, one, Direction.PRODUCES_TO), link(dispatch, one, Direction.CONSUMES_FROM)));
+        if(withBilling) {
+            links.add(link(billing, one, Direction.CONSUMES_FROM));
+        }
+        return connected(enrich, withBilling ? List.of(enrich, dispatch, audit, billing) : List.of(enrich, dispatch, audit), links.toArray(FlowLink[]::new));
+    }
+
     private static ConnectedFlows connected(SimplifiedFlow start, List<SimplifiedFlow> flows, FlowLink... links)
     {
-        return new ConnectedFlows(start, new LinkedHashSet<>(flows), List.of(links), List.of());
+        return connected(start, flows, List.of(), links);
+    }
+
+    /** @param others flows the user may see that are not connected to the start. */
+    private static ConnectedFlows connected(SimplifiedFlow start, List<SimplifiedFlow> flows, List<SimplifiedFlow> others, FlowLink... links)
+    {
+        Map<String, Set<FlowEndpoint>> endpoints = new HashMap<>();
+        Stream.concat(flows.stream(), others.stream()).forEach(flow -> {
+            Set<FlowEndpoint> used = endpoints.computeIfAbsent(flow.qualifiedName(), name -> new LinkedHashSet<>());
+            flow.producesTo().forEach(use -> used.add(new FlowEndpoint(use.endpoint(), Direction.PRODUCES_TO)));
+            flow.consumesFrom().forEach(use -> used.add(new FlowEndpoint(use.endpoint(), Direction.CONSUMES_FROM)));
+        });
+        return new ConnectedFlows(start, new LinkedHashSet<>(flows), List.of(links), List.of(), endpoints);
+    }
+
+    private static List<Icon> icons(CanvasAdditions additions, String label)
+    {
+        return additions.icons().stream().filter(icon -> icon.label().equals(label)).toList();
+    }
+
+    private static Set<String> labels(CanvasAdditions additions)
+    {
+        return additions.icons().stream().map(Icon::label).collect(Collectors.toSet());
     }
 
     private static Icon icon(CanvasAdditions additions, String label)

@@ -537,6 +537,7 @@ public class GraphVisualisation extends VerticalLayout implements BeforeEnterObs
         businessStreamLayout.setSizeFull();
 
         uploadBusinssStreamButton = new Button(VaadinIcon.PLUS.create());
+        uploadBusinssStreamButton.setId("uploadBusinessStreamButton");
         uploadBusinssStreamButton.addClickListener((ComponentEventListener<ClickEvent<Button>>) buttonClickEvent ->
         {
             BusinessStreamUploadDialog uploadDialog = new  BusinessStreamUploadDialog(this.businessStreamMetaDataService);

@@ -7,8 +7,7 @@ import java.util.Objects;
  * What kind of place an {@link Endpoint} is. The rules that recognise endpoints name it, so a rule can bring a kind of its
  * own. Endpoints of different kinds are never the same place.
  *
- * @param name the kind, in capitals with underscores. It is part of what identifies an endpoint on a saved diagram, so the
- *             names of the constants here must not change.
+ * @param name the kind, in capitals with underscores.
  */
 public record EndpointType(String name)
 {

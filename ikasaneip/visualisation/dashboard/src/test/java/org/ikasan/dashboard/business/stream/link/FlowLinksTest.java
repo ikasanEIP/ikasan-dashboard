@@ -229,6 +229,25 @@ public class FlowLinksTest
         assertEquals(Set.of(Doubt.SERVER_NOT_NAMED), connection.doubts());
     }
 
+    /** Those of flows that are not connected to the start too, as a diagram can have them. */
+    @Test
+    public void theEndpointsOfEachFlowAreGivenWhereItMeetsOthers()
+    {
+        SimplifiedFlow intake = flow("Intake", null, queue(null, "orders"), queue("b1", "unread"));
+        SimplifiedFlow dispatch = flow("Dispatch", queue("b1", "orders"));
+        SimplifiedFlow other = flow("Other", queue("b2", "other"));
+
+        ConnectedFlows connected = connected(dispatch, intake, dispatch, other);
+
+        assertEquals(Set.of("Intake", "Dispatch", "Other"),
+            connected.endpoints().keySet().stream().map(name -> name.substring(name.indexOf('.') + 1)).collect(Collectors.toSet()));
+        // its own configuration does not name the broker: the flow it meets does
+        assertTrue(connected.endpoints().get(intake.qualifiedName()).contains(new FlowEndpoint(queue("b1", "orders"), Direction.PRODUCES_TO)));
+        assertTrue(connected.endpoints().get(intake.qualifiedName()).contains(new FlowEndpoint(queue("b1", "unread"), Direction.PRODUCES_TO)));
+        assertEquals(Set.of(new FlowEndpoint(queue("b1", "orders"), Direction.CONSUMES_FROM)), connected.endpoints().get(dispatch.qualifiedName()));
+        assertEquals(Set.of(new FlowEndpoint(queue("b2", "other"), Direction.CONSUMES_FROM)), connected.endpoints().get(other.qualifiedName()));
+    }
+
     /** What is uncertain about the connection of a flow with this producer and one with this consumer. */
     private static Set<Doubt> doubts(EndpointUse producer, EndpointUse consumer)
     {

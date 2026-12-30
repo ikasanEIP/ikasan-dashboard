@@ -1,10 +1,12 @@
 package org.ikasan.testharness.pages;
 
+import com.microsoft.playwright.Download;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import org.ikasan.testharness.support.Grid;
 import org.ikasan.testharness.support.Vaadin;
 
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 
@@ -530,5 +532,36 @@ public class DesignerPage
         streams.root().locator("vaadin-grid-cell-content").filter(new Locator.FilterOptions().setHasText(name)).first().dblclick();
         Vaadin.waitForVaadin(page);
         assertThat(page.locator(canvas + " svg").first()).isVisible();
+    }
+
+    /** File > Manage: download the JSON of a saved stream, and close the dialog. */
+    public Path downloadStream(String name)
+    {
+        file("Manage");
+        Locator dialog = Vaadin.dialog(page, "Business Streams");
+        Grid streams = new Grid(dialog.locator("vaadin-grid").first());
+        streams.waitForText(name);
+        Download download = page.waitForDownload(() -> streams.inRow(name, "vaadin-icon[icon='vaadin:download']").click());
+        Path file = download.path();
+        Vaadin.closeDialog(page, dialog);
+        assertThat(dialog).hasCount(0);
+        return file;
+    }
+
+    /** Upload the JSON of a stream as a new one, in the tools of the visualisation view. */
+    public void uploadStream(String name, String description, Path json)
+    {
+        Vaadin.gotoRoute(page, "visualisation");
+        page.getByText("Tools and Visualisations").click();
+        page.locator("#uploadBusinessStreamButton").click();
+        Locator dialog = Vaadin.dialog(page, "Business Stream Management");
+        Vaadin.fillField(Vaadin.field(dialog, "Business Stream Name"), name);
+        Vaadin.fillField(Vaadin.field(dialog, "Business Stream Description"), description);
+        dialog.locator("#businessStreamUpload input[type=file]").setInputFiles(json);
+        // the upload completes when the file entry is marked complete
+        assertThat(dialog.locator("vaadin-upload-file[complete]").first()).isAttached();
+        page.locator("#businessStreamUploadSaveButton").click();
+        assertThat(dialog).hasCount(0);
+        Vaadin.waitForVaadin(page);
     }
 }

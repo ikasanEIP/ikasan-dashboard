@@ -102,6 +102,8 @@ public class FlowLinkServiceTest
         assertEquals(Set.of("first.A", "hidden.B", "last.C"), names(service.findConnectedFlows("first.A", module -> true).orElseThrow()));
         assertTrue(service.findConnectedFlows("first.A", module -> !module.equals("hidden")).orElseThrow().isEmpty());
         assertTrue(service.findConnectedFlows("hidden.B", module -> !module.equals("hidden")).isEmpty());
+        assertEquals(Set.of("first.A", "last.C"),
+            service.findConnectedFlows("first.A", module -> !module.equals("hidden")).orElseThrow().endpoints().keySet());
     }
 
     /** The flows are read for all users together, so what a hidden module alone knows must not show in another's links. */
