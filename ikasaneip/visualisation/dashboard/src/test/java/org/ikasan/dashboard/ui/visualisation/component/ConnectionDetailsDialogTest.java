@@ -15,6 +15,7 @@ import org.junit.Before;
 import org.junit.Test;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import static com.github.mvysny.kaributesting.v10.LocatorJ._assertNone;
@@ -69,7 +70,7 @@ public class ConnectionDetailsDialogTest
     private static ConnectionDetailsDialog open(List<UnrecognisedComponent> unrecognised, List<EndpointUse> producesTo, int ruleProblems)
     {
         SimplifiedFlow flow = new SimplifiedFlow("sales", "Pass On", List.of(), producesTo, unrecognised);
-        ConnectionDetailsDialog dialog = new ConnectionDetailsDialog(new ConnectedFlows(flow, Set.of(flow), List.of(), List.of()), ruleProblems);
+        ConnectionDetailsDialog dialog = new ConnectionDetailsDialog(new ConnectedFlows(flow, Set.of(flow), List.of(), List.of(), Map.of()), ruleProblems);
         dialog.open();
         return dialog;
     }

@@ -12,7 +12,7 @@ The designer is a canvas for drawing a business stream: the flows of modules, me
 
 ## Tests
 
-21 test methods.
+22 test methods.
 
 ### `stream/BusinessStreamIT`
 
@@ -103,6 +103,12 @@ Adds the connected flows of `Publish Prices`, whose producer is recognised only 
 #### `theLinksFollowTheConfigurationOfTheModules`
 
 Registers `bs-moves`, whose flow `Receive` consumes from the queue that `Send Before` produces to, and waits until **Connection details** of `Receive` shows that link. It then registers the module with `Receive` consuming from the queue of `Send After`. The details must come to show the link to `Send After` only, once the scheduled job has run, and **Add connected flows** must add that flow and queue.
+
+- **Tags:** `stream`, `mutating`
+
+#### `aStreamMovedToAnotherEnvironmentIsRecognised`
+
+Registers three modules that sort parcels, with the brokers and the SFTP server of a test environment. `Sort Parcels` writes to a queue `parcels.sorted` on each of two brokers. The test makes a stream with **Add connected flows**, which must have two icons `parcels.sorted`, saves it, and downloads it from **Manage**. The JSON must not name a broker or the file server. The test then registers the same modules with the servers of a live environment and uploads the JSON as a new stream in the tools of the [visualisation](../visualisation/README.md) view. Once **Connection details** shows the live servers, **Add connected flows** on the uploaded stream must say that the diagram has all the connected flows, and must change nothing. When a further flow consumes from the second broker's queue, only that flow and one connection must be added, to the icon that `Load Van` consumes from.
 
 - **Tags:** `stream`, `mutating`
 

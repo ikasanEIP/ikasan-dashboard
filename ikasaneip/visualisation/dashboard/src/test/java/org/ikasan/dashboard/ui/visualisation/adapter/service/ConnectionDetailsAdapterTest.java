@@ -16,6 +16,7 @@ import org.junit.Test;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Locale;
 import java.util.ResourceBundle;
 import java.util.Set;
@@ -76,7 +77,7 @@ public class ConnectionDetailsAdapterTest
         assertEquals(List.of(
                 new Connection("", "directory /out on files1:22", "sales.Pass On", "Not linked", "No flow was found on the other side. User: ikasan. Files taken: .*."),
                 new Connection("sales.Pass On", "bucket archive", "", "Not linked", "No flow was found on the other side.")),
-            adapter.connections(new ConnectedFlows(start, Set.of(start), List.of(), List.of())));
+            adapter.connections(new ConnectedFlows(start, Set.of(start), List.of(), List.of(), Map.of())));
     }
 
     @Test
@@ -92,7 +93,7 @@ public class ConnectionDetailsAdapterTest
                 new Unrecognised("sales.Pass On", "Upload", "", "org.ikasan.SftpProducerConfiguration", "outputDirectory",
                     "The configuration has no value for outputDirectory. Rule: sftp-producer."),
                 new Unrecognised("sales.Pass On", "Dev Null", "org.ikasan.DevNull", "", "", "The dashboard has no configuration for it.")),
-            adapter.unrecognised(new ConnectedFlows(start, Set.of(start), List.of(), List.of())));
+            adapter.unrecognised(new ConnectedFlows(start, Set.of(start), List.of(), List.of(), Map.of())));
     }
 
     private void assertReason(String reason, Connection connection)
@@ -109,7 +110,7 @@ public class ConnectionDetailsAdapterTest
             new FlowLink(to, consumer, endpoint, Direction.CONSUMES_FROM, consumerDoubts));
 
         List<Connection> connections = adapter.connections(new ConnectedFlows(from, Set.of(from, to),
-            new ArrayList<>(List.of(connection.producer(), connection.consumer())), List.of(connection)));
+            new ArrayList<>(List.of(connection.producer(), connection.consumer())), List.of(connection), Map.of()));
         assertEquals("the flow's own place has a flow on the other side", 1, connections.size());
         return connections.getFirst();
     }

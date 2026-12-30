@@ -25,11 +25,18 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -445,6 +452,54 @@ class BusinessStreamIT
         assertThat(designer.labelledConnections()).containsExactlyInAnyOrder("bs-moves.Send After -> moves.after", "moves.after -> bs-moves.Receive");
     }
 
+    /**
+     * A stream made in one environment is downloaded and uploaded in another, where the same modules use other servers. What
+     * is on the diagram is recognised there: only what the other environment has more is added, to the queue it belongs to.
+     */
+    @Test
+    void aStreamMovedToAnotherEnvironmentIsRecognised(DesignerPage designer, HarnessSession session) throws IOException
+    {
+        registerParcelModules(session, "test", false);
+        designer.open();
+        designer.addFlow("bs-parcels", "Sort Parcels");
+        awaitParcelConnections(designer, "test", false);
+        designer.addConnectedFlows("bs-parcels", "Sort Parcels");
+        designer.awaitText("bs-parcels-depot.File Parcels");
+        // two queues of one name, on two brokers
+        List<String> connections = List.of("bs-parcels-desk.Take Parcels -> parcels.new", "parcels.new -> bs-parcels.Sort Parcels",
+            "bs-parcels.Sort Parcels -> parcels.sorted", "bs-parcels.Sort Parcels -> parcels.sorted",
+            "parcels.sorted -> bs-parcels-desk.Tell Sender", "parcels.sorted -> bs-parcels-depot.Load Van",
+            "bs-parcels-depot.Load Van -> /parcels", "/parcels -> bs-parcels-depot.File Parcels");
+        assertThat(designer.labelledConnections()).containsExactlyInAnyOrderElementsOf(connections);
+        designer.saveAs("Harness Parcels in Test", "Made in the test environment");
+        Vaadin.expectNotification(designer.page(), "Business stream saved");
+        Path json = designer.downloadStream("Harness Parcels in Test");
+        assertThat(Files.readString(json)).contains("parcels.sorted").doesNotContain("broker-test", "files-test");
+
+        registerParcelModules(session, "live", false);
+        designer.uploadStream("Harness Parcels in Live", "Moved to the live environment", json);
+        designer.open();
+        designer.openSaved("Harness Parcels in Live");
+        designer.awaitText("bs-parcels.Sort Parcels");
+        awaitParcelConnections(designer, "live", false);
+        List<Figure> figures = designer.figures();
+        designer.addConnectedFlows("bs-parcels", "Sort Parcels");
+        Vaadin.expectNotification(designer.page(), "The diagram already has all the connected flows.");
+        assertThat(designer.figures()).extracting(Figure::id).containsExactlyInAnyOrderElementsOf(figures.stream().map(Figure::id).toList());
+        assertThat(designer.labelledConnections()).containsExactlyInAnyOrderElementsOf(connections);
+
+        // one more flow takes from the second broker's queue, the one the van is loaded from
+        String queueOfTheVan = designer.connections().stream()
+            .filter(connection -> connection.get(1).equals(designer.flowFigureId("bs-parcels-depot", "Load Van"))).findFirst().orElseThrow().get(0);
+        registerParcelModules(session, "live", true);
+        awaitParcelConnections(designer, "live", true);
+        designer.addConnectedFlows("bs-parcels", "Sort Parcels");
+        designer.awaitText("bs-parcels-depot.Weigh Parcels");
+        assertThat(designer.connections()).hasSize(connections.size() + 1)
+            .contains(List.of(queueOfTheVan, designer.flowFigureId("bs-parcels-depot", "Weigh Parcels")));
+        assertThat(designer.figures()).as("an icon, its label and their group").hasSize(figures.size() + 3);
+    }
+
     /** The details of a flow say why each link is there, and what a rule for a producer that is not recognised needs. */
     @Test
     void theConnectionDetailsSayWhyFlowsAreLinked(DesignerPage designer)
@@ -625,6 +680,63 @@ class BusinessStreamIT
             new ConfiguredFlow("Send Before", null, List.of(jms(broker, "moves.before", false))),
             new ConfiguredFlow("Send After", null, List.of(jms(broker, "moves.after", false))),
             new ConfiguredFlow("Receive", jms(broker, queue, false), List.of())));
+    }
+
+    /**
+     * Modules that sort parcels, as they are configured in one environment: its name is part of the names of its servers.
+     * {@code Sort Parcels} writes to a queue parcels.sorted on each of two brokers.
+     *
+     * @param withScales whether a further flow, {@code Weigh Parcels}, consumes from the queue of the second broker.
+     */
+    private static void registerParcelModules(HarnessSession session, String environment, boolean withScales)
+    {
+        DashboardApi dashboard = new DashboardApi(session.config());
+        String broker = "tcp://broker-" + environment + ":61616";
+        String second = "tcp://broker-" + environment + "-2:61616";
+        String files = "files-" + environment;
+        module.registerConfigured(dashboard, "bs-parcels-desk", "Takes parcels", List.of(
+            new ConfiguredFlow("Take Parcels", null, List.of(jms(broker, "parcels.new", false))),
+            new ConfiguredFlow("Tell Sender", jms(broker, "parcels.sorted", false), List.of())));
+        module.registerConfigured(dashboard, "bs-parcels", "Sorts parcels", List.of(
+            new ConfiguredFlow("Sort Parcels", jms(broker, "parcels.new", false), List.of(jms(broker, "parcels.sorted", false),
+                jms(second, "parcels.sorted", false)))));
+        List<ConfiguredFlow> depot = new ArrayList<>(List.of(
+            new ConfiguredFlow("Load Van", jms(second, "parcels.sorted", false), List.of(new Configuration(
+                "org.ikasan.endpoint.sftp.producer.SftpProducerConfiguration", Map.of("remoteHost", files, "remotePort", 22,
+                    "username", "esb", "password", "a-secret", "outputDirectory", "/parcels")))),
+            new ConfiguredFlow("File Parcels", sftp(files, "esb", "/parcels", ".*"), List.of())));
+        if (withScales)
+        {
+            depot.add(new ConfiguredFlow("Weigh Parcels", jms(second, "parcels.sorted", false), List.of()));
+        }
+        module.registerConfigured(dashboard, "bs-parcels-depot", "Loads parcels", depot);
+    }
+
+    /** Ask for the connection details of {@code Sort Parcels} until all its modules are configured for the environment. */
+    private static void awaitParcelConnections(DesignerPage designer, String environment, boolean withScales)
+    {
+        String broker = " on broker-" + environment + ":61616 -> ";
+        String second = " on broker-" + environment + "-2:61616 -> ";
+        Set<String> expected = new HashSet<>(Set.of("queue parcels.new" + broker + "bs-parcels.Sort Parcels",
+            "queue parcels.sorted" + broker + "bs-parcels-desk.Tell Sender", "queue parcels.sorted" + second + "bs-parcels-depot.Load Van",
+            "directory /parcels on files-" + environment + ":22 -> bs-parcels-depot.File Parcels"));
+        if (withScales)
+        {
+            expected.add("queue parcels.sorted" + second + "bs-parcels-depot.Weigh Parcels");
+        }
+        long deadline = System.nanoTime() + WAIT.toNanos();
+        Set<String> found;
+        do
+        {
+            found = designer.connectionsOf("bs-parcels", "Sort Parcels").stream()
+                .map(connection -> connection.get("Through") + " -> " + connection.get("To")).collect(Collectors.toSet());
+            if (found.equals(expected))
+            {
+                return;
+            }
+        }
+        while (System.nanoTime() < deadline);
+        throw new AssertionError("The connections are " + found + " after " + WAIT + ", not " + expected);
     }
 
     /** Ask for the connection details of a flow until they say that it is connected to the flow given, and to no other. */

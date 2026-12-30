@@ -98,9 +98,11 @@ public class BusinessStreamUploadDialog extends AbstractCloseableResizableDialog
             businessStreamFile = dataStream;
         });;
         Upload upload = new Upload(inMemoryHandler);
+        upload.setId("businessStreamUpload");
         upload.setMaxFiles(1);
 
         Button saveButton = new Button(getTranslation("button.save", UI.getCurrent().getLocale()));
+        saveButton.setId("businessStreamUploadSaveButton");
         saveButton.addClickListener((ComponentEventListener<ClickEvent<Button>>) buttonClickEvent ->
         {
             boolean isValid = true;

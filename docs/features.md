@@ -39,7 +39,27 @@ These are [rules](endpoint-rules.md) in `application.properties` (`business.stre
 - A user is offered only flows of modules they may see, and links are not followed through the others.
 - **The links are as the modules were configured up to 5 minutes ago.** The dashboard reads the configuration of all modules when it has started, and again every 5 minutes with the job `businessStreamFlowLinksRefreshJob` ([setting](configuration.md#modules-email-sessions)). It keeps only what the rules take from it, once for all users and in memory, so the designer does not read it for each request. On a cluster, each node does this for itself.
 - The diagram is drawn once. It does not follow later changes to the modules; choose **Add connected flows** again to add what is new.
+- **What is on the diagram is not added again.** A flow is recognised by its module and name. A queue, topic or directory is recognised by its name and the flows it is connected to on the diagram, whether the designer added it or a user drew it. When it could be either of two places with that name, the designer adds a new icon.
+- **The diagram never says which server a place is on.** Two queues of one name on different brokers are two icons with the same label; **Connection details** says which is which. When a queue and a topic have the same name, the label says which it is.
 - **Refreshing the page keeps the diagram**, with the changes that are not saved. The browser holds these for the same tab only, so save before closing it.
+
+### Moving a business stream to another environment
+
+A stream can be made in one environment and used in others, where the same modules run on other servers and use other brokers.
+
+1. In the designer, choose **File** > **Manage** and press the download icon of the stream. This gives its JSON.
+2. In the other environment, open `/visualisation`, which has no menu item. Open **Tools and Visualisations** and press **+** under **Business Streams**. Give the stream a name and a description, which the JSON does not have, and upload the file. A stream that already has this name is replaced.
+
+| On the diagram | In the JSON | Needed in the other environment |
+|---|---|---|
+| Flow | The names of its module and the flow | A module and flow with the same names. State, errors and configuration are those of the other environment |
+| Queue, topic, directory | Its name | Nothing. **Add connected flows** recognises it there, whatever server it is on |
+| Connection | What it joins, and whether it is solid or dashed | Nothing. It stays as it was drawn, also when the other configuration makes it more or less certain |
+| Integrated system | The name of its image's file | The file, in the directory of `integrated.systems.image.path` |
+
+- The JSON has no broker, server or credential in it, unless a user wrote one in a text or a name.
+- A queue or directory with another *name* in the other environment is another place. **Add connected flows** adds it, and leaves the old one for the user to remove.
+- Streams saved by a development build of 5.0.1 can have a broker in a label, such as `orders (queue, broker1:61616)`. They are recognised too, but the label stays until a user changes it.
 
 **Configuration ids must be unique across modules.** The dashboard keeps one configuration for each id, so when two modules use the same id the last one to report replaces the other. The links are then wrong for one of them, and the log has a warning that names both.
 

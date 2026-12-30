@@ -26,9 +26,9 @@ As an administrator, opens `map`, `visualisation` and `csrf` in turn. On each, t
 
 ## Also exercised by
 
-Nothing else.
+- [`designer`](../designer/README.md): `aStreamMovedToAnotherEnvironmentIsRecognised` uploads a business stream in the tools slider.
 
 ## Not covered
 
 - Access: the view checks no authorities on entry, so any logged-in user may open it. Whether that is intended is an open question, and no test asserts either way.
-- What the view draws, and its tools and search sliders: the test checks only that the view opens without an error.
+- What the view draws, its search slider, and in its tools slider everything but the upload of a new stream: the test checks only that the view opens without an error.

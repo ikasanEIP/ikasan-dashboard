@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Deque;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -80,7 +81,26 @@ final class FlowLinks
             .filter(connection -> flows.contains(connection.consumer().flow()))
             .toList();
 
-        return new ConnectedFlows(start, flows, links(connections), connections);
+        return new ConnectedFlows(start, flows, links(connections), connections, endpoints());
+    }
+
+    /**
+     * What each flow uses, by the flow's name. Where a flow meets another, the endpoint is the one they meet at: it can name
+     * the server when the flow's own configuration does not.
+     */
+    private Map<String, Set<FlowEndpoint>> endpoints()
+    {
+        Map<String, Set<FlowEndpoint>> endpoints = new HashMap<>();
+        downstream.keySet().forEach(flow -> {
+            Set<FlowEndpoint> used = endpoints.computeIfAbsent(flow.qualifiedName(), name -> new LinkedHashSet<>());
+            downstream.get(flow).forEach(connection -> used.add(new FlowEndpoint(connection.endpoint(), Direction.PRODUCES_TO)));
+            upstream.get(flow).forEach(connection -> used.add(new FlowEndpoint(connection.endpoint(), Direction.CONSUMES_FROM)));
+            flow.producesTo().stream().filter(use -> !use.namePattern())
+                .forEach(use -> used.add(new FlowEndpoint(use.endpoint(), Direction.PRODUCES_TO)));
+            flow.consumesFrom().stream().filter(use -> !use.namePattern())
+                .forEach(use -> used.add(new FlowEndpoint(use.endpoint(), Direction.CONSUMES_FROM)));
+        });
+        return endpoints;
     }
 
     /** The flows reached by leaving each flow in one direction. Each is visited once, so a circle of flows ends. */
