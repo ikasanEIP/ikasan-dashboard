@@ -12,7 +12,7 @@ The home dashboard shows five widgets: the business streams, the modules and age
 
 ## Tests
 
-6 test methods.
+7 test methods.
 
 ### `home/HomeDashboardIT`
 
@@ -42,6 +42,12 @@ Writes a business stream named "Order to Cash" to the store. The **Business Stre
 
 - **Tags:** `home`, `mutating`
 
+#### `aTextOfOneOrTwoCharactersIsNotSearched`
+
+Writes the same business stream to the store and types texts that are in no stream into the search of the **Business Streams** widget. With one or two characters, also with a space on each side, the grid must list the same streams as with an empty box, and the message "Type at least 3 characters to search" must show under the box. With three characters the grid must be empty, with a **Found in** column and without the message. Once the box is emptied, the grid must list all the streams again.
+
+- **Tags:** `home`, `mutating`
+
 #### `theExclusionsChartCountsAllAndActionedExclusionsPerDay`
 
 Writes an actioned exclusion, ten minutes old, to the store, then refreshes the exclusions chart until both of its series match the store day by day. "Actioned exclusions" must be the day's exclusion actions, and "Exclusions" must be the day's exclusions and exclusion actions together. At least one actioned exclusion must be charted.
@@ -60,7 +66,7 @@ Writes two errors, 90 and 150 seconds old, to the store, then refreshes the erro
 
 - [`login`](../login/README.md): the scenario `valid credentials land on the dashboard` of `login` must arrive on this route.
 - [`access`](../access/README.md): `AccessViewsIT` checks who is offered the Dashboard menu item and who may open the view. `AccessSchedulerIT` checks that a user without scheduler access who follows a link to a scheduler page lands here.
-- [`designer`](../designer/README.md): `theHomeDashboardListsStreamsAndLinksToThem` checks the business streams widget and its link to a stream, and `theDesignerTurnsAwayUsersWithoutBusinessStreamAccess` must land here.
+- [`designer`](../designer/README.md): `theHomeDashboardListsStreamsAndLinksToThem` checks the business streams widget and its link to a stream. `aStreamIsFoundByWhatIsInIt`, `aStreamIsFoundOnceItIsSavedAndNotOnceItIsDeleted` and `aUserFindsOnlyTheStreamsOfTheirModules` check its search. `theDesignerTurnsAwayUsersWithoutBusinessStreamAccess` must land here.
 - [`exclusion`](../exclusion/README.md): `exclusionLinkIsRefusedToUsersWhoMayNotSearchExclusions` must land here.
 
 ## Not covered

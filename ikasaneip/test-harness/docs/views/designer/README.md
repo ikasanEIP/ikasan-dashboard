@@ -12,11 +12,11 @@ The designer is a canvas for drawing a business stream: the flows of modules, me
 
 ## Tests
 
-22 test methods.
+25 test methods.
 
 ### `stream/BusinessStreamIT`
 
-Business streams from end to end: drawing and saving one in the designer, opening and deleting stored ones, the read-only view of a stream, and the list of streams on the home dashboard. A fake Ikasan module, `bs-orders`, supplies the flows `Order Intake` (running) and `Order Dispatch` (stopped in error). Every stream the tests create is named "Harness ..." and is removed before and after the class.
+Business streams from end to end: drawing and saving one in the designer, opening and deleting stored ones, the read-only view of a stream, and the list and search of streams on the home dashboard. A fake Ikasan module, `bs-orders`, supplies the flows `Order Intake` (running) and `Order Dispatch` (stopped in error). Every stream the tests create is named "Harness ..." and is removed before and after the class.
 
 Seven more modules are registered before the tests, with the configuration of their consumers and producers. The dashboard reads the configuration by a scheduled job, which runs every two seconds in the harness, and the tests start once **Connection details** shows a link of the last module. Four modules are for the tests of connected flows. `bs-intake` feeds `bs-pricing` by the queue `orders.new`, and `bs-pricing` feeds `bs-billing` by the topic `orders.priced` and by the queue `orders.audit`, for which its configuration does not name the broker. Each writes the address of the same broker in its own way. `bs-elsewhere` consumes from a queue `orders.new` on another broker and from a queue, not a topic, named `orders.priced`.
 
@@ -51,6 +51,25 @@ Writes a stream to the store and chooses **Manage**, which must list it. Pressin
 This test is about the home dashboard ([`dashboard`](../dashboard/README.md)), not the designer. It writes a stream to the store and opens the dashboard. The **Business Streams** widget must list the stream, a filter text must leave it as the only row, and its "view" link must end in `visualisationTab/BUSINESS_STREAM:<name>`. The link is not followed.
 
 - **Tags:** `stream`, `mutating`
+
+#### `aStreamIsFoundByWhatIsInIt`
+
+This test is about the home dashboard ([`dashboard`](../dashboard/README.md)), not the designer. It writes two streams to the store: one with the flow `Price Orders`, and one with the flow `Load Invoices`, a message channel, an external system with an image of its own, and a text. The grid must have no **Found in** column while nothing is typed. Once the scheduled job has read the streams, each text typed in the search must find the right stream only, and **Found in** must say what the text is in: the name of the stream, its module or its flow, the queue, topic, directory and file name in the configuration of its flow, and the channel, system and text on the diagram. A file name must find the flow whose pattern takes it. Technical words of the stored JSON, the name of a server and a password must find nothing.
+
+- **Tags:** `stream`, `mutating`
+
+#### `aStreamIsFoundOnceItIsSavedAndNotOnceItIsDeleted`
+
+Draws a flow and a message channel in the designer and saves the stream with **Save as**. The search of the home dashboard must find the stream by the name of the channel. Once the stream is deleted from **Manage**, the same search must not find it.
+
+- **Tags:** `stream`, `mutating`
+
+#### `aUserFindsOnlyTheStreamsOfTheirModules`
+
+This test is about the home dashboard too. It writes two streams to the store, one with a flow of `bs-pricing` and one of `bs-billing`, and one with the flow of `bs-pricing` only. A user whose role has the module `bs-billing` must be listed the first and not the second. They must find it by the name of either flow, which are on the diagram, and by the topic their own module consumes from. They must not find it by the queue that only the configuration of `bs-pricing` names.
+
+- **Tags:** `stream`, `mutating`
+- **Persona:** `access-streams-billing`
 
 #### `theFlowsConnectedToAFlowAreAddedToTheDiagram`
 
@@ -167,5 +186,6 @@ Nothing else.
 - Adding a flow of a scheduler agent from the **General** palette.
 - Uploading an image for a new integrated system.
 - What the right-click menus of labels and shapes change, and the arrows a connection's menu offers.
+- Searching the streams as a business stream administrator who may not see every module, and a stream saved by another node of a cluster: `BusinessStreamAccessTest` and `BusinessStreamSearchServiceTest` cover them without a browser.
 - Connected flows by Pulsar topics, default brokers, files of subdirectories, and mistakes in the settings of the endpoint rules: the tests of `business/stream/link` and `ConnectionDetailsAdapterTest` cover them without a browser.
 - The Designer menu item: the tests open the route directly, and `expectations/access/views.yaml` does not list this view.

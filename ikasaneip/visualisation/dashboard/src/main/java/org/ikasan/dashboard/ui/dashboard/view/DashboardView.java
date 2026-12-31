@@ -10,6 +10,7 @@ import com.vaadin.flow.router.BeforeEnterObserver;
 import com.vaadin.flow.router.PreserveOnRefresh;
 import com.vaadin.flow.router.Route;
 import com.vaadin.flow.spring.annotation.UIScope;
+import org.ikasan.dashboard.business.stream.link.BusinessStreamSearchService;
 import org.ikasan.dashboard.ui.dashboard.component.*;
 import org.ikasan.dashboard.ui.layout.IkasanAppLayout;
 import org.ikasan.dashboard.ui.search.component.ChangePasswordDialog;
@@ -17,8 +18,6 @@ import org.ikasan.dashboard.ui.util.ComponentSecurityVisibility;
 import org.ikasan.dashboard.ui.util.DashboardContextNavigator;
 import org.ikasan.dashboard.ui.util.SecurityConstants;
 import org.ikasan.security.service.authentication.IkasanAuthentication;
-import org.ikasan.spec.metadata.model.BusinessStreamMetaData;
-import org.ikasan.spec.metadata.service.BusinessStreamMetaDataService;
 import org.ikasan.spec.metadata.service.ModuleMetaDataService;
 import org.ikasan.spec.module.client.DownloadLogFileService;
 import org.ikasan.spec.search.model.IkasanDocumentSearchResults;
@@ -42,7 +41,7 @@ import javax.annotation.security.PermitAll;
 public class DashboardView extends HorizontalLayout implements BeforeEnterObserver
 {
     @Autowired
-    private BusinessStreamMetaDataService<BusinessStreamMetaData> businessStreamMetaDataService;
+    private BusinessStreamSearchService businessStreamSearchService;
 
     @Autowired
     private ModuleMetaDataService moduleMetadataService;
@@ -85,7 +84,7 @@ public class DashboardView extends HorizontalLayout implements BeforeEnterObserv
         }
 
         if(!initialised) {
-            DashboardWidget businessStreams = new BusinessStreamWidget(this.businessStreamMetaDataService, this.moduleMetadataService);
+            DashboardWidget businessStreams = new BusinessStreamWidget(this.businessStreamSearchService, this.moduleMetadataService);
             businessStreams.setColspan(4);
             board.add(businessStreams);
 

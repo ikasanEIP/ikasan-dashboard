@@ -5,6 +5,7 @@ import com.microsoft.playwright.Page;
 import org.ikasan.testharness.support.Grid;
 import org.ikasan.testharness.support.Vaadin;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -110,15 +111,41 @@ public class HomePage
 
     public Grid businessStreams()
     {
-        Grid grid = new Grid(widget(BUSINESS_STREAMS).locator("vaadin-grid"));
+        Grid grid = new Grid(page.locator("#businessStreamSearchGrid"));
         grid.waitForLoaded();
         return grid;
     }
 
+    /** Type into the search of the business streams, which searches again when the text is there already. */
     public void filterBusinessStreams(String text)
     {
-        Vaadin.fillField(widget(BUSINESS_STREAMS).locator("vaadin-text-field"), text);
+        Locator field = page.locator("#businessStreamSearchField");
+        if (text.equals(field.locator("input").inputValue()))
+        {
+            Vaadin.fillField(field, "");
+            Vaadin.waitForVaadin(page);
+        }
+        Vaadin.fillField(field, text);
         Vaadin.waitForVaadin(page);
+    }
+
+    /** What the search of the business streams says about the text in it, which is hidden when the text is searched. */
+    public Locator businessStreamSearchMessage()
+    {
+        return page.locator("#businessStreamSearchField [slot='error-message']");
+    }
+
+    /**
+     * Search the business streams.
+     *
+     * @return the streams found, by name, each with the lines of the Found in column. That is null when the grid has no such column.
+     */
+    public Map<String, String> searchBusinessStreams(String text)
+    {
+        filterBusinessStreams(text);
+        Map<String, String> found = new LinkedHashMap<>();
+        businessStreams().rows().forEach(row -> found.put(row.get("Name"), row.get("Found in")));
+        return found;
     }
 
     // ------------------------------------------------------------------------------------------------- charts

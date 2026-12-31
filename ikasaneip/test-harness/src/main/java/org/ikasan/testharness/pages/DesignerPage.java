@@ -534,6 +534,19 @@ public class DesignerPage
         assertThat(page.locator(canvas + " svg").first()).isVisible();
     }
 
+    /** File > Manage: delete a saved stream, and close the dialog. */
+    public void deleteSaved(String name)
+    {
+        file("Manage");
+        Locator dialog = Vaadin.dialog(page, "Business Streams");
+        Grid streams = new Grid(dialog.locator("vaadin-grid").first());
+        streams.waitForText(name);
+        streams.inRow(name, "vaadin-icon[icon='vaadin:trash']").click();
+        Vaadin.confirm(page);
+        streams.waitForNoText(name);
+        Vaadin.closeDialog(page, dialog);
+    }
+
     /** File > Manage: download the JSON of a saved stream, and close the dialog. */
     public Path downloadStream(String name)
     {

@@ -1,10 +1,14 @@
 package org.ikasan.dashboard;
 
 import org.ikasan.dashboard.backup.schedule.SolrIndexBackupJobTest;
+import org.ikasan.dashboard.business.stream.link.BusinessStreamSearchServiceTest;
+import org.ikasan.dashboard.business.stream.link.BusinessStreamSearchStoreTest;
+import org.ikasan.dashboard.business.stream.link.DrawnStreamReaderTest;
 import org.ikasan.dashboard.business.stream.link.EndpointRulesTest;
 import org.ikasan.dashboard.business.stream.link.FlowLinkRefreshTest;
 import org.ikasan.dashboard.business.stream.link.FlowLinkServiceTest;
 import org.ikasan.dashboard.business.stream.link.FlowLinksTest;
+import org.ikasan.dashboard.business.stream.link.SearchedBusinessStreamMetaDataServiceTest;
 import org.ikasan.dashboard.business.stream.link.ServerLocationTest;
 import org.ikasan.dashboard.business.stream.link.SimplifiedFlowReaderTest;
 import org.ikasan.dashboard.cluster.config.LeaderElectionConfigurationTest;
@@ -35,6 +39,7 @@ import org.ikasan.dashboard.ui.search.component.SearchFilteringGridTest;
 import org.ikasan.dashboard.ui.search.view.SearchViewTest;
 import org.ikasan.dashboard.ui.visualisation.adapter.service.ConnectedFlowsCanvasAdapterTest;
 import org.ikasan.dashboard.ui.visualisation.adapter.service.ConnectionDetailsAdapterTest;
+import org.ikasan.dashboard.ui.visualisation.adapter.service.FoundInAdapterTest;
 import org.ikasan.dashboard.ui.visualisation.adapter.service.ModuleDraw2DAdapterTest;
 import org.ikasan.dashboard.ui.visualisation.component.ConnectionDetailsDialogTest;
 import org.ikasan.dashboard.ui.visualisation.component.FlowFilteringGridTest;
@@ -47,6 +52,7 @@ import org.ikasan.dashboard.ui.visualisation.scheduler.component.SchedulerJobLog
 import org.ikasan.dashboard.ui.visualisation.scheduler.service.CanvasJsonToContextTemplateAdapterTest;
 import org.ikasan.dashboard.ui.visualisation.scheduler.service.ContextDraw2DAdapterTest;
 import org.ikasan.dashboard.ui.visualisation.scheduler.service.LogStreamerTest;
+import org.ikasan.dashboard.ui.visualisation.util.BusinessStreamAccessTest;
 import org.ikasan.dashboard.ui.visualisation.view.BusinessStreamViewTest;
 import org.ikasan.dashboard.ui.visualisation.view.ModuleVisualisationViewTest;
 import org.junit.runner.RunWith;
@@ -63,6 +69,11 @@ import org.springframework.test.context.DynamicPropertySource;
     LeaderElectionHealthIndicatorTest.class,
     ServerLocationTest.class,
     SimplifiedFlowReaderTest.class,
+    BusinessStreamSearchServiceTest.class,
+    DrawnStreamReaderTest.class,
+    SearchedBusinessStreamMetaDataServiceTest.class,
+    FoundInAdapterTest.class,
+    BusinessStreamAccessTest.class,
     EndpointRulesTest.class,
     FlowLinksTest.class,
     FlowLinkRefreshTest.class,
@@ -98,6 +109,7 @@ import org.springframework.test.context.DynamicPropertySource;
     ModuleMetaDataDaoImplTest.class,
     IkasanFlowLayoutManagerTest.class,
     BusinessStreamViewTest.class,
+    BusinessStreamSearchStoreTest.class,
     HospitalViewTest.class,
     SearchResultTest.class,
     EventLifeIdDeepLinkViewTest.class,

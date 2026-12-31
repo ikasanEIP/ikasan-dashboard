@@ -19,6 +19,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Finds the flows connected to a flow by the queues, topics, file locations and other endpoints in the configuration of
@@ -41,9 +43,18 @@ public class FlowLinkService
     private final EndpointRules endpointRules;
     private final SimplifiedFlowReader reader;
 
-    /** The flows of all integration modules, or null until they are read for the first time. */
-    private volatile List<SimplifiedFlow> flows;
+    /** Null until the flows are read for the first time. */
+    private volatile Flows flows;
     private Set<SharedConfiguration> reportedSharedConfigurations = Set.of();
+
+    /**
+     * The flows of all modules.
+     *
+     * @param linked those of the integration modules, which are linked.
+     * @param byName all of them by their qualified name, with those of the scheduler agents, whose endpoints are not read.
+     *               Two modules can have a flow of the same qualified name, as the names can have dots in them.
+     */
+    private record Flows(List<SimplifiedFlow> linked, Map<String, List<SimplifiedFlow>> byName) {}
 
     /** A configuration id that two modules use. */
     private record SharedConfiguration(String configurationId, String module, String otherModule) {}
@@ -69,7 +80,7 @@ public class FlowLinkService
     public Optional<ConnectedFlows> findConnectedFlows(String qualifiedFlowName, Predicate<String> accessibleModule)
     {
         // linked for each user, as a link can name a broker that only the configuration of another module gives
-        List<SimplifiedFlow> accessibleFlows = flows().stream()
+        List<SimplifiedFlow> accessibleFlows = flows().linked().stream()
             .filter(flow -> accessibleModule.test(flow.moduleName()))
             .toList();
 
@@ -79,10 +90,19 @@ public class FlowLinkService
             .map(flow -> new FlowLinks(accessibleFlows).connectedTo(flow));
     }
 
-    /** The flows as last read. They are read here when that has not been done, or has failed every time. */
-    private List<SimplifiedFlow> flows()
+    /**
+     * The flows of all modules by their qualified name, as last read. They are for all users: who asks has to leave out
+     * those of the modules the user may not see.
+     */
+    Map<String, List<SimplifiedFlow>> flowsByName()
     {
-        List<SimplifiedFlow> current = this.flows;
+        return flows().byName();
+    }
+
+    /** The flows as last read. They are read here when that has not been done, or has failed every time. */
+    private Flows flows()
+    {
+        Flows current = this.flows;
         if(current != null) {
             return current;
         }
@@ -102,9 +122,9 @@ public class FlowLinkService
     {
         long start = System.nanoTime();
         try {
-            List<ModuleMetaData> modules = this.moduleMetaDataService.findAll().stream()
-                .filter(module -> module.getType() == null || module.getType() == ModuleType.INTEGRATION_MODULE)
-                .toList();
+            Map<Boolean, List<ModuleMetaData>> allModules = this.moduleMetaDataService.findAll().stream()
+                .collect(Collectors.partitioningBy(module -> module.getType() == null || module.getType() == ModuleType.INTEGRATION_MODULE));
+            List<ModuleMetaData> modules = allModules.get(true);
             warnOfSharedConfigurations(modules);
 
             List<SimplifiedFlow> read = new ArrayList<>();
@@ -116,7 +136,8 @@ public class FlowLinkService
 
             logger.atLevel(this.flows == null ? Level.INFO : Level.DEBUG).log("Read the endpoints of [{}] flows of [{}] modules in [{}] ms",
                 read.size(), modules.size(), (System.nanoTime() - start) / 1_000_000);
-            this.flows = List.copyOf(read);
+            this.flows = new Flows(List.copyOf(read), Stream.concat(read.stream(), allModules.get(false).stream().flatMap(SimplifiedFlowReader::named))
+                .collect(Collectors.groupingBy(SimplifiedFlow::qualifiedName)));
         }
         catch (RuntimeException e) {
             logger.error("Could not read the configuration of the modules to link their flows. {}", this.flows == null

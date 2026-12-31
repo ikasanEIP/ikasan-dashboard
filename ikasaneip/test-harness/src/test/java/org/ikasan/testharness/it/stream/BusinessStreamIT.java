@@ -36,6 +36,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
@@ -60,6 +61,7 @@ class BusinessStreamIT
     private static final String INTAKE = "Order Intake";
     private static final String DISPATCH = "Order Dispatch";
     private static final String PRICING = "bs-pricing";
+    private static final String FOUND = "Harness Found ";
     private static final String RUNNING = "#05E36C";
     private static final String STOPPED_IN_ERROR = "#FF0000";
 
@@ -228,13 +230,92 @@ class BusinessStreamIT
         home.open();
         Grid grid = home.businessStreams();
         grid.waitForText(name);
-        home.filterBusinessStreams("Listed");
-        grid.waitForText(name);
+        long deadline = System.nanoTime() + WAIT.toNanos();
+        while (!home.searchBusinessStreams("Listed").containsKey(name) && System.nanoTime() < deadline)
+        {
+            sleep();
+        }
         assertThat(grid.rows()).extracting(r -> r.get("Name")).containsExactly(name);
         String href = home.widget(HomePage.BUSINESS_STREAMS).locator("a").filter(new Locator.FilterOptions().setHasText("view"))
             .first().getAttribute("href");
         assertThat(java.net.URLDecoder.decode(href, java.nio.charset.StandardCharsets.UTF_8))
             .as("the stream's view link").endsWith("visualisationTab/BUSINESS_STREAM:" + name);
+    }
+
+    /**
+     * One search box on the home dashboard finds a stream by what is drawn, and by what the configuration of its flows says,
+     * which need not be drawn. The grid says in what the text was found.
+     */
+    @Test
+    void aStreamIsFoundByWhatIsInIt(HomePage home, HarnessSession session)
+    {
+        removeStreams(session, FOUND);
+        seedStream(session, "Harness Found Orders", "Prices orders", List.of(flowIcon(PRICING, "Price Orders")));
+        seedStream(session, "Harness Found Files", "Loads invoices", List.of(flowIcon("bs-import", "Load Invoices"),
+            icon("MESSAGE_CHANNEL:Night Ledger:" + UUID.randomUUID(), "frontend/images/message-channel.png"),
+            icon("INTEGRATED_SYSTEM:NOT_APPLICABLE:" + UUID.randomUUID(), "VAADIN/dynamic/resource/0/1/Big%20Vault.png"),
+            Map.of("type", "draw2d.shape.basic.Label", "id", UUID.randomUUID().toString(), "text", "Month end closing")));
+        home.open();
+        assertThat(home.businessStreams().headerTexts()).doesNotContain("Found in");
+
+        // written to the store behind the dashboard's back, so they are found once it has read the streams again
+        awaitFound(home, "harness found", Map.of("Harness Found Orders", "Stream Harness Found Orders", "Harness Found Files",
+            "Stream Harness Found Files"));
+        assertFound(home, "price orders", Map.of("Harness Found Orders", "Flow bs-pricing.Price Orders"));
+        assertFound(home, "BS-IMPORT", Map.of("Harness Found Files", "Module bs-import"));
+        assertFound(home, "orders.new", Map.of("Harness Found Orders", "Queue orders.new"));
+        assertFound(home, "orders.priced", Map.of("Harness Found Orders", "Topic orders.priced"));
+        assertFound(home, "/outbound/", Map.of("Harness Found Files", "Directory /outbound/orders"));
+        assertFound(home, "invoice_2026.csv", Map.of("Harness Found Files", "File invoice.*\\.csv"));
+        assertFound(home, "ledger", Map.of("Harness Found Files", "Channel Night Ledger"));
+        assertFound(home, "big vault", Map.of("Harness Found Files", "System Big Vault"));
+        assertFound(home, "month end", Map.of("Harness Found Files", "Text Month end closing"));
+
+        // what is in the stored JSON or the configuration, and is no name
+        for (String text : List.of("draw2d", "NOT_APPLICABLE", "message-channel", "broker-a", "a-secret"))
+        {
+            assertFound(home, text, Map.of());
+        }
+    }
+
+    /** A stream saved in the designer is found by what was drawn, and not any more once it is deleted there. */
+    @Test
+    void aStreamIsFoundOnceItIsSavedAndNotOnceItIsDeleted(DesignerPage designer, HomePage home)
+    {
+        String name = "Harness Found Saved";
+        designer.open();
+        designer.addFlow(MODULE, INTAKE);
+        designer.addMessageChannel("Evening Post");
+        designer.saveAs(name, "Saved in the designer");
+        Vaadin.expectNotification(designer.page(), "Business stream saved");
+
+        home.open();
+        assertFound(home, "evening post", Map.of(name, "Channel Evening Post"));
+
+        designer.open();
+        designer.deleteSaved(name);
+        home.open();
+        assertFound(home, "evening post", Map.of());
+    }
+
+    /**
+     * The user's role has the module bs-billing. They are listed the streams with a flow of it, and find those by all that is
+     * drawn, but by the configuration of the flows of bs-billing only.
+     */
+    @Test
+    @org.ikasan.testharness.junit.LoginAs("access-streams-billing")
+    void aUserFindsOnlyTheStreamsOfTheirModules(HomePage home, HarnessSession session)
+    {
+        removeStreams(session, FOUND);
+        seedStream(session, "Harness Found Shared", "Of two modules", List.of(flowIcon(PRICING, "Price Orders"), flowIcon("bs-billing", "Bill Orders")));
+        seedStream(session, "Harness Found Other", "Of another module", List.of(flowIcon(PRICING, "Price Orders")));
+        home.open();
+
+        awaitFound(home, "harness found", Map.of("Harness Found Shared", "Stream Harness Found Shared"));
+        assertFound(home, "price orders", Map.of("Harness Found Shared", "Flow bs-pricing.Price Orders"));
+        assertFound(home, "orders.priced", Map.of("Harness Found Shared", "Topic orders.priced"));
+        assertFound(home, "orders.new", Map.of());
+        assertThat(home.searchBusinessStreams("")).containsKey("Harness Found Shared").doesNotContainKey("Harness Found Other");
     }
 
     /**
@@ -888,6 +969,39 @@ class BusinessStreamIT
         throw new AssertionError("Flow frames " + frames + " are not " + colours + " after " + WAIT);
     }
 
+    /** Search until the streams are found, for those written to the store: the dashboard reads it by a scheduled job. */
+    private static void awaitFound(HomePage home, String text, Map<String, String> expected)
+    {
+        long deadline = System.nanoTime() + WAIT.toNanos();
+        while (!foundHarnessStreams(home, text).equals(expected) && System.nanoTime() < deadline)
+        {
+            sleep();
+        }
+        assertFound(home, text, expected);
+    }
+
+    private static void assertFound(HomePage home, String text, Map<String, String> expected)
+    {
+        assertThat(foundHarnessStreams(home, text)).as("found by [" + text + "]").isEqualTo(expected);
+    }
+
+    /** The other tests have streams with the same flows. */
+    private static Map<String, String> foundHarnessStreams(HomePage home, String text)
+    {
+        return home.searchBusinessStreams(text).entrySet().stream().filter(found -> found.getKey().startsWith(FOUND))
+            .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+    }
+
+    private static Map<String, Object> flowIcon(String moduleName, String flow)
+    {
+        return icon("FLOW:" + moduleName + "." + flow + ":" + UUID.randomUUID(), "frontend/images/flow.png");
+    }
+
+    private static Map<String, Object> icon(String id, String path)
+    {
+        return Map.of("type", "draw2d.shape.basic.Image", "id", id, "path", path, "x", 200, "y", 200, "width", 95, "height", 63);
+    }
+
     /** An Ikasan flow on a diagram: its image, with one port. */
     private static Map<String, Object> flowImage(String id, int x, String port, String locator)
     {
@@ -930,10 +1044,15 @@ class BusinessStreamIT
 
     private static void removeHarnessStreams(HarnessSession session)
     {
+        removeStreams(session, "Harness ");
+    }
+
+    private static void removeStreams(HarnessSession session, String beginningOfTheirNames)
+    {
         try (Seeder seeder = Seeder.create(session.config()))
         {
             List<String> ids = seeder.dump(List.of("businessStreamMetaData")).stream()
-                .filter(d -> String.valueOf(d.get("moduleName")).startsWith("Harness "))
+                .filter(d -> String.valueOf(d.get("moduleName")).startsWith(beginningOfTheirNames))
                 .map(d -> String.valueOf(d.get("id"))).toList();
             if (!ids.isEmpty())
             {

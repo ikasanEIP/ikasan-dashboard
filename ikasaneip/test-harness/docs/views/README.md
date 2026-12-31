@@ -4,7 +4,7 @@
 
 One README for each view of the dashboard, and for each area that is not a view. Each describes the functional tests of the harness for it: what every test does and what must be true afterwards.
 
-- **Counts.** The harness has 202 test methods. 12 of them are data-driven: one method run once for each scenario of a YAML file. The "Scenarios" column counts those: 87 in all.
+- **Counts.** The harness has 206 test methods. 12 of them are data-driven: one method run once for each scenario of a YAML file. The "Scenarios" column counts those: 87 in all.
 - **Two tests appear under several views.** `AdminGridsIT.grid` and `AdminNavigationIT.menuItemOpensView` each have one scenario per administration view, so each is listed under every view it has a scenario for. Every other test is described in exactly one README.
 - **"No tests"** means no test is about that view. Its README says which tests of other views pass through it, if any.
 - **Keeping these true.** They are written by hand. When a test is added, changed or removed, update the README of its view, and the counts here. A new view of the dashboard gets a folder and a row. The steps are in [`skills/document-the-tests`](../../../../skills/document-the-tests/SKILL.md), and `mvn -q exec:java -Dexec.args="audit"` (run in `test-harness`) lists what is out of date.
@@ -14,11 +14,11 @@ One README for each view of the dashboard, and for each area that is not a view.
 | View | Route | What it is | Tests | Scenarios |
 |---|---|---|---|---|
 | [Login](login/README.md) | `/login` | The login page, with the language choice. | 4 | 5 |
-| [Home dashboard](dashboard/README.md) | `/` (empty route) | The home dashboard: flow states, modules, business streams and the exclusion and error charts. | 6 |  |
+| [Home dashboard](dashboard/README.md) | `/` (empty route) | The home dashboard: flow states, modules, business streams and the exclusion and error charts. | 7 |  |
 | [Search](Search/README.md) | `/Search` | Event search: wiretaps, errors, exclusions and replay events, their dialogs, exports, and the exclusion and replay actions. | 22 | 13 |
 | [Event life id](eventLifeId/README.md) | `/eventLifeId/<id>` | Deep link to everything recorded for one event life id. | 1 | 2 |
 | [Exclusion](exclusion/README.md) | `/exclusion/<id>` | Deep link to one exclusion. | 5 |  |
-| [Business stream designer](designer/README.md) | `/designer` | The business stream designer, and the business stream view. | 22 |  |
+| [Business stream designer](designer/README.md) | `/designer` | The business stream designer, and the business stream view. | 25 |  |
 | [Visualisation](visualisation/README.md) | `/visualisation` | The module graph. It has no menu item. | 1 |  |
 | [Visualisation deep link](visualisationTab/README.md) | `/visualisationTab/<type>:<name>` | Deep link to the graph of one module or business stream. | **no tests** |  |
 | [Map](map/README.md) | `/map` | A map drawn in the browser. It has no menu item. | **no tests** |  |
