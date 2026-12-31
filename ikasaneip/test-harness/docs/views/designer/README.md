@@ -12,7 +12,7 @@ The designer is a canvas for drawing a business stream: the flows of modules, me
 
 ## Tests
 
-25 test methods.
+26 test methods.
 
 ### `stream/BusinessStreamIT`
 
@@ -54,7 +54,13 @@ This test is about the home dashboard ([`dashboard`](../dashboard/README.md)), n
 
 #### `aStreamIsFoundByWhatIsInIt`
 
-This test is about the home dashboard ([`dashboard`](../dashboard/README.md)), not the designer. It writes two streams to the store: one with the flow `Price Orders`, and one with the flow `Load Invoices`, a message channel, an external system with an image of its own, and a text. The grid must have no **Found in** column while nothing is typed. Once the scheduled job has read the streams, each text typed in the search must find the right stream only, and **Found in** must say what the text is in: the name of the stream, its module or its flow, the queue, topic, directory and file name in the configuration of its flow, and the channel, system and text on the diagram. A file name must find the flow whose pattern takes it. Technical words of the stored JSON, the name of a server and a password must find nothing.
+This test is about the home dashboard ([`dashboard`](../dashboard/README.md)), not the designer. It writes two streams to the store: one with the flow `Price Orders`, and one with the flow `Load Invoices`, a message channel, an external system with an image of its own, and two texts. The grid must have no **Found in** column while nothing is typed. Once the scheduled job has read the streams, each text typed in the search must find the right stream only, and **Found in** must say what the text is in: the name of the stream, its module or its flow, the queue, topic, directory and file name in the configuration of its flow, and the channel, system and text on the diagram. A file name must find the flow whose pattern takes it, and a text of two letters must be searched like a longer one. Technical words of the stored JSON, the name of a server and a password must find nothing.
+
+- **Tags:** `stream`, `mutating`
+
+#### `eachTypeInWhichATextIsFoundHasALine`
+
+This test is about the home dashboard too. It writes a stream to the store with four flows that have "Orders" in their names, and with two texts. The search for "orders" must show five lines in **Found in**: a flow, a directory, a queue, a topic and a text, with how many more flows, queues and texts there are. The text that begins with "Orders" must be the one named, though the other is before it in the alphabet. The search for the name of a queue must show that queue only.
 
 - **Tags:** `stream`, `mutating`
 

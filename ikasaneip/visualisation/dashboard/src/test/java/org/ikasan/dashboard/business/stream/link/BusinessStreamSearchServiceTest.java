@@ -122,6 +122,53 @@ public class BusinessStreamSearchServiceTest
         assertTrue(find("a-secret").isEmpty(), "a password");
     }
 
+    /** By name alone, "Load Orders" would be before "Orders", and "archive.orders" before "orders". */
+    @Test
+    public void whatIsOfOneTypeIsTogetherWithTheNameMostLikeTheTextFirst()
+    {
+        configured.put("archive", store.configuration("archive", jms("tcp://b:1", "dynamicQueues/archive.orders")));
+        configured.put("late", store.configuration("late", jms("tcp://b:1", "dynamicQueues/orders.late")));
+        configured.put("queue", store.configuration("queue", jms("tcp://b:1", "dynamicQueues/Orders")));
+        configured.put("topic", store.configuration("topic", jms("tcp://b:1", "dynamicTopics/all.orders")));
+        given(module("orders-desk", "h", flow("Load Orders", null, "archive", "late"), flow("Orders", null, "queue"),
+            flow("Orders Late", null, "topic")));
+        given("My orders", flowIcon("orders-desk.Load Orders"), flowIcon("orders-desk.Orders"), flowIcon("orders-desk.Orders Late"),
+            text("Late orders"), text("Orders of today"));
+
+        assertEquals(found("My orders", FoundIn.of(Kind.STREAM, "My orders"), FoundIn.of(Kind.MODULE, "orders-desk"),
+            FoundIn.of(Kind.FLOW, "orders-desk.Orders"), FoundIn.of(Kind.FLOW, "orders-desk.Orders Late"), FoundIn.of(Kind.FLOW, "orders-desk.Load Orders"),
+            FoundIn.place(EndpointType.QUEUE, "Orders"), FoundIn.place(EndpointType.QUEUE, "orders.late"), FoundIn.place(EndpointType.QUEUE, "archive.orders"),
+            FoundIn.place(EndpointType.TOPIC, "all.orders"),
+            FoundIn.of(Kind.TEXT, "Orders of today"), FoundIn.of(Kind.TEXT, "Late orders")), find("orders"));
+        assertEquals(List.of(FoundIn.of(Kind.FLOW, "orders-desk.Orders Late")), find("desk.orders l").getFirst().foundIn(),
+            "from the name of the module into that of the flow");
+    }
+
+    /** The name of a flow counts without its module, also when the module does not have the text in it. */
+    @Test
+    public void aFlowOfTheNameSearchedIsBeforeOneWithALongerName()
+    {
+        given(module("desk", "h", flow("Also Intake", null), flow("Intake", null), flow("Intake Late", null)));
+        given("Sales", flowIcon("desk.Also Intake"), flowIcon("desk.Intake"), flowIcon("desk.Intake Late"));
+
+        assertEquals(found("Sales", FoundIn.of(Kind.FLOW, "desk.Intake"), FoundIn.of(Kind.FLOW, "desk.Intake Late"),
+            FoundIn.of(Kind.FLOW, "desk.Also Intake")), find("intake"));
+    }
+
+    @Test
+    public void aPatternThatTakesTheFileIsBeforeALongerName()
+    {
+        Map<String, Object> written = new HashMap<>();
+        written.put("filename", "/data/out/old_prices_20261230.csv");
+        written.put("tempFilename", null);
+        configured.put("prices-out", store.configuration("prices-out", written));
+        given(module("billing", "h", flow("Load Prices", "prices-in", "prices-out")));
+        given("Prices", flowIcon("billing.Load Prices"));
+
+        assertEquals(found("Prices", FoundIn.of(Kind.FILE, "prices_\\d{8}\\.csv"), FoundIn.of(Kind.FILE, "old_prices_20261230.csv")),
+            find("prices_20261230.csv"));
+    }
+
     /** Whatever is typed is a name that such a pattern takes. */
     @Test
     public void aFlowThatTakesEveryFileIsNotFoundByEachName()
@@ -165,7 +212,7 @@ public class BusinessStreamSearchServiceTest
     {
         given("Sales", flowIcon("orders.Intake"), channel("orders.new"), system("frontend/images/computer.png"));
 
-        List.of("draw2d", "image", "NOT_APPLICABLE", "MESSAGE_CHANNEL", "computer", "png", "frontend", "rgba", "width").forEach(text ->
+        List.of("draw2d", "image", "NOT_APPLICABLE", "MESSAGE_CHANNEL", "computer", "png", "frontend", "rgba", "width", "95").forEach(text ->
             assertTrue(find(text).isEmpty(), text));
     }
 
@@ -206,7 +253,7 @@ public class BusinessStreamSearchServiceTest
 
         assertTrue(find("", modules("orders")).isEmpty());
         assertEquals(List.of("Island"), names(find("", modules("orders.uk"))));
-        assertEquals(List.of(FoundIn.of(Kind.MODULE, "orders.uk")), find(".uk").getFirst().foundIn());
+        assertEquals(List.of(FoundIn.of(Kind.MODULE, "orders.uk")), find("uk").getFirst().foundIn());
     }
 
     @Test
@@ -231,21 +278,23 @@ public class BusinessStreamSearchServiceTest
     }
 
     @Test
-    public void aTextOfOneOrTwoCharactersIsNotSearched()
+    public void aTextOfOneCharacterIsNotSearched()
     {
         given("Sales", flowIcon("orders.Intake"), channel("UK east"));
-        given("Prices", flowIcon("billing.Load Prices"));
+        given("FX", flowIcon("billing.Load Prices"), text("\u6CE8\u6587"));
 
-        // the last has two characters, though Java counts three
-        for(String text : new String[]{"U", "UK", " uk ", "x\uD842\uDFB7"}) {
+        // the last is one character, though Java counts two
+        for(String text : new String[]{"U", " k ", "\uD842\uDFB7"}) {
             assertFalse(BusinessStreamSearchService.isSearched(text), text);
             assertEquals(List.of(new FoundStream("Sales", "About Sales", List.of())), find(text, modules("orders")), text);
         }
-        for(String text : List.of("UK ea", "uk e", "eas", "k e")) {
+        for(String text : List.of("UK", " uk ", "k e", "uk ea")) {
             assertTrue(BusinessStreamSearchService.isSearched(text), text);
             assertEquals(found("Sales", FoundIn.of(Kind.CHANNEL, "UK east")), find(text), text);
         }
-        assertTrue(find("ukx", modules("orders")).isEmpty());
+        assertEquals(found("FX", FoundIn.of(Kind.STREAM, "FX")), find("fx"));
+        assertEquals(found("FX", FoundIn.of(Kind.TEXT, "\u6CE8\u6587")), find("\u6CE8\u6587"), "a Japanese word");
+        assertTrue(find("ux", modules("orders")).isEmpty());
     }
 
     /** What another dashboard has just saved is in the store, and not in the memory of this one. */
@@ -255,7 +304,7 @@ public class BusinessStreamSearchServiceTest
         BusinessStreamMetaData first = TestStreams.stream(store, "First");
         Mockito.when(stored.find(null, 10, 5)).thenReturn(new BusinessStreamMetadataSearchResults(List.of(first), 11, 0));
 
-        for(String text : new String[]{null, "", "  ", "or"}) {
+        for(String text : new String[]{null, "", "  ", "o"}) {
             assertEquals(new FoundStreams(List.of(new FoundStream("First", "About First", List.of())), 11), service.find(text, ALL, 10, 5));
         }
         Mockito.verify(stored, Mockito.never()).findAll(Mockito.anyInt(), Mockito.anyInt());

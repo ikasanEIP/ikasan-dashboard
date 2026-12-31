@@ -151,9 +151,9 @@ class HomeDashboardIT
         }
     }
 
-    /** One or two characters are in nearly every stream: they are not searched, and the user is told how many it takes. */
+    /** One character is in nearly every stream: it is not searched, and the user is told how many it takes. */
     @Test
-    void aTextOfOneOrTwoCharactersIsNotSearched(HomePage home, HarnessSession session)
+    void aTextOfOneCharacterIsNotSearched(HomePage home, HarnessSession session)
     {
         load(session, List.of(orderToCash()));
         try
@@ -165,14 +165,14 @@ class HomeDashboardIT
             assertThat(home.businessStreamSearchMessage()).isHidden();
 
             // in no stream, so a search for it would find nothing
-            for (String text : List.of("z", "zq", " zq "))
+            for (String text : List.of("z", " z "))
             {
                 home.filterBusinessStreams(text);
-                assertThat(home.businessStreamSearchMessage()).hasText("Type at least 3 characters to search");
+                assertThat(home.businessStreamSearchMessage()).hasText("Type at least 2 characters to search");
                 assertThat(home.businessStreams().rows()).as("listed with [" + text + "]").isEqualTo(all);
             }
 
-            home.filterBusinessStreams("zqx");
+            home.filterBusinessStreams("zq");
             grid.waitForNoText("Order to Cash");
             assertThat(home.businessStreamSearchMessage()).isHidden();
             assertThat(grid.headerTexts()).contains("Found in");

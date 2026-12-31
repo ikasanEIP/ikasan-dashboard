@@ -16,7 +16,9 @@ What the dashboard does for its users, and where each part lives. Each screen ha
 
 ### Finding a business stream
 
-The search box of **Business Streams** on the home dashboard finds the streams that have the typed text in them: any part of a name, in upper or lower case. The text needs at least three characters. The column **Found in** says what it is in. All the streams the user may see are listed when the box is empty, and also with one or two characters, when a message says that it takes three.
+The search box of **Business Streams** on the home dashboard finds the streams that have the typed text in them: any part of a name, in upper or lower case. The text needs at least two characters, so that names such as `FX` or `MQ` are found. All the streams the user may see are listed when the box is empty, and also with one character, when a message says that it takes two.
+
+The column **Found in** says what the text is in. It has a line for each type in the table below, so that many flows do not hide a queue. The line names one, and `(+2)` after it says that there are two more. The one named is the name that is the text itself, or else one that begins with the text, or else the first in the alphabet. A pattern that takes the text as the name of a file, queue or topic counts like a name that begins with it.
 
 | Found in | What is searched | Who finds a stream by it |
 |---|---|---|

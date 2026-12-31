@@ -13,7 +13,6 @@ import org.springframework.stereotype.Service;
 
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -35,8 +34,8 @@ public class BusinessStreamSearchService
 {
     private static final Logger logger = LoggerFactory.getLogger(BusinessStreamSearchService.class);
 
-    /** The fewest characters that are searched: one or two are in nearly every stream. */
-    public static final int SHORTEST_TEXT = 3;
+    /** The fewest characters that are searched. Names such as FX and MQ have two, and one is in nearly every stream. */
+    public static final int SHORTEST_TEXT = 2;
 
     /** How many streams are in memory with all of their JSON at a time. */
     static final int STREAMS_AT_A_TIME = 25;
@@ -46,6 +45,8 @@ public class BusinessStreamSearchService
 
     private static final Comparator<DrawnStream> BY_NAME = Comparator.comparing(DrawnStream::name, String.CASE_INSENSITIVE_ORDER)
         .thenComparing(DrawnStream::name);
+    private static final Comparator<FoundIn> BY_KIND_AND_TYPE = Comparator.comparing(FoundIn::kind)
+        .thenComparing(found -> found.type() == null ? "" : found.type().label());
 
     private final BusinessStreamMetaDataService<BusinessStreamMetaData> stored;
     private final FlowLinkService flowLinkService;
@@ -123,21 +124,26 @@ public class BusinessStreamSearchService
     /**
      * What is drawn is searched for everyone who is listed the stream, and the configuration of a flow only for those who
      * may see its module.
+     *
+     * @return what the text is in: what is of one kind and type together, and of these the name that is most like the text first.
      */
     private static List<FoundIn> foundIn(String text, DrawnStream stream, Map<String, List<SimplifiedFlow>> flows, List<SimplifiedFlow> visibleFlows)
     {
-        Set<FoundIn> found = new LinkedHashSet<>();
+        Map<FoundIn, Likeness> found = new HashMap<>();
         if(contains(stream.name(), text)) {
-            found.add(FoundIn.of(Kind.STREAM, stream.name()));
+            add(found, FoundIn.of(Kind.STREAM, stream.name()), stream.name(), text);
         }
         stream.flows().forEach(flow -> {
             String module = moduleOf(flow, flows.getOrDefault(flow, List.of()));
             boolean inModule = contains(module, text);
             if(inModule) {
-                found.add(FoundIn.of(Kind.MODULE, module));
+                add(found, FoundIn.of(Kind.MODULE, module), module, text);
             }
-            if(contains(inModule ? flow.substring(module.length()) : flow, text)) {
-                found.add(FoundIn.of(Kind.FLOW, flow));
+            String withoutModule = module.isEmpty() ? flow : flow.substring(module.length() + 1);
+            // the text can also begin in the name of the module and end in that of the flow
+            String searched = inModule || contains(withoutModule, text) ? withoutModule : flow;
+            if(contains(searched, text)) {
+                add(found, FoundIn.of(Kind.FLOW, flow), searched, text);
             }
         });
 
@@ -145,21 +151,49 @@ public class BusinessStreamSearchService
         uses.forEach(use -> {
             Endpoint endpoint = use.endpoint();
             if(use.namePattern() ? isTakenBy(endpoint.name(), text) : contains(endpoint.name(), text)) {
-                found.add(FoundIn.place(endpoint.type(), endpoint.name()));
+                add(found, FoundIn.place(endpoint.type(), endpoint.name()), endpoint.name(), text);
             }
             if(use.fileName() != null && contains(use.fileName(), text)) {
-                found.add(FoundIn.of(Kind.FILE, use.fileName()));
+                add(found, FoundIn.of(Kind.FILE, use.fileName()), use.fileName(), text);
             }
             if(use.filePattern() != null && isTakenBy(use.filePattern(), text)) {
-                found.add(FoundIn.of(Kind.FILE, use.filePattern()));
+                add(found, FoundIn.of(Kind.FILE, use.filePattern()), use.filePattern(), text);
             }
         });
-        stream.channels().stream().filter(channel -> contains(channel, text)).forEach(channel -> found.add(drawnPlace(channel, uses)));
+        stream.channels().stream().filter(channel -> contains(channel, text))
+            .forEach(channel -> add(found, drawnPlace(channel, uses), channel, text));
 
-        stream.systems().stream().filter(system -> contains(system, text)).forEach(system -> found.add(FoundIn.of(Kind.SYSTEM, system)));
-        stream.texts().stream().filter(drawn -> contains(drawn, text)).forEach(drawn -> found.add(FoundIn.of(Kind.TEXT, drawn)));
+        stream.systems().stream().filter(system -> contains(system, text))
+            .forEach(system -> add(found, FoundIn.of(Kind.SYSTEM, system), system, text));
+        stream.texts().stream().filter(drawn -> contains(drawn, text))
+            .forEach(drawn -> add(found, FoundIn.of(Kind.TEXT, drawn), drawn, text));
 
-        return found.stream().sorted(Comparator.comparing(FoundIn::kind).thenComparing(FoundIn::name)).toList();
+        return found.entrySet().stream()
+            .sorted(Map.Entry.<FoundIn, Likeness>comparingByKey(BY_KIND_AND_TYPE).thenComparing(Map.Entry.comparingByValue())
+                .thenComparing(entry -> entry.getKey().name()))
+            .map(Map.Entry::getKey).toList();
+    }
+
+    private static void add(Map<FoundIn, Likeness> found, FoundIn foundIn, String name, String text)
+    {
+        found.putIfAbsent(foundIn, Likeness.of(name, text));
+    }
+
+    /** How much a name in which a text was found is like the text. */
+    private enum Likeness
+    {
+        SAME,
+        /** The name begins with the text, or is a pattern that takes it. */
+        BEGINNING,
+        PART;
+
+        private static Likeness of(String name, String text)
+        {
+            if(name.equalsIgnoreCase(text)) {
+                return SAME;
+            }
+            return name.regionMatches(true, 0, text, 0, text.length()) || !contains(name, text) ? BEGINNING : PART;
+        }
     }
 
     /** A place on the drawing is the one of that name that a flow of the stream uses, unless it could be one of several types. */

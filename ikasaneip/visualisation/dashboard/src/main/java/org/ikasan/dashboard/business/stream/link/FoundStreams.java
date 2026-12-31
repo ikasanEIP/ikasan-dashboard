@@ -15,7 +15,8 @@ public record FoundStreams(List<FoundStream> streams, long total)
      *
      * @param name its name.
      * @param description its description.
-     * @param foundIn what the text is in, or empty when the user did not search for one.
+     * @param foundIn what the text is in, or empty when the user did not search for one. What is of one kind and type is
+     *                together, with the name that is most like the text first.
      */
     public record FoundStream(String name, String description, List<FoundIn> foundIn) {}
 }
