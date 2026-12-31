@@ -8,10 +8,9 @@ import com.vaadin.flow.data.provider.ConfigurableFilterDataProvider;
 import com.vaadin.flow.data.provider.DataProvider;
 import com.vaadin.flow.i18n.I18NProvider;
 import com.vaadin.flow.server.VaadinService;
-import org.ikasan.dashboard.security.SecurityUtils;
 import org.ikasan.dashboard.ui.general.component.NotificationHelper;
-import org.ikasan.dashboard.ui.util.SecurityConstants;
 import org.ikasan.dashboard.ui.visualisation.component.filter.BusinessStreamSearchFilter;
+import org.ikasan.dashboard.ui.visualisation.util.BusinessStreamAccess;
 import org.ikasan.security.service.authentication.IkasanAuthentication;
 import org.ikasan.spec.metadata.BusinessStreamMetadataSearchResults;
 import org.ikasan.spec.metadata.ModuleMetadataSearchResults;
@@ -19,7 +18,6 @@ import org.ikasan.spec.metadata.model.BusinessStreamMetaData;
 import org.ikasan.spec.metadata.model.ModuleMetaData;
 import org.ikasan.spec.metadata.service.BusinessStreamMetaDataService;
 import org.ikasan.spec.metadata.service.ModuleMetaDataService;
-import org.ikasan.spec.module.ModuleType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -164,22 +162,11 @@ public class BusinessStreamFilteringGrid extends Grid<BusinessStreamMetaData>
         try {
             IkasanAuthentication authentication = (IkasanAuthentication) SecurityContextHolder.getContext().getAuthentication();
 
-            if(this.canAccessAllModules(authentication) || authentication.hasGrantedAuthority(SecurityConstants.BUSINESS_STREAM_ADMIN)) {
+            if(BusinessStreamAccess.seesEveryStream(authentication)) {
                 return this.businessStreamMetaDataService.find(businessStreamNames, offset, limit);
             }
             else {
-                final ArrayList<String> accessibleModules = new ArrayList<>(SecurityUtils.getAccessibleModules(authentication));
-
-                if(authentication.hasGrantedAuthority(SecurityConstants.SCHEDULER_ADMIN)) {
-                    ModuleMetadataSearchResults schedulerResults = this.moduleMetaDataService.find(List.of(), ModuleType.SCHEDULER_AGENT, 0, 10000);
-
-                    if(schedulerResults != null) {
-                        for (ModuleMetaData moduleMetaData : schedulerResults.getResultList()) {
-                            if (schedulerResults.getResultList().contains(moduleMetaData))
-                                accessibleModules.add(moduleMetaData.getName());
-                        }
-                    }
-                }
+                List<String> accessibleModules = new ArrayList<>(BusinessStreamAccess.accessibleModules(authentication, this.moduleMetaDataService));
 
                 List<ModuleMetaData> accessibleModulesMetaData = new ArrayList<>();
                 ModuleMetadataSearchResults moduleMetadataSearchResults =  this.moduleMetaDataService.find(accessibleModules);
@@ -206,22 +193,5 @@ public class BusinessStreamFilteringGrid extends Grid<BusinessStreamMetaData>
     public long getResultSize()
     {
         return resultSize;
-    }
-
-    private boolean canAccessAllModules(IkasanAuthentication authentication) {
-        return authentication.hasGrantedAuthority(SecurityConstants.ALL_AUTHORITY) ||
-            authentication.hasGrantedAuthority(SecurityConstants.WIRETAP_ALL_MODULES_READ) ||
-            authentication.hasGrantedAuthority(SecurityConstants.WIRETAP_ALL_MODULES_WRITE) ||
-            authentication.hasGrantedAuthority(SecurityConstants.WIRETAP_ALL_MODULES_ADMIN) ||
-            authentication.hasGrantedAuthority(SecurityConstants.EXCLUSION_ALL_MODULES_READ) ||
-            authentication.hasGrantedAuthority(SecurityConstants.EXCLUSION_ALL_MODULES_WRITE) ||
-            authentication.hasGrantedAuthority(SecurityConstants.EXCLUSION_ALL_MODULES_ADMIN) ||
-            authentication.hasGrantedAuthority(SecurityConstants.ERROR_ALL_MODULES_READ) ||
-            authentication.hasGrantedAuthority(SecurityConstants.ERROR_ALL_MODULES_WRITE) ||
-            authentication.hasGrantedAuthority(SecurityConstants.ERROR_ALL_MODULES_ADMIN) ||
-            authentication.hasGrantedAuthority(SecurityConstants.REPLAY_ALL_MODULES_READ) ||
-            authentication.hasGrantedAuthority(SecurityConstants.REPLAY_ALL_MODULES_WRITE) ||
-            authentication.hasGrantedAuthority(SecurityConstants.REPLAY_ALL_MODULES_ADMIN);
-
     }
 }

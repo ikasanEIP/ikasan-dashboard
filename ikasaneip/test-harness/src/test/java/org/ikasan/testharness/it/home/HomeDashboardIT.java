@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
 
+import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
@@ -133,16 +134,7 @@ class HomeDashboardIT
     @Test
     void businessStreamsAreListedAndFiltered(HomePage home, HarnessSession session)
     {
-        Map<String, Object> stream = new LinkedHashMap<>();
-        stream.put("id", STREAM_ID);
-        stream.put("type", "businessStreamMetaData");
-        // the business stream's name and description are kept in the module and flow name fields
-        stream.put("moduleName", "Order to Cash");
-        stream.put("flowName", "Orders from intake to payment");
-        stream.put("payload", JSON.writeValueAsString(Map.of("name", "Order to Cash", "description", "Orders from intake to payment",
-            "flows", List.of(), "links", List.of())));
-        stream.put("timestamp", System.currentTimeMillis());
-        load(session, List.of(stream));
+        load(session, List.of(orderToCash()));
         try
         {
             home.open();
@@ -152,6 +144,43 @@ class HomeDashboardIT
                 .containsEntry("Description", "Orders from intake to payment"));
             home.filterBusinessStreams("no-such-stream");
             grid.waitForNoText("Order to Cash");
+        }
+        finally
+        {
+            delete(session, STREAM_ID);
+        }
+    }
+
+    /** One or two characters are in nearly every stream: they are not searched, and the user is told how many it takes. */
+    @Test
+    void aTextOfOneOrTwoCharactersIsNotSearched(HomePage home, HarnessSession session)
+    {
+        load(session, List.of(orderToCash()));
+        try
+        {
+            home.open();
+            Grid grid = home.businessStreams();
+            grid.waitForText("Order to Cash");
+            List<Map<String, String>> all = grid.rows();
+            assertThat(home.businessStreamSearchMessage()).isHidden();
+
+            // in no stream, so a search for it would find nothing
+            for (String text : List.of("z", "zq", " zq "))
+            {
+                home.filterBusinessStreams(text);
+                assertThat(home.businessStreamSearchMessage()).hasText("Type at least 3 characters to search");
+                assertThat(home.businessStreams().rows()).as("listed with [" + text + "]").isEqualTo(all);
+            }
+
+            home.filterBusinessStreams("zqx");
+            grid.waitForNoText("Order to Cash");
+            assertThat(home.businessStreamSearchMessage()).isHidden();
+            assertThat(grid.headerTexts()).contains("Found in");
+
+            home.filterBusinessStreams("");
+            grid.waitForText("Order to Cash");
+            assertThat(home.businessStreamSearchMessage()).isHidden();
+            assertThat(home.businessStreams().rows()).as("listed without a text").isEqualTo(all);
         }
         finally
         {
@@ -293,6 +322,20 @@ class HomeDashboardIT
                 .map(d -> ((Number) d.get("timestamp")).longValue())
                 .filter(t -> t >= from && t <= to).count();
         }
+    }
+
+    private static Map<String, Object> orderToCash()
+    {
+        Map<String, Object> stream = new LinkedHashMap<>();
+        stream.put("id", STREAM_ID);
+        stream.put("type", "businessStreamMetaData");
+        // the business stream's name and description are kept in the module and flow name fields
+        stream.put("moduleName", "Order to Cash");
+        stream.put("flowName", "Orders from intake to payment");
+        stream.put("payload", JSON.writeValueAsString(Map.of("name", "Order to Cash", "description", "Orders from intake to payment",
+            "flows", List.of(), "links", List.of())));
+        stream.put("timestamp", System.currentTimeMillis());
+        return stream;
     }
 
     private static Map<String, Object> error(String uri, long timestamp)

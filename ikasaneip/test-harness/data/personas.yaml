@@ -54,6 +54,11 @@ personas:
     policies: [dashboard-read, business-stream-admin]
     modules: [bs-pricing, bs-billing]
 
+  access-streams-billing:
+    description: sees the home dashboard and the module bs-billing only
+    policies: [dashboard-read, business-stream-read]
+    modules: [bs-billing]
+
   access-nothing:
     description: may read system events but has neither the dashboard nor the scheduler to land on
     policies: [system_event-read]

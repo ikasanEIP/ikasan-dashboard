@@ -27,8 +27,8 @@ import java.util.regex.Pattern;
  */
 final class FlowLinks
 {
-    /** The regular expressions that take every file. */
-    private static final Pattern EVERY_FILE = Pattern.compile("\\^?\\(?\\.[*+]\\)?\\$?");
+    /** The regular expressions that take every name. */
+    private static final Pattern EVERY_NAME = Pattern.compile("\\^?\\(?\\.[*+]\\)?\\$?");
 
     private static final Set<Doubt> NONE = Set.of();
 
@@ -204,7 +204,7 @@ final class FlowLinks
     /** Whether the consumer takes files of the name the producer writes, or empty when that is not known. */
     private static Optional<Boolean> takesTheFile(EndpointUse producer, EndpointUse consumer)
     {
-        if(consumer.filePattern() != null && EVERY_FILE.matcher(consumer.filePattern()).matches()) {
+        if(consumer.filePattern() != null && takesEveryName(consumer.filePattern())) {
             return Optional.of(true);
         }
         if(producer.fileName() == null || (consumer.fileName() == null && consumer.filePattern() == null)) {
@@ -212,6 +212,14 @@ final class FlowLinks
         }
         return consumer.filePattern() == null ? Optional.of(consumer.fileName().equals(producer.fileName()))
             : EndpointRule.matchesExpression(consumer.filePattern(), producer.fileName());
+    }
+
+    /**
+     * Whether a pattern of file, queue or topic names is one that every name matches.
+     */
+    static boolean takesEveryName(String pattern)
+    {
+        return EVERY_NAME.matcher(pattern).matches();
     }
 
     private static boolean isInside(String directory, String parent)

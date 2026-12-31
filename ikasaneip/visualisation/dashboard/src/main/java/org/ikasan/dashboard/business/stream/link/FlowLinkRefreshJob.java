@@ -8,7 +8,8 @@ import org.quartz.JobExecutionException;
 import java.time.ZoneId;
 
 /**
- * Reads the configuration of the integration modules again, for the links between flows to follow it.
+ * Reads the configuration of the integration modules again, for the links between flows to follow it, and the business
+ * streams, for users to find those another dashboard has saved.
  */
 @DisallowConcurrentExecution
 public class FlowLinkRefreshJob implements DashboardJob
@@ -16,11 +17,13 @@ public class FlowLinkRefreshJob implements DashboardJob
     static final String NAME = "businessStreamFlowLinksRefreshJob";
 
     private final FlowLinkService flowLinkService;
+    private final BusinessStreamSearchService searchService;
     private final String cronExpression;
 
-    FlowLinkRefreshJob(FlowLinkService flowLinkService, String cronExpression)
+    FlowLinkRefreshJob(FlowLinkService flowLinkService, BusinessStreamSearchService searchService, String cronExpression)
     {
         this.flowLinkService = flowLinkService;
+        this.searchService = searchService;
         this.cronExpression = cronExpression;
     }
 
@@ -28,11 +31,24 @@ public class FlowLinkRefreshJob implements DashboardJob
     public void execute(JobExecutionContext context) throws JobExecutionException
     {
         try {
-            this.flowLinkService.refresh();
+            this.refresh();
         }
         catch (RuntimeException e) {
-            // the service has logged it, and goes on with what it read before
+            // the services have logged it, and go on with what they read before
             throw new JobExecutionException(e);
+        }
+    }
+
+    /**
+     * Read both. The streams are read when the configuration of the modules cannot be.
+     */
+    void refresh()
+    {
+        try {
+            this.flowLinkService.refresh();
+        }
+        finally {
+            this.searchService.refresh();
         }
     }
 

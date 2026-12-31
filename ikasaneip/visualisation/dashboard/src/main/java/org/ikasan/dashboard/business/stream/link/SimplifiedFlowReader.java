@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Stream;
 
 /**
  * Reduces the flows of a module to {@link SimplifiedFlow}s, from the metadata the module sent the dashboard. What a
@@ -65,6 +66,14 @@ final class SimplifiedFlowReader
 
             return new SimplifiedFlow(module.getName(), flow.getName(), consumesFrom, producesTo, unrecognised);
         }).toList();
+    }
+
+    /**
+     * The flows of a module by name only, for a module whose flows are not linked.
+     */
+    static Stream<SimplifiedFlow> named(ModuleMetaData module)
+    {
+        return flowsOf(module).stream().map(flow -> new SimplifiedFlow(module.getName(), flow.getName(), List.of(), List.of(), List.of()));
     }
 
     private void read(ModuleMetaData module, FlowElementMetaData element, Map<String, ConfigurationMetaData> configurations,

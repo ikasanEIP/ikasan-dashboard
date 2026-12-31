@@ -14,6 +14,25 @@ What the dashboard does for its users, and where each part lives. Each screen ha
 | Find wiretaps, errors, exclusions and replay events | [Search](../ikasaneip/test-harness/docs/views/Search/README.md) | `ui/search` |
 | Everything recorded about one event | [Event life id](../ikasaneip/test-harness/docs/views/eventLifeId/README.md) | `ui/general/component` |
 
+### Finding a business stream
+
+The search box of **Business Streams** on the home dashboard finds the streams that have the typed text in them: any part of a name, in upper or lower case. The text needs at least three characters. The column **Found in** says what it is in. All the streams the user may see are listed when the box is empty, and also with one or two characters, when a message says that it takes three.
+
+| Found in | What is searched | Who finds a stream by it |
+|---|---|---|
+| Stream, Module, Flow | The name of the stream, and of the modules and flows on the diagram | Every user who is listed the stream |
+| Queue, Topic, Directory and the like | The places the flows on the diagram use by their [configuration](#how-the-designer-finds-connected-flows). They need not be on the diagram | Users who may see the flow's module |
+| File | The file a flow writes, and the pattern of those it takes. The full name of a file finds a flow whose pattern takes it | Users who may see the flow's module |
+| Channel | A place that is on the diagram, and that no flow of the stream which the user may see is configured to use | Every user who is listed the stream |
+| System | The file name of the image of an external system. The images that come with the dashboard are not searched, and a system has no other name | Every user who is listed the stream |
+| Text | What else is written on the diagram | Every user who is listed the stream |
+
+- **Who is listed a stream**: users with access to all modules and business stream administrators are listed every stream. Others are listed those with a flow of a module they may see. This is decided at each search, before the streams are counted.
+- Servers, user names and passwords are not searched.
+- **The names are in memory**, for all users: `BusinessStreamSearchService` keeps those on the diagrams, without the rest of their JSON, and takes the places and files from the same flows the designer links. Both are read when the dashboard has started and then by the job `businessStreamFlowLinksRefreshJob`, every 5 minutes. A search for a text does not read the streams or the configuration again.
+- A stream that is saved, uploaded or deleted in the dashboard is found as it is now. A change made by another node of a cluster, or in the database, is found after the next run of the job.
+- The dialogs of the designer and the visualisation search by the name of the stream only.
+
 ### How the designer finds connected flows
 
 Double-click a flow in the designer, on its icon or its name, and choose **Add connected flows**. It works from that one flow: the designer adds the flows upstream and downstream of it, and the queues, topics, file locations and other places between them, and what is connected to those flows in turn. **Connection details**, in the same menu, says why each link is there. The code is in `business/stream/link` (what is connected) and `ui/visualisation/adapter/service/ConnectedFlowsCanvasAdapter` (where it goes on the diagram).

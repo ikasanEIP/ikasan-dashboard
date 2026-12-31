@@ -10,20 +10,23 @@ import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
 /**
- * When the {@link FlowLinkService} reads the configuration of the modules: once the dashboard has started, and then by a
- * scheduled job. Each dashboard of a cluster does so for itself.
+ * When the {@link FlowLinkService} reads the configuration of the modules and the {@link BusinessStreamSearchService} the
+ * business streams: once the dashboard has started, and then by a scheduled job. Each dashboard of a cluster does so for
+ * itself.
  */
 @Component
 public class FlowLinkRefreshConfiguration
 {
     private final FlowLinkService flowLinkService;
+    private final BusinessStreamSearchService searchService;
 
     @Value("${business.stream.flow.links.refresh.cron.expression:0 0/5 * * * ?}")
     private String cronExpression;
 
-    public FlowLinkRefreshConfiguration(FlowLinkService flowLinkService)
+    public FlowLinkRefreshConfiguration(FlowLinkService flowLinkService, BusinessStreamSearchService searchService)
     {
         this.flowLinkService = flowLinkService;
+        this.searchService = searchService;
     }
 
     @Bean
@@ -31,7 +34,12 @@ public class FlowLinkRefreshConfiguration
     public FlowLinkRefreshSchedulerService flowLinkRefreshSchedulerService()
     {
         return new FlowLinkRefreshSchedulerService(SchedulerFactory.getInstance().getScheduler(), CachingScheduledJobFactory.getInstance(),
-            new FlowLinkRefreshJob(this.flowLinkService, this.cronExpression));
+            this.job());
+    }
+
+    private FlowLinkRefreshJob job()
+    {
+        return new FlowLinkRefreshJob(this.flowLinkService, this.searchService, this.cronExpression);
     }
 
     /** In the background, as the dashboard is ready for its users without it. */
@@ -40,10 +48,10 @@ public class FlowLinkRefreshConfiguration
     {
         Thread.ofVirtual().name("business-stream-flow-links").start(() -> {
             try {
-                this.flowLinkService.refresh();
+                this.job().refresh();
             }
             catch (RuntimeException e) {
-                // the service has logged it. It is tried again by the job, and when a user asks for the links of a flow
+                // the services have logged it. It is tried again by the job, and when a user asks for the links of a flow or searches
             }
         });
     }
