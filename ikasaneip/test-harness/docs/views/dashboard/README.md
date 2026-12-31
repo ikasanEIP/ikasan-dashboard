@@ -42,9 +42,9 @@ Writes a business stream named "Order to Cash" to the store. The **Business Stre
 
 - **Tags:** `home`, `mutating`
 
-#### `aTextOfOneOrTwoCharactersIsNotSearched`
+#### `aTextOfOneCharacterIsNotSearched`
 
-Writes the same business stream to the store and types texts that are in no stream into the search of the **Business Streams** widget. With one or two characters, also with a space on each side, the grid must list the same streams as with an empty box, and the message "Type at least 3 characters to search" must show under the box. With three characters the grid must be empty, with a **Found in** column and without the message. Once the box is emptied, the grid must list all the streams again.
+Writes the same business stream to the store and types texts that are in no stream into the search of the **Business Streams** widget. With one character, also with a space on each side, the grid must list the same streams as with an empty box, and the message "Type at least 2 characters to search" must show under the box. With two characters the grid must be empty, with a **Found in** column and without the message. Once the box is emptied, the grid must list all the streams again.
 
 - **Tags:** `home`, `mutating`
 

@@ -5,7 +5,6 @@ import org.ikasan.dashboard.business.stream.link.FoundIn;
 import org.ikasan.dashboard.business.stream.link.FoundIn.Kind;
 import org.junit.Test;
 
-import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.ResourceBundle;
@@ -34,11 +33,28 @@ public class FoundInAdapterTest
     }
 
     @Test
-    public void onlyTheFirstFewAreNamed()
+    public void nothingIsNamedWhenNoTextWasSearched()
     {
         assertText("");
-        assertText("Flow a\nFlow a\nFlow a", Collections.nCopies(3, found(Kind.FLOW)).toArray(FoundIn[]::new));
-        assertText("Flow a\nFlow a\nFlow a\nand 2 more", Collections.nCopies(5, found(Kind.FLOW)).toArray(FoundIn[]::new));
+    }
+
+    /** Many flows do not hide the queue, however many kinds there are. */
+    @Test
+    public void eachKindAndTypeHasALineWithItsFirstAndHowManyMoreThereAre()
+    {
+        assertText("Stream a\nModule a\nFlow b (+2)\nDirectory a\nQueue b (+1)\nTopic a\nFile 100%s\nText a",
+            found(Kind.STREAM), found(Kind.MODULE), new FoundIn(Kind.FLOW, null, "b"), found(Kind.FLOW), new FoundIn(Kind.FLOW, null, "c"),
+            place(EndpointType.FILE_LOCATION), new FoundIn(Kind.PLACE, EndpointType.QUEUE, "b"), place(EndpointType.QUEUE), place(EndpointType.TOPIC),
+            new FoundIn(Kind.FILE, null, "100%s"), found(Kind.TEXT));
+    }
+
+    @Test
+    public void howManyMoreThereAreIsTranslated()
+    {
+        ResourceBundle japanese = ResourceBundle.getBundle("ikasanapp", Locale.JAPANESE);
+
+        assertEquals("フロー b（他 1 件）", new FoundInAdapter(japanese::getString)
+            .toText(List.of(new FoundIn(Kind.FLOW, null, "b"), found(Kind.FLOW))));
     }
 
     private void assertText(String expected, FoundIn... foundIn)

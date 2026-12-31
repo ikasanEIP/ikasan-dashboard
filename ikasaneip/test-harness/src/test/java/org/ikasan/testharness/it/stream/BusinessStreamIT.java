@@ -254,7 +254,8 @@ class BusinessStreamIT
         seedStream(session, "Harness Found Files", "Loads invoices", List.of(flowIcon("bs-import", "Load Invoices"),
             icon("MESSAGE_CHANNEL:Night Ledger:" + UUID.randomUUID(), "frontend/images/message-channel.png"),
             icon("INTEGRATED_SYSTEM:NOT_APPLICABLE:" + UUID.randomUUID(), "VAADIN/dynamic/resource/0/1/Big%20Vault.png"),
-            Map.of("type", "draw2d.shape.basic.Label", "id", UUID.randomUUID().toString(), "text", "Month end closing")));
+            Map.of("type", "draw2d.shape.basic.Label", "id", UUID.randomUUID().toString(), "text", "Month end closing"),
+            Map.of("type", "draw2d.shape.basic.Label", "id", UUID.randomUUID().toString(), "text", "FX rates")));
         home.open();
         assertThat(home.businessStreams().headerTexts()).doesNotContain("Found in");
 
@@ -270,12 +271,29 @@ class BusinessStreamIT
         assertFound(home, "ledger", Map.of("Harness Found Files", "Channel Night Ledger"));
         assertFound(home, "big vault", Map.of("Harness Found Files", "System Big Vault"));
         assertFound(home, "month end", Map.of("Harness Found Files", "Text Month end closing"));
+        assertFound(home, "fx", Map.of("Harness Found Files", "Text FX rates"));
 
         // what is in the stored JSON or the configuration, and is no name
         for (String text : List.of("draw2d", "NOT_APPLICABLE", "message-channel", "broker-a", "a-secret"))
         {
             assertFound(home, text, Map.of());
         }
+    }
+
+    /** Four flows have the text in their names. The queue, topic and directory must be named all the same. */
+    @Test
+    void eachTypeInWhichATextIsFoundHasALine(HomePage home, HarnessSession session)
+    {
+        removeStreams(session, FOUND);
+        seedStream(session, "Harness Found Lines", "Of four modules", List.of(flowIcon(PRICING, "Price Orders"),
+            flowIcon("bs-billing", "Bill Orders"), flowIcon("bs-billing", "Audit Orders"), flowIcon("bs-export", "Export Orders"),
+            Map.of("type", "draw2d.shape.basic.Label", "id", UUID.randomUUID().toString(), "text", "Late orders"),
+            Map.of("type", "draw2d.shape.basic.Label", "id", UUID.randomUUID().toString(), "text", "Orders of today")));
+        home.open();
+
+        awaitFound(home, "orders", Map.of("Harness Found Lines", String.join("\n", "Flow bs-billing.Audit Orders (+3)",
+            "Directory /outbound/orders", "Queue orders.audit (+2)", "Topic orders.priced", "Text Orders of today (+1)")));
+        assertFound(home, "orders.new", Map.of("Harness Found Lines", "Queue orders.new"));
     }
 
     /** A stream saved in the designer is found by what was drawn, and not any more once it is deleted there. */

@@ -3,17 +3,16 @@ package org.ikasan.dashboard.ui.visualisation.adapter.service;
 import org.ikasan.dashboard.business.stream.link.EndpointType;
 import org.ikasan.dashboard.business.stream.link.FoundIn;
 
-import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.function.UnaryOperator;
+import java.util.stream.Collectors;
 
 /**
  * Puts into words, for the user who searched the business streams, what of a stream the text is in.
  */
 public class FoundInAdapter
 {
-    static final int MOST_SHOWN = 3;
-
     private final UnaryOperator<String> translation;
 
     /**
@@ -25,18 +24,25 @@ public class FoundInAdapter
     }
 
     /**
-     * @return a line for each of the first few, and one that says how many more there are.
+     * @return a line for each kind and type, so that many of one do not hide another. It has the first of them, and says how
+     *         many more there are.
      */
     public String toText(List<FoundIn> foundIn)
     {
-        List<String> lines = new ArrayList<>(foundIn.stream().limit(MOST_SHOWN).map(this::line).toList());
-        if(foundIn.size() > MOST_SHOWN) {
-            lines.add(text("text.found-in-more", foundIn.size() - MOST_SHOWN));
-        }
-        return String.join("\n", lines);
+        return foundIn.stream()
+            .collect(Collectors.groupingBy(found -> new Line(found.kind(), found.type()), LinkedHashMap::new, Collectors.toList()))
+            .values().stream().map(this::line).collect(Collectors.joining("\n"));
     }
 
-    private String line(FoundIn found)
+    private record Line(FoundIn.Kind kind, EndpointType type) {}
+
+    private String line(List<FoundIn> ofOneType)
+    {
+        String first = first(ofOneType.getFirst());
+        return ofOneType.size() == 1 ? first : text("text.found-in-more", first, ofOneType.size() - 1);
+    }
+
+    private String first(FoundIn found)
     {
         return switch(found.kind()) {
             case STREAM -> text("text.found-in-stream", found.name());
