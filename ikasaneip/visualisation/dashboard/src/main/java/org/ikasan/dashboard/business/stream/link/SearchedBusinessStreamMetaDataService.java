@@ -1,5 +1,6 @@
 package org.ikasan.dashboard.business.stream.link;
 
+import org.ikasan.dashboard.business.stream.ConditionalOnBusinessStreams;
 import org.ikasan.spec.metadata.BusinessStreamMetadataSearchResults;
 import org.ikasan.spec.metadata.model.BusinessStreamMetaData;
 import org.ikasan.spec.metadata.model.ModuleMetaData;
@@ -12,10 +13,12 @@ import java.util.List;
 
 /**
  * The business streams in the store, for all of the dashboard: a stream that is saved or deleted through it is told to the
- * {@link BusinessStreamSearchService}, so that users find it as it is now.
+ * {@link BusinessStreamSearchService}, so that users find it as it is now. When business streams are not active there is no
+ * search to tell, and the store is used as it is.
  */
 @Service
 @Primary
+@ConditionalOnBusinessStreams
 public class SearchedBusinessStreamMetaDataService implements BusinessStreamMetaDataService<BusinessStreamMetaData>
 {
     private final BusinessStreamMetaDataService<BusinessStreamMetaData> stored;

@@ -1,5 +1,6 @@
 package org.ikasan.dashboard.business.stream.link;
 
+import org.ikasan.dashboard.business.stream.ConditionalOnBusinessStreams;
 import org.ikasan.scheduler.CachingScheduledJobFactory;
 import org.ikasan.scheduler.SchedulerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -15,6 +16,7 @@ import org.springframework.stereotype.Component;
  * itself.
  */
 @Component
+@ConditionalOnBusinessStreams
 public class FlowLinkRefreshConfiguration
 {
     private final FlowLinkService flowLinkService;

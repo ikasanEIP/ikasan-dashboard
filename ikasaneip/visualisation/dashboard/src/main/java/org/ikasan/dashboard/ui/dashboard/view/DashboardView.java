@@ -10,6 +10,7 @@ import com.vaadin.flow.router.BeforeEnterObserver;
 import com.vaadin.flow.router.PreserveOnRefresh;
 import com.vaadin.flow.router.Route;
 import com.vaadin.flow.spring.annotation.UIScope;
+import org.ikasan.dashboard.business.stream.BusinessStreamActivation;
 import org.ikasan.dashboard.business.stream.link.BusinessStreamSearchService;
 import org.ikasan.dashboard.ui.dashboard.component.*;
 import org.ikasan.dashboard.ui.layout.IkasanAppLayout;
@@ -41,6 +42,10 @@ import javax.annotation.security.PermitAll;
 public class DashboardView extends HorizontalLayout implements BeforeEnterObserver
 {
     @Autowired
+    private BusinessStreamActivation businessStreamActivation;
+
+    /** Null when business streams are not active. */
+    @Autowired(required = false)
     private BusinessStreamSearchService businessStreamSearchService;
 
     @Autowired
@@ -84,16 +89,21 @@ public class DashboardView extends HorizontalLayout implements BeforeEnterObserv
         }
 
         if(!initialised) {
-            DashboardWidget businessStreams = new BusinessStreamWidget(this.businessStreamSearchService, this.moduleMetadataService);
-            businessStreams.setColspan(4);
-            board.add(businessStreams);
+            // the widgets of the first row share its twelve columns
+            int firstRowColspan = this.businessStreamActivation.isActive() ? 4 : 6;
+
+            if(this.businessStreamActivation.isActive()) {
+                DashboardWidget businessStreams = new BusinessStreamWidget(this.businessStreamSearchService, this.moduleMetadataService);
+                businessStreams.setColspan(firstRowColspan);
+                board.add(businessStreams);
+            }
 
             DashboardWidget modules = new ModuleWidget(moduleMetadataService, downloadLogFileService);
-            modules.setColspan(4);
+            modules.setColspan(firstRowColspan);
             board.add(modules);
 
             DashboardWidget status = new StatusWidget(moduleMetadataService, UI.getCurrent());
-            status.setColspan(4);
+            status.setColspan(firstRowColspan);
             board.add(status);
 
             DashboardWidget hospital = new HospitalEventsWidget(esbSearchService);

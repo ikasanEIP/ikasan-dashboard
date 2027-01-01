@@ -1,6 +1,8 @@
 package org.ikasan.dashboard;
 
 import org.ikasan.dashboard.backup.schedule.SolrIndexBackupJobTest;
+import org.ikasan.dashboard.business.stream.BusinessStreamActivationTest;
+import org.ikasan.dashboard.business.stream.BusinessStreamsNotActiveTest;
 import org.ikasan.dashboard.business.stream.link.BusinessStreamSearchServiceTest;
 import org.ikasan.dashboard.business.stream.link.BusinessStreamSearchStoreTest;
 import org.ikasan.dashboard.business.stream.link.DrawnStreamReaderTest;
@@ -74,6 +76,7 @@ import org.springframework.test.context.DynamicPropertySource;
     SearchedBusinessStreamMetaDataServiceTest.class,
     FoundInAdapterTest.class,
     BusinessStreamAccessTest.class,
+    BusinessStreamActivationTest.class,
     EndpointRulesTest.class,
     FlowLinksTest.class,
     FlowLinkRefreshTest.class,
@@ -110,6 +113,7 @@ import org.springframework.test.context.DynamicPropertySource;
     IkasanFlowLayoutManagerTest.class,
     BusinessStreamViewTest.class,
     BusinessStreamSearchStoreTest.class,
+    BusinessStreamsNotActiveTest.class,
     HospitalViewTest.class,
     SearchResultTest.class,
     EventLifeIdDeepLinkViewTest.class,

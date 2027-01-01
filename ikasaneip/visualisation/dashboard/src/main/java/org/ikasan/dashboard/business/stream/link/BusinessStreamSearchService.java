@@ -1,5 +1,6 @@
 package org.ikasan.dashboard.business.stream.link;
 
+import org.ikasan.dashboard.business.stream.ConditionalOnBusinessStreams;
 import org.ikasan.dashboard.business.stream.link.FoundIn.Kind;
 import org.ikasan.dashboard.business.stream.link.FoundStreams.FoundStream;
 import org.ikasan.spec.metadata.BusinessStreamMetadataSearchResults;
@@ -30,6 +31,7 @@ import java.util.stream.Stream;
  * ({@link SearchedBusinessStreamMetaDataService}). What a user may see is decided at each search.
  */
 @Service
+@ConditionalOnBusinessStreams
 public class BusinessStreamSearchService
 {
     private static final Logger logger = LoggerFactory.getLogger(BusinessStreamSearchService.class);

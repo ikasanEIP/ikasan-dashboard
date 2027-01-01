@@ -24,7 +24,7 @@ Ikasan is an integration platform. Its *modules* are separate applications that 
 1. **Operations console for integration modules.** It collects what modules report (wiretapped messages, errors, excluded messages, replay events, metrics, system events, flow states, metadata), makes it searchable, and acts on modules: start and stop flows, change configuration, resubmit or ignore an excluded message, replay events.
 2. **Enterprise Scheduler.** It holds *job plans*, starts an instance of each plan on its schedule, decides which jobs may run as events arrive, and tells *scheduler agents* on other hosts to run them.
 
-The property `is.ikasan.enterprise.scheduler.instance` decides whether the second job is on. With `false` the dashboard is the console only.
+The property `is.ikasan.enterprise.scheduler.instance` decides whether the second job is on. With `false` the dashboard is the console only. With `true` it is both, except that it has no business streams: `business.stream.enabled=true` [adds them](docs/features.md#when-business-streams-are-active).
 
 ## System context
 
@@ -252,7 +252,8 @@ Quartz runs inside the dashboard, and the Quartz Scheduler view lists its jobs.
 | Housekeeping: removes documents past their retention | `housekeeping/dashboard` |
 | Start and end of job plan instances | `ContextInstanceSchedulerServiceImpl` in `job-orchestration/core` |
 | LDAP synchronisation, one for each scheduled directory | `LdapDirectorySynchronisationSchedulerService` |
-| Business stream notification emails | `BusinessStreamNotificationSchedulerService` |
+| Business stream notification emails, when [business streams are active](docs/features.md#when-business-streams-are-active) | `BusinessStreamNotificationSchedulerService` |
+| Reads what links the flows of business streams, and the names in them, when they are active | `FlowLinkRefreshSchedulerService` |
 | Scheduler notification emails | `SchedulerNotificationSchedulerService` |
 | Solr index backup (Solr only) | `SolrIndexBackupSchedulerService` |
 
