@@ -8,7 +8,7 @@
 | **Dashboard class** | `ui/visualisation/view/GraphView.java` |
 | **How a user gets here** | Only by its address: the side menu has no item for it and no dashboard screen links to it. The tests open the route directly. |
 
-The view draws a module and its flows, starting with the first module the dashboard knows of. It has a tools slider that lists the modules and business streams, and a search slider with the search form. [`visualisationTab`](../visualisationTab/README.md) draws with the same component, for the module, flow or business stream named in a link.
+The view draws a module and its flows, starting with the first module the dashboard knows of. It has a tools slider that lists the modules, and the business streams when these [are active](../../../../../docs/features.md#when-business-streams-are-active), and a search slider with the search form. [`visualisationTab`](../visualisationTab/README.md) draws with the same component, for the module, flow or business stream named in a link.
 
 ## Tests
 

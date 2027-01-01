@@ -8,7 +8,7 @@
 | **Dashboard class** | `ui/administration/view/QuartzSchedulerView.java` |
 | **How a user gets here** | The side menu: Administration, then Quartz Scheduler (`quartzSchedulerViewMenuItem`). The item is shown to users who hold any scheduler policy or `ALL`. |
 
-The view lists the jobs of the dashboard's own Quartz scheduler, which harvest, remove old data and read what links the flows of business streams, with each job's group and its next and previous fire times. The list can be filtered by job name and job group, and refreshed. Nothing can be changed here.
+The view lists the jobs of the dashboard's own Quartz scheduler, which harvest, remove old data and read what links the flows of business streams (this last one only when these [are active](../../../../../docs/features.md#when-business-streams-are-active)), with each job's group and its next and previous fire times. The list can be filtered by job name and job group, and refreshed. Nothing can be changed here.
 
 ## Tests
 

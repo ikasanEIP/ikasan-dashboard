@@ -8,7 +8,7 @@
 | **Dashboard class** | `ui/visualisation/view/GraphVisualisationDeepLinkView.java` |
 | **How a user gets here** | The "view" links of the home dashboard: of a business stream (`BUSINESS_STREAM:<name>`), of a module (`MODULE:<name>`) and of a flow in the flow status lists (`FLOW:<module>.<flow>`). The scheduler's status widget links to flows in the same way. The links open in a new browser tab. |
 
-The view draws what its link names: a business stream, a module, or a module with one of its flows. It draws with the same component as [`visualisation`](../visualisation/README.md) and has no side menu. A link without a `<type>:<name>` part sends the user to their landing page.
+The view draws what its link names: a business stream, a module, or a module with one of its flows. It draws with the same component as [`visualisation`](../visualisation/README.md) and has no side menu. A link without a `<type>:<name>` part sends the user to their landing page, and so does a link to a business stream when these [are not active](../../../../../docs/features.md#when-business-streams-are-active).
 
 ## Tests
 

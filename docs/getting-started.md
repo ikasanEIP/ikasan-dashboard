@@ -51,7 +51,7 @@ Run `org.ikasan.dashboard.Application` in `visualisation/dashboard`. The shipped
 - an H2 server on port 9091,
 - folders under `/opt/data` that it can write to.
 
-Override these for development. The harness keeps suitable settings in `test-harness/docker/dashboard/`: `application-harness.properties` (H2 in memory, no cluster peers) and one file for each datastore. With a MongoDB or Solr running, use:
+Override these for development. The harness keeps suitable settings in `test-harness/docker/dashboard/`: `application-harness.properties` (H2 in memory, no cluster peers, and [business streams](features.md#when-business-streams-are-active) beside the scheduler) and one file for each datastore. With a MongoDB or Solr running, use:
 
 | Where | Setting |
 |---|---|
