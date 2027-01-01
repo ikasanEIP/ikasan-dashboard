@@ -2,7 +2,7 @@
 
 # Endpoint rules
 
-The business stream designer [links flows](features.md#how-the-designer-finds-connected-flows) by the queues, topics and files their consumers and producers use. It reads these from the configuration the modules sent. An endpoint rule says which properties of a configuration to read.
+The business stream designer [links flows](features.md#how-the-designer-finds-connected-flows) by the queues, topics and files their consumers and producers use. It reads these from the configuration the modules sent. An endpoint rule says which properties of a configuration to read. The rules are read only when [business streams are active](features.md#when-business-streams-are-active).
 
 The rules are settings in the dashboard's `application.properties`. Those for the components of Ikasan are in the file inside the jar. **For components of your own, add rules to the `application.properties` of your installation.** No change to the dashboard or to your modules is needed.
 

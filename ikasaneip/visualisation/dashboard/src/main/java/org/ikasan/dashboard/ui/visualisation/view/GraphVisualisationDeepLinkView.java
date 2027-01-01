@@ -4,8 +4,10 @@ package org.ikasan.dashboard.ui.visualisation.view;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.router.*;
 import com.vaadin.flow.spring.annotation.UIScope;
+import org.ikasan.dashboard.business.stream.BusinessStreamActivation;
 import org.ikasan.dashboard.ui.util.DashboardContextNavigator;
 import org.ikasan.dashboard.ui.util.DateFormatter;
+import org.ikasan.dashboard.ui.visualisation.util.VisualisationType;
 import org.ikasan.rest.client.ReplayRestServiceImpl;
 import org.ikasan.rest.client.ResubmissionRestServiceImpl;
 import org.ikasan.spec.hospital.service.HospitalAuditService;
@@ -71,6 +73,7 @@ public class GraphVisualisationDeepLinkView extends VerticalLayout implements Ha
     private String visualisationName = null;
 
     private DateFormatter dateFormatter;
+    private BusinessStreamActivation businessStreamActivation;
 
     public GraphVisualisationDeepLinkView(@Qualifier("esbSearchService") ESBSearchService<IkasanESBDocument, IkasanDocumentSearchResults> esbSearchService, ModuleControlService moduleControlRestService,
                                           @Qualifier("moduleMetadataService") ModuleMetaDataService moduleMetadataService, ConfigurationService configurationRestService,
@@ -83,7 +86,8 @@ public class GraphVisualisationDeepLinkView extends VerticalLayout implements Ha
                                           MetaDataService metaDataApplicationRestService,
                                           @Qualifier("moduleMetadataBatchInsert") BatchInsert<ModuleMetaData> moduleMetadataBatchInsert,
                                           TriggerService triggerRestService,
-                                          DateFormatter dateFormatter)
+                                          DateFormatter dateFormatter,
+                                          BusinessStreamActivation businessStreamActivation)
     {
         this.esbSearchService = esbSearchService;
         this.moduleControlRestService = moduleControlRestService;
@@ -99,6 +103,7 @@ public class GraphVisualisationDeepLinkView extends VerticalLayout implements Ha
         this.moduleMetadataBatchInsert = moduleMetadataBatchInsert;
         this.triggerRestService = triggerRestService;
         this.dateFormatter = dateFormatter;
+        this.businessStreamActivation = businessStreamActivation;
     }
 
     private void init() {
@@ -107,7 +112,7 @@ public class GraphVisualisationDeepLinkView extends VerticalLayout implements Ha
             configurationMetadataService, businessStreamMetaDataService,
             hospitalAuditService, resubmissionRestService, replayRestService, replayAuditService,
             metaDataApplicationRestService, moduleMetadataBatchInsert, triggerRestService, dynamicImagePath,
-            this.dateFormatter, this.maxDownloadBytes);
+            this.dateFormatter, this.maxDownloadBytes, this.businessStreamActivation.isActive());
 
         this.add(graphVisualisation);
         this.setSizeFull();
@@ -126,8 +131,9 @@ public class GraphVisualisationDeepLinkView extends VerticalLayout implements Ha
     @Override
     public void beforeEnter(BeforeEnterEvent beforeEnterEvent) {
         if(!initialised) {
-            // Go to default view if there is no visualisation name
-            if(this.visualisationName == null) {
+            // Go to default view if there is no visualisation name, or it is a business stream and these are not active
+            if(this.visualisationName == null
+                || (VisualisationType.BUSINESS_STREAM.name().equals(this.visualisationType) && !this.businessStreamActivation.isActive())) {
                 DashboardContextNavigator.navigateToLandingPage(beforeEnterEvent);
                 return;
             }

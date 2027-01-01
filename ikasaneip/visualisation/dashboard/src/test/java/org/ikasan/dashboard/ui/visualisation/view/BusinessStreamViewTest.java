@@ -1,9 +1,22 @@
 package org.ikasan.dashboard.ui.visualisation.view;
 
 import com.vaadin.flow.component.UI;
+import com.vaadin.flow.component.button.Button;
+import com.vaadin.flow.component.sidenav.SideNavItem;
 import org.apache.commons.io.IOUtils;
 import org.ikasan.business.stream.metadata.model.BusinessStreamMetaDataImpl;
+import org.ikasan.dashboard.business.stream.link.BusinessStreamSearchService;
+import org.ikasan.dashboard.business.stream.link.EndpointRules;
+import org.ikasan.dashboard.business.stream.link.FlowLinkRefreshSchedulerService;
+import org.ikasan.dashboard.business.stream.link.FlowLinkService;
+import org.ikasan.dashboard.business.stream.link.SearchedBusinessStreamMetaDataService;
+import org.ikasan.dashboard.notification.business.stream.service.BusinessStreamNotificationSchedulerService;
+import org.ikasan.dashboard.notification.business.stream.service.BusinessStreamNotificationService;
 import org.ikasan.dashboard.ui.UITest;
+import org.ikasan.dashboard.ui.dashboard.component.BusinessStreamWidget;
+import org.ikasan.dashboard.ui.dashboard.component.ModuleWidget;
+import org.ikasan.dashboard.ui.dashboard.component.StatusWidget;
+import org.ikasan.dashboard.ui.visualisation.component.BusinessStreamFilteringGrid;
 import org.ikasan.designer.DesignerCanvas;
 import org.ikasan.spec.metadata.model.ConfigurationMetaData;
 import org.ikasan.spec.metadata.model.ConfigurationParameterMetaData;
@@ -82,6 +95,32 @@ public class BusinessStreamViewTest extends UITest
         mockery.assertIsSatisfied();
     }
 
+
+    /**
+     * BusinessStreamsNotActiveTest looks for the same when they are not active: this shows that it would find it.
+     */
+    @Test
+    public void test_what_is_there_when_business_streams_are_active()
+    {
+        for(Class<?> bean : List.of(FlowLinkRefreshSchedulerService.class, FlowLinkService.class, BusinessStreamSearchService.class,
+            SearchedBusinessStreamMetaDataService.class, EndpointRules.class, BusinessStreamNotificationSchedulerService.class,
+            BusinessStreamNotificationService.class)) {
+            assertEquals(1, this.ctx.getBeanNamesForType(bean).length, bean.getName());
+        }
+
+        UI.getCurrent().navigate("");
+        assertEquals(4, _get(BusinessStreamWidget.class).getColspan());
+        assertEquals(4, _get(ModuleWidget.class).getColspan());
+        assertEquals(4, _get(StatusWidget.class).getColspan());
+        assertTrue(_get(SideNavItem.class, spec -> spec.withId("businessStreamDesignerMenuItem")).isVisible());
+
+        UI.getCurrent().navigate("visualisationTab/BUSINESS_STREAM:orders");
+        assertNotNull(_get(BusinessStreamFilteringGrid.class));
+        _get(Button.class, spec -> spec.withId("uploadBusinessStreamButton"));
+
+        UI.getCurrent().navigate("designer");
+        assertNotNull(_get(BusinessStreamDesignerView.class));
+    }
 
     @Test
     public void test_navigate_to_visualisation_view() throws IOException

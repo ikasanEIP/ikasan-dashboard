@@ -1,5 +1,6 @@
 package org.ikasan.dashboard.business.stream.link;
 
+import org.ikasan.dashboard.business.stream.ConditionalOnBusinessStreams;
 import org.ikasan.spec.metadata.model.ConfigurationMetaData;
 import org.ikasan.spec.metadata.model.ModuleMetaData;
 import org.ikasan.spec.metadata.service.ConfigurationMetaDataService;
@@ -31,6 +32,7 @@ import java.util.stream.Stream;
  * flows are linked for each request, from those the user may see. {@link FlowLinkRefreshConfiguration} says when it is read.
  */
 @Service
+@ConditionalOnBusinessStreams
 public class FlowLinkService
 {
     private static final Logger logger = LoggerFactory.getLogger(FlowLinkService.class);

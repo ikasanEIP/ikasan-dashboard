@@ -21,6 +21,7 @@ The usual Spring Boot rules apply: command line arguments win over environment v
 | Setting | Code default | Shipped | Effect |
 |---|---|---|---|
 | `is.ikasan.enterprise.scheduler.instance` | `true` | `true` | `false`: console only, no scheduler |
+| `business.stream.enabled` | the opposite of the setting above | not set | Whether [business streams](features.md#when-business-streams-are-active) are active: their screens, their emails, and the job that reads the configuration of the modules for them. **A node that runs the scheduler has none unless this is `true`** |
 | `context.lifecycle.active` | `true` | not set | `false`: this node does not recover or start instances by schedule. See [clustering](../ARCHITECTURE.md#clustering) |
 | `module.name` | none | `ikasan-dashboard` | The dashboard's own name as an Ikasan module |
 | `server.port` | `9090` | `9090` | Change `ikasan.dashboard.extract.base.url` with it |

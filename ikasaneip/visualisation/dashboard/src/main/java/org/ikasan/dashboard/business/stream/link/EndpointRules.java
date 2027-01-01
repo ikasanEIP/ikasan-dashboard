@@ -1,5 +1,6 @@
 package org.ikasan.dashboard.business.stream.link;
 
+import org.ikasan.dashboard.business.stream.ConditionalOnBusinessStreams;
 import org.ikasan.dashboard.business.stream.link.ServerNames.DefaultBroker;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -30,6 +31,7 @@ import java.util.stream.Collectors;
  * everything else do not need them. What is wrong is left out, logged as an error and kept in {@link #problems()}.
  */
 @Component
+@ConditionalOnBusinessStreams
 public class EndpointRules
 {
     private static final Logger logger = LoggerFactory.getLogger(EndpointRules.class);

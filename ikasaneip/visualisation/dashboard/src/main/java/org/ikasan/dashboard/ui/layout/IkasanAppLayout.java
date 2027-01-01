@@ -1,5 +1,6 @@
 package org.ikasan.dashboard.ui.layout;
 
+import org.ikasan.dashboard.business.stream.BusinessStreamActivation;
 import org.ikasan.dashboard.ui.util.DashboardContextNavigator;
 import com.vaadin.flow.component.AttachEvent;
 import com.vaadin.flow.component.ClickEvent;
@@ -40,6 +41,9 @@ import org.springframework.security.core.context.SecurityContextHolder;
 public class IkasanAppLayout extends AppLayout {
     @Autowired
     private SystemEventLogger systemEventLogger;
+
+    @Autowired
+    private BusinessStreamActivation businessStreamActivation;
 
     @Value("${banner.text.message:}")
     private String bannerTextMessage;
@@ -309,7 +313,7 @@ public class IkasanAppLayout extends AppLayout {
             this.swaggerUI.setVisible(ComponentSecurityVisibility.hasAuthorisation(SecurityConstants.ALL_AUTHORITY));
 
             this.businessStreamDesignerMenuItem.setVisible(ComponentSecurityVisibility.hasAuthorisation(SecurityConstants.ALL_AUTHORITY
-                , SecurityConstants.BUSINESS_STREAM_ADMIN));
+                , SecurityConstants.BUSINESS_STREAM_ADMIN) && this.businessStreamActivation.isActive());
 
             this.initialised = true;
         }

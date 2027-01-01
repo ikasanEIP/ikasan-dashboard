@@ -1,5 +1,6 @@
 package org.ikasan.dashboard.ui.visualisation.view;
 
+import org.ikasan.dashboard.business.stream.BusinessStreamActivation;
 import org.ikasan.dashboard.business.stream.link.ConnectedFlows;
 import org.ikasan.dashboard.business.stream.link.FlowLinkService;
 import org.ikasan.dashboard.security.SecurityUtils;
@@ -104,6 +105,10 @@ public class BusinessStreamDesignerView extends VerticalLayout implements Before
     private BusinessStreamMetaDataService<BusinessStreamMetaData> businessStreamMetaDataService;
 
     @Autowired
+    private BusinessStreamActivation businessStreamActivation;
+
+    /** Null when business streams are not active, and the designer then not opened. */
+    @Autowired(required = false)
     private FlowLinkService flowLinkService;
 
     @Value(value = "${integrated.systems.image.path}")
@@ -495,7 +500,8 @@ public class BusinessStreamDesignerView extends VerticalLayout implements Before
     public void beforeEnter(BeforeEnterEvent beforeEnterEvent)
     {
         // the designer is for the users the menu offers it to
-        if(!ComponentSecurityVisibility.hasAuthorisation(SecurityConstants.ALL_AUTHORITY, SecurityConstants.BUSINESS_STREAM_ADMIN)) {
+        if(!this.businessStreamActivation.isActive()
+            || !ComponentSecurityVisibility.hasAuthorisation(SecurityConstants.ALL_AUTHORITY, SecurityConstants.BUSINESS_STREAM_ADMIN)) {
             DashboardContextNavigator.navigateToLandingPage(beforeEnterEvent);
             return;
         }

@@ -1,5 +1,6 @@
 package org.ikasan.dashboard.notification;
 
+import org.ikasan.dashboard.business.stream.ConditionalOnBusinessStreams;
 import org.ikasan.dashboard.notification.business.stream.BusinessStreamNotificationJob;
 import org.ikasan.dashboard.notification.business.stream.model.BusinessStreamNotification;
 import org.ikasan.dashboard.notification.email.EmailNotifier;
@@ -58,6 +59,7 @@ public class NotificationConfiguration {
     }
 
     @Bean
+    @ConditionalOnBusinessStreams
     public List<BusinessStreamNotificationJob> businessStreamNotificationJobs(TemplateEngine emailTemplateEngine,
                                                                               List<BusinessStreamNotification> businessStreamNotifications,
                                                                               BusinessStreamNotificationService businessStreamNotificationService,
@@ -94,6 +96,7 @@ public class NotificationConfiguration {
     }
 
     @Bean
+    @ConditionalOnBusinessStreams
     public BusinessStreamNotificationService businessStreamNotificationService(BusinessStreamMetaDataService businessStreamMetaDataService
         , ESBSearchService solrGeneralService) {
             return new BusinessStreamNotificationService(businessStreamMetaDataService,
@@ -106,6 +109,7 @@ public class NotificationConfiguration {
     }
 
     @Bean
+    @ConditionalOnBusinessStreams
     @DependsOn("dashboardSchedulerService")
     public BusinessStreamNotificationSchedulerService businessStreamNotificationSchedulerService(List<BusinessStreamNotificationJob> businessStreamNotificationJobs) {
         return new BusinessStreamNotificationSchedulerService(SchedulerFactory.getInstance().getScheduler()

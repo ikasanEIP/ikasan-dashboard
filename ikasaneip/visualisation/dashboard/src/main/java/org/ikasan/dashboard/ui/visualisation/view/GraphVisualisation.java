@@ -116,16 +116,20 @@ public class GraphVisualisation extends VerticalLayout implements BeforeEnterObs
     private DateFormatter dateFormatter;
 
     private int maxDownloadBytes;
+    private final boolean withBusinessStreams;
 
     /**
      * Constructor
+     *
+     * @param withBusinessStreams whether the tools list the business streams, beside the modules.
      */
     public GraphVisualisation(ESBSearchService<IkasanESBDocument, IkasanDocumentSearchResults> esbSearchService, ModuleControlService moduleControlRestService,
                               ModuleMetaDataService moduleMetadataService, ConfigurationService configurationRestService, ConfigurationMetaDataService configurationMetadataService,
                               BusinessStreamMetaDataService<BusinessStreamMetaData> businessStreamMetaDataService,
                               HospitalAuditService hospitalAuditService,
                               ResubmissionRestServiceImpl resubmissionRestService, ReplayRestServiceImpl replayRestService, BatchInsert replayAuditService, MetaDataService metaDataApplicationRestService,
-                              BatchInsert<ModuleMetaData> moduleMetadataBatchInsert, TriggerService triggerRestService, String dynamicImagePath, DateFormatter dateFormatter, int maxDownloadBytes)
+                              BatchInsert<ModuleMetaData> moduleMetadataBatchInsert, TriggerService triggerRestService, String dynamicImagePath, DateFormatter dateFormatter, int maxDownloadBytes,
+                              boolean withBusinessStreams)
     {
         this.esbSearchService = esbSearchService;
         this.moduleControlRestService = moduleControlRestService;
@@ -144,6 +148,7 @@ public class GraphVisualisation extends VerticalLayout implements BeforeEnterObs
         this.dateFormatter = dateFormatter;
 
         this.maxDownloadBytes = maxDownloadBytes;
+        this.withBusinessStreams = withBusinessStreams;
 
         this.setMargin(false);
 
@@ -163,7 +168,9 @@ public class GraphVisualisation extends VerticalLayout implements BeforeEnterObs
         this.searchResults.setWidth("100%");
 
         this.createModuleGrid();
-        this.createdBusinessStreamGrid();
+        if(this.withBusinessStreams) {
+            this.createdBusinessStreamGrid();
+        }
         this.createToolsSlider();
         this.createSearchSlider();
     }
@@ -395,7 +402,9 @@ public class GraphVisualisation extends VerticalLayout implements BeforeEnterObs
         }
 
         this.populateModulesGrid();
-        this.populateBusinessStreamGrid();
+        if(this.withBusinessStreams) {
+            this.populateBusinessStreamGrid();
+        }
 
         try {
             if(this.visualisationType != null && this.visualisationType.equals(VisualisationType.BUSINESS_STREAM.name())
@@ -531,36 +540,10 @@ public class GraphVisualisation extends VerticalLayout implements BeforeEnterObs
         modulesLayout.setSizeFull();
         modulesLayout.add(this.modulesGrid);
 
-
-        VerticalLayout businessStreamLayout = new VerticalLayout();
-        businessStreamLayout.getThemeList().remove("padding");
-        businessStreamLayout.setSizeFull();
-
-        uploadBusinssStreamButton = new Button(VaadinIcon.PLUS.create());
-        uploadBusinssStreamButton.setId("uploadBusinessStreamButton");
-        uploadBusinssStreamButton.addClickListener((ComponentEventListener<ClickEvent<Button>>) buttonClickEvent ->
-        {
-            BusinessStreamUploadDialog uploadDialog = new  BusinessStreamUploadDialog(this.businessStreamMetaDataService);
-            uploadDialog.open();
-
-            uploadDialog.addOpenedChangeListener(dialogOpenedChangeEvent -> populateBusinessStreamGrid());
-        });
-
-        uploadBusinssStreamButtonTooltip = TooltipHelper.getTooltipForComponentBottom(uploadBusinssStreamButton
-            , getTranslation("tooltip.upload-business-stream", UI.getCurrent().getLocale()));
-
-        businessStreamLayout.add(uploadBusinssStreamButtonTooltip, uploadBusinssStreamButton, this.businessStreamGrid);
-        businessStreamLayout.setHorizontalComponentAlignment(Alignment.END, uploadBusinssStreamButton);
-
-        businessStreamLayout.addAttachListener((ComponentEventListener<AttachEvent>) attachEvent ->
-        {
-            if(uploadBusinssStreamButtonTooltip != null && this.uploadBusinssStreamButton != null)
-            {
-                this.uploadBusinssStreamButtonTooltip.attachToComponent(this.uploadBusinssStreamButton);
-            }
-        });
-
-        tabs.add((SerializableSupplier<com.vaadin.flow.component.Component>) () -> businessStreamLayout, getTranslation("label.business-streams", UI.getCurrent().getLocale()));
+        if(this.withBusinessStreams) {
+            VerticalLayout businessStreamLayout = this.createBusinessStreamLayout();
+            tabs.add((SerializableSupplier<com.vaadin.flow.component.Component>) () -> businessStreamLayout, getTranslation("label.business-streams", UI.getCurrent().getLocale()));
+        }
         tabs.add((SerializableSupplier<com.vaadin.flow.component.Component>) () -> modulesLayout, getTranslation("label.modules", UI.getCurrent().getLocale()));
 
 
@@ -595,6 +578,42 @@ public class GraphVisualisation extends VerticalLayout implements BeforeEnterObs
         tab.getStyle().set("padding-left", "20px");
         tab.getStyle().set("padding-right", "20px");
         super.add(toolSlider);
+    }
+
+    /**
+     * The list of the business streams, with the button that uploads one.
+     */
+    private VerticalLayout createBusinessStreamLayout()
+    {
+        VerticalLayout businessStreamLayout = new VerticalLayout();
+        businessStreamLayout.getThemeList().remove("padding");
+        businessStreamLayout.setSizeFull();
+
+        uploadBusinssStreamButton = new Button(VaadinIcon.PLUS.create());
+        uploadBusinssStreamButton.setId("uploadBusinessStreamButton");
+        uploadBusinssStreamButton.addClickListener((ComponentEventListener<ClickEvent<Button>>) buttonClickEvent ->
+        {
+            BusinessStreamUploadDialog uploadDialog = new  BusinessStreamUploadDialog(this.businessStreamMetaDataService);
+            uploadDialog.open();
+
+            uploadDialog.addOpenedChangeListener(dialogOpenedChangeEvent -> populateBusinessStreamGrid());
+        });
+
+        uploadBusinssStreamButtonTooltip = TooltipHelper.getTooltipForComponentBottom(uploadBusinssStreamButton
+            , getTranslation("tooltip.upload-business-stream", UI.getCurrent().getLocale()));
+
+        businessStreamLayout.add(uploadBusinssStreamButtonTooltip, uploadBusinssStreamButton, this.businessStreamGrid);
+        businessStreamLayout.setHorizontalComponentAlignment(Alignment.END, uploadBusinssStreamButton);
+
+        businessStreamLayout.addAttachListener((ComponentEventListener<AttachEvent>) attachEvent ->
+        {
+            if(uploadBusinssStreamButtonTooltip != null && this.uploadBusinssStreamButton != null)
+            {
+                this.uploadBusinssStreamButtonTooltip.attachToComponent(this.uploadBusinssStreamButton);
+            }
+        });
+
+        return businessStreamLayout;
     }
 
     /**

@@ -6,6 +6,7 @@ import com.vaadin.flow.router.BeforeEnterObserver;
 import com.vaadin.flow.router.PageTitle;
 import com.vaadin.flow.router.Route;
 import com.vaadin.flow.spring.annotation.UIScope;
+import org.ikasan.dashboard.business.stream.BusinessStreamActivation;
 import org.ikasan.dashboard.ui.layout.IkasanAppLayout;
 import org.ikasan.dashboard.ui.util.DateFormatter;
 import org.ikasan.dashboard.ui.visualisation.util.VisualisationType;
@@ -57,6 +58,9 @@ public class GraphView extends VerticalLayout implements BeforeEnterObserver
 
     @Autowired
     private ConfigurationMetaDataService configurationMetadataService;
+
+    @Autowired
+    private BusinessStreamActivation businessStreamActivation;
 
     @Autowired
     private BusinessStreamMetaDataService<BusinessStreamMetaData> businessStreamMetaDataService;
@@ -120,7 +124,7 @@ public class GraphView extends VerticalLayout implements BeforeEnterObserver
             this.configurationMetadataService, this.businessStreamMetaDataService,
             this.hospitalAuditService, this.resubmissionRestService, this.replayRestService, this.replayAuditService,
             this.metaDataApplicationRestService, this.moduleMetadataBatchInsert, this.triggerRestService, this.dynamicImagePath,
-            this.dateFormatter, this.maxDownloadBytes);
+            this.dateFormatter, this.maxDownloadBytes, this.businessStreamActivation.isActive());
 
         this.add(graphVisualisation);
 

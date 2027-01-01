@@ -6,7 +6,7 @@
 |---|---|
 | **Route** | `/designer` |
 | **Dashboard class** | `ui/visualisation/view/BusinessStreamDesignerView.java` |
-| **How a user gets here** | The **Designer** item of the side menu. The menu offers it, and the view opens, only for users who hold business stream administration or `ALL`. |
+| **How a user gets here** | The **Designer** item of the side menu. The menu offers it, and the view opens, only for users who hold business stream administration or `ALL`, and only when business streams [are active](../../../../../docs/features.md#when-business-streams-are-active). |
 
 The designer is a canvas for drawing a business stream: the flows of modules, message channels, integrated systems, shapes and text, joined by connections. From a flow on the canvas it can add the flows connected to it, which it finds from the configuration the modules sent ([how](../../../../../docs/features.md#how-the-designer-finds-connected-flows)), and say why they are connected. Its File menu starts a new stream, opens, saves and manages the stored ones.
 
@@ -194,4 +194,5 @@ Nothing else.
 - What the right-click menus of labels and shapes change, and the arrows a connection's menu offers.
 - Searching the streams as a business stream administrator who may not see every module, and a stream saved by another node of a cluster: `BusinessStreamAccessTest` and `BusinessStreamSearchServiceTest` cover them without a browser.
 - Connected flows by Pulsar topics, default brokers, files of subdirectories, and mistakes in the settings of the endpoint rules: the tests of `business/stream/link` and `ConnectionDetailsAdapterTest` cover them without a browser.
+- A dashboard in which business streams are not active: `BusinessStreamsNotActiveTest` and `BusinessStreamActivationTest` of the dashboard cover it without a browser.
 - The Designer menu item: the tests open the route directly, and `expectations/access/views.yaml` does not list this view.

@@ -14,6 +14,20 @@ What the dashboard does for its users, and where each part lives. Each screen ha
 | Find wiretaps, errors, exclusions and replay events | [Search](../ikasaneip/test-harness/docs/views/Search/README.md) | `ui/search` |
 | Everything recorded about one event | [Event life id](../ikasaneip/test-harness/docs/views/eventLifeId/README.md) | `ui/general/component` |
 
+### When business streams are active
+
+A dashboard that runs the scheduler does without business streams. They are active when `is.ikasan.enterprise.scheduler.instance` is `false`. `business.stream.enabled` overrides this either way: set it to `true` in a dashboard that runs the scheduler and is the console of integration modules too. The log says at start-up whether they are active, and by which setting. The code asks `business/stream/BusinessStreamActivation`.
+
+When they are not active:
+
+- The home dashboard does not list them, the menu has no **Designer**, and the visualisation lists the modules only. The address of the designer and a link to a stream lead to the user's landing page.
+- The configuration of the modules is not read for them, nothing is kept in memory, and the job `businessStreamFlowLinksRefreshJob` is not there.
+- Their [emails](#notifications) are not sent. The log warns of it at start-up when `dashboard.notification` is configured.
+- The stored streams stay as they are, and are there again when business streams are switched on.
+- The diagrams of modules and flows are not affected.
+
+**When you upgrade from 5.0.0 or earlier**, where business streams were always there: `is.ikasan.enterprise.scheduler.instance` is `true` in the shipped file, so an installation that uses business streams, or sends emails about them, has to add `business.stream.enabled=true`.
+
 ### Finding a business stream
 
 The search box of **Business Streams** on the home dashboard finds the streams that have the typed text in them: any part of a name, in upper or lower case. The text needs at least two characters, so that names such as `FX` or `MQ` are found. All the streams the user may see are listed when the box is empty, and also with one character, when a message says that it takes two.
@@ -112,7 +126,7 @@ How this works at run time is in [the scheduler](scheduler.md).
 ## Notifications
 
 - **Scheduler**: emails when a job starts, completes, fails, is overdue, or runs for too long or too short a time (`MonitorType`). Set for each job plan.
-- **Business streams**: emails about errors in the flows of a stream.
+- **Business streams**: emails about excluded messages in the flows of a stream, set up with `dashboard.notification`. Only when [business streams are active](#when-business-streams-are-active).
 
 Emails are Thymeleaf templates, sent through `mail.*`. Links in them start with `mail.link.url`. **`notifications.enabled` is `false` in the shipped `application.properties`**, though the code defaults to `true`; it switches the scheduler's monitors.
 

@@ -8,7 +8,7 @@
 | **Dashboard class** | `ui/dashboard/view/DashboardView.java` |
 | **How a user gets here** | Logging in, or the **Dashboard** item of the side menu. A user who holds a dashboard authority is also sent here when turned away from a view they may not open. |
 
-The home dashboard shows five widgets: the business streams, the modules and agents, the flows counted by state, a chart of exclusions and actioned exclusions per day, and a chart of error occurrences per minute.
+The home dashboard shows five widgets: the business streams, the modules and agents, the flows counted by state, a chart of exclusions and actioned exclusions per day, and a chart of error occurrences per minute. The business streams are left out when they [are not active](../../../../../docs/features.md#when-business-streams-are-active), as in a dashboard that runs the scheduler and does not say otherwise. The harness's dashboard runs the scheduler and has them: `docker/dashboard/application-harness.properties` sets `business.stream.enabled=true`.
 
 ## Tests
 
@@ -74,3 +74,4 @@ Writes two errors, 90 and 150 seconds old, to the store, then refreshes the erro
 - Downloading a module's log file from the **Modules and Agents** widget (it needs a running module).
 - The "view" links in the flow status widget's lists of flows.
 - The change password dialog shown to a user who must change their password.
+- A dashboard in which business streams are not active: `BusinessStreamsNotActiveTest` of the dashboard covers it without a browser.
