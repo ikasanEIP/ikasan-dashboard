@@ -62,7 +62,8 @@ public class SolrBusinessStreamMetadataDaoImpl extends SolrDaoBase<SolrBusinessS
 
     public BusinessStreamMetaData findById(String id)
     {
-        String queryString = "id:\"" + id + "\" AND type:\"" + BUSINESS_STREAM_METADATA + "\"";
+        // the id is the name the user gave the stream, which can have any character in it
+        String queryString = "id:\"" + ClientUtils.escapeQueryChars(id) + "\" AND type:\"" + BUSINESS_STREAM_METADATA + "\"";
 
         logger.debug("queryString: " + queryString);
 

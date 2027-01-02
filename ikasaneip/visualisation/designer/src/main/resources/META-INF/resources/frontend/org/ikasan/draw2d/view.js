@@ -56,30 +56,22 @@ View = draw2d.Canvas.extend({
         if(readonly === false) {
             Mousetrap.bind(['left'], function (event) {
                 var diff = _this.getZoom() < 0.5 ? 0.5 : 1;
-                _this.getSelection().each(function (i, f) {
-                    f.translate(-diff, 0);
-                });
+                _this.moveSelection(-diff, 0);
                 return false;
             });
             Mousetrap.bind(['up'], function (event) {
                 var diff = _this.getZoom() < 0.5 ? 0.5 : 1;
-                _this.getSelection().each(function (i, f) {
-                    f.translate(0, -diff);
-                });
+                _this.moveSelection(0, -diff);
                 return false;
             });
             Mousetrap.bind(['right'], function (event) {
                 var diff = _this.getZoom() < 0.5 ? 0.5 : 1;
-                _this.getSelection().each(function (i, f) {
-                    f.translate(diff, 0);
-                });
+                _this.moveSelection(diff, 0);
                 return false;
             });
             Mousetrap.bind(['down'], function (event) {
                 var diff = _this.getZoom() < 0.5 ? 0.5 : 1;
-                _this.getSelection().each(function (i, f) {
-                    f.translate(0, diff);
-                });
+                _this.moveSelection(0, diff);
                 return false;
             });
 
@@ -156,6 +148,16 @@ View = draw2d.Canvas.extend({
 
         this.reset();
 
+    },
+
+    moveSelection:function(dx, dy) {
+        let selection = this.getSelection();
+        selection.each(function (i, f) {
+            f.translate(dx, dy);
+        });
+        if(selection.getSize() > 0) {
+            this.fireEvent("figure:keymove");
+        }
     },
 
     paste:function() {

@@ -5,6 +5,7 @@ import com.vaadin.flow.component.ComponentEventListener;
 import com.vaadin.flow.component.ModalityMode;
 import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.button.Button;
+import com.vaadin.flow.component.confirmdialog.ConfirmDialog;
 import com.vaadin.flow.component.html.Image;
 import com.vaadin.flow.component.html.NativeLabel;
 import com.vaadin.flow.component.orderedlayout.FlexComponent;
@@ -12,6 +13,7 @@ import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.textfield.TextArea;
 import com.vaadin.flow.component.textfield.TextField;
+import com.vaadin.flow.function.SerializableConsumer;
 import org.ikasan.dashboard.ui.general.component.AbstractCloseableResizableDialog;
 import org.ikasan.dashboard.ui.general.component.NotificationHelper;
 import org.ikasan.mongo.persistence.business.stream.metadata.model.BusinessStreamMetaDataImpl;
@@ -26,19 +28,20 @@ public class BusinessStreamSaveAsDialog extends AbstractCloseableResizableDialog
 
     private BusinessStreamMetaDataService<BusinessStreamMetaData> businessStreamMetaDataService;
 
-    private String id;
-    private String name;
-    private String description;
+    private SerializableConsumer<BusinessStreamMetaData> saved;
 
     /**
      * Constructor
      *
      * @param businessStreamMetaDataService
+     * @param businessStreamJson
+     * @param saved called once the business stream is stored.
      */
     public BusinessStreamSaveAsDialog(BusinessStreamMetaDataService<BusinessStreamMetaData> businessStreamMetaDataService,
-                                      String businessStreamJson)
+                                      String businessStreamJson, SerializableConsumer<BusinessStreamMetaData> saved)
     {
         this.businessStreamMetaDataService = businessStreamMetaDataService;
+        this.saved = saved;
         if(this.businessStreamMetaDataService == null)
         {
             throw new IllegalArgumentException("businessStreamMetaDataService cannot be null!");
@@ -97,27 +100,22 @@ public class BusinessStreamSaveAsDialog extends AbstractCloseableResizableDialog
                 }
 
 
-                BusinessStreamMetaData saveBusinessStreamMetaData = new BusinessStreamMetaDataImpl();
-                saveBusinessStreamMetaData.setId(businessStreamNameTextfield.getValue());
-                saveBusinessStreamMetaData.setName(businessStreamNameTextfield.getValue());
-                saveBusinessStreamMetaData.setDescription(businessStreamDescriptionTextfield.getValue());
-                saveBusinessStreamMetaData.setJson(businessStreamJson);
+                BusinessStreamMetaData businessStream = new BusinessStreamMetaDataImpl();
+                businessStream.setId(businessStreamNameTextfield.getValue());
+                businessStream.setName(businessStreamNameTextfield.getValue());
+                businessStream.setDescription(businessStreamDescriptionTextfield.getValue());
+                businessStream.setJson(businessStreamJson);
 
-                this.businessStreamMetaDataService.save(saveBusinessStreamMetaData);
-                // only a saved stream becomes the one the designer's Save saves to
-                this.id = saveBusinessStreamMetaData.getId();
-                this.name = saveBusinessStreamMetaData.getName();
-                this.description = saveBusinessStreamMetaData.getDescription();
+                if (this.businessStreamMetaDataService.findById(businessStream.getId()) != null) {
+                    this.askBeforeReplacing(businessStream);
+                    return;
+                }
+
+                this.save(businessStream);
             }
             catch (Exception e) {
-                logger.error(String.format("An error has occurred saving business stream[%s]",name), e);
-                NotificationHelper.showUserNotification(getTranslation("notification.error-saving-business-stream", UI.getCurrent().getLocale()));
-                this.close();
-                return;
+                this.reportError(businessStreamNameTextfield.getValue(), e);
             }
-
-            NotificationHelper.showUserNotification(getTranslation("notification.business-stream-saved", UI.getCurrent().getLocale()));
-            this.close();
         });
 
         Button cancelButton = new Button(getTranslation("button.cancel", UI.getCurrent().getLocale()));
@@ -134,15 +132,34 @@ public class BusinessStreamSaveAsDialog extends AbstractCloseableResizableDialog
     }
 
 
-    public String getBusinessStreamId() {
-        return id;
+    private void askBeforeReplacing(BusinessStreamMetaData businessStream) {
+        ConfirmDialog dialog = new ConfirmDialog(getTranslation("header.replace-business-stream", UI.getCurrent().getLocale()),
+            String.format(getTranslation("label.replace-business-stream", UI.getCurrent().getLocale()), businessStream.getName()),
+            getTranslation("button.replace", UI.getCurrent().getLocale()), event -> {
+                try {
+                    this.save(businessStream);
+                }
+                catch (Exception e) {
+                    this.reportError(businessStream.getName(), e);
+                }
+            },
+            getTranslation("button.cancel", UI.getCurrent().getLocale()), event -> {});
+        dialog.setId("replaceBusinessStreamDialog");
+        dialog.setConfirmButtonTheme("error primary");
+        dialog.open();
     }
 
-    public String getName() {
-        return name;
+    private void save(BusinessStreamMetaData businessStream) {
+        this.businessStreamMetaDataService.save(businessStream);
+        this.saved.accept(businessStream);
+
+        NotificationHelper.showUserNotification(getTranslation("notification.business-stream-saved", UI.getCurrent().getLocale()));
+        this.close();
     }
 
-    public String getDescription() {
-        return description;
+    private void reportError(String name, Exception e) {
+        logger.error(String.format("An error has occurred saving business stream[%s]", name), e);
+        NotificationHelper.showUserNotification(getTranslation("notification.error-saving-business-stream", UI.getCurrent().getLocale()));
+        this.close();
     }
 }

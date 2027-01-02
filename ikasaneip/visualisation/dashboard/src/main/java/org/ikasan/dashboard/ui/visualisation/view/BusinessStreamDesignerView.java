@@ -32,6 +32,7 @@ import org.ikasan.dashboard.ui.layout.IkasanAppLayout;
 import org.ikasan.dashboard.ui.visualisation.actions.BusinessStreamManageFunction;
 import org.ikasan.dashboard.ui.visualisation.actions.BusinessStreamOpenFunction;
 import org.ikasan.dashboard.ui.visualisation.actions.BusinessStreamSaveAsFunction;
+import org.ikasan.dashboard.ui.visualisation.actions.BusinessStreamSaveFunction;
 import org.ikasan.dashboard.ui.visualisation.adapter.service.ConnectedFlowsCanvasAdapter;
 import org.ikasan.dashboard.ui.visualisation.component.BusinessStreamIntegratedSystemUploadDialog;
 import org.ikasan.dashboard.ui.visualisation.component.ConnectionDetailsDialog;
@@ -44,14 +45,12 @@ import org.ikasan.designer.event.CanvasItemDoubleClickEvent;
 import org.ikasan.designer.event.CanvasItemDoubleClickEventListener;
 import org.ikasan.designer.event.CanvasItemRightClickEvent;
 import org.ikasan.designer.event.CanvasItemRightClickEventListener;
-import org.ikasan.designer.function.SaveFunction;
 import org.ikasan.designer.menu.LabelContextMenu;
 import org.ikasan.designer.menu.LineContextMenu;
 import org.ikasan.designer.menu.ShapeContextMenu;
 import org.ikasan.designer.model.CanvasAdditions;
 import org.ikasan.designer.model.Figure;
 import org.ikasan.designer.pallet.*;
-import org.ikasan.mongo.persistence.business.stream.metadata.model.BusinessStreamMetaDataImpl;
 import org.ikasan.security.service.authentication.IkasanAuthentication;
 import org.ikasan.spec.metadata.model.BusinessStreamMetaData;
 import org.ikasan.spec.metadata.service.BusinessStreamMetaDataService;
@@ -88,7 +87,7 @@ import java.util.stream.Stream;
 @PermitAll
 @PreserveOnRefresh
 public class BusinessStreamDesignerView extends VerticalLayout implements BeforeEnterObserver, CanvasItemRightClickEventListener
-    , CanvasItemDoubleClickEventListener, BeforeLeaveObserver, SaveFunction
+    , CanvasItemDoubleClickEventListener, BeforeLeaveObserver
 {
     Logger logger = LoggerFactory.getLogger(BusinessStreamDesignerView.class);
 
@@ -114,8 +113,6 @@ public class BusinessStreamDesignerView extends VerticalLayout implements Before
     @Value(value = "${integrated.systems.image.path}")
     private String integratedSystemsImagePath;
 
-    private ArrayList<Image> integratedSystems;
-
     private Dialog contextMenu;
 
     private String contextMenuFigure;
@@ -138,8 +135,8 @@ public class BusinessStreamDesignerView extends VerticalLayout implements Before
     {
         this.integratedSystemPalette = this.createIntegratedSystemsPalette();
 
-        businessStreamDesigner = new Designer(new BusinessStreamOpenFunction(this.businessStreamMetaDataService, this.moduleMetadataService, this.integratedSystems)
-            ,this, new BusinessStreamSaveAsFunction(this.businessStreamMetaDataService),
+        businessStreamDesigner = new Designer(new BusinessStreamOpenFunction(this.businessStreamMetaDataService, this.moduleMetadataService)
+            , new BusinessStreamSaveFunction(this.businessStreamMetaDataService), new BusinessStreamSaveAsFunction(this.businessStreamMetaDataService),
             new BusinessStreamManageFunction(this.businessStreamMetaDataService, this.moduleMetadataService), this.integratedSystemsImagePath);
 
         businessStreamDesigner.addCanvasItemRightClickEventListener(this);
@@ -290,8 +287,7 @@ public class BusinessStreamDesignerView extends VerticalLayout implements Before
         layout.setAlignContent(FlexLayout.ContentAlignment.START);
 
         try {
-            this.integratedSystems = this.getIntegratedSystems();
-            this.integratedSystems.forEach(item -> {
+            this.getIntegratedSystems().forEach(item -> {
                 if(item instanceof DesignerPalletImageItem) {
                     this.addItemToLayout((DesignerPalletImageItem) item, layout);
                 }
@@ -299,7 +295,6 @@ public class BusinessStreamDesignerView extends VerticalLayout implements Before
         }
         catch (IOException e) {
             logger.error("Could not get integrated systems", e);
-            this.integratedSystems = new ArrayList<>();
         }
 
         DesignerPalletButtonItem palletIconItem = new DesignerPalletButtonItem(VaadinIcon.PLUS.create(), designerPalletItem -> {
@@ -476,27 +471,6 @@ public class BusinessStreamDesignerView extends VerticalLayout implements Before
     }
 
     @Override
-    public void save(String id, String name, String description, String payload) {
-        try {
-            BusinessStreamMetaData businessStreamMetaData = new BusinessStreamMetaDataImpl();
-            businessStreamMetaData.setName(name);
-            businessStreamMetaData.setDescription(description);
-            businessStreamMetaData.setId(id);
-            businessStreamMetaData.setJson(payload);
-
-            this.businessStreamMetaDataService.save(businessStreamMetaData);
-        }
-        catch (Exception e) {
-            logger.error(String.format("An error has occurred saving business stream[%s]",name), e);
-            NotificationHelper.showUserNotification(getTranslation("notification.error-saving-business-stream", UI.getCurrent().getLocale()));
-            return;
-        }
-
-        NotificationHelper.showUserNotification(getTranslation("notification.business-stream-saved", UI.getCurrent().getLocale()));
-    }
-
-
-    @Override
     public void beforeEnter(BeforeEnterEvent beforeEnterEvent)
     {
         // the designer is for the users the menu offers it to
@@ -512,7 +486,7 @@ public class BusinessStreamDesignerView extends VerticalLayout implements Before
             initialised = true;
         }
 
-        this.businessStreamDesigner.restore();
+        this.businessStreamDesigner.restore(SecurityContextHolder.getContext().getAuthentication().getName());
     }
 
     @Override
