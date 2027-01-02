@@ -239,14 +239,13 @@ public class BusinessStreamVisualisation extends VerticalLayout implements Befor
     }
 
     private void drawFlowStatus(FlowState state) {
-        if (this.flowMap != null && flowMap.containsKey(state.getModuleName() + "." + state.getFlowName())) {
-            Flow flow = flowMap.get(state.getModuleName() + "." + state.getFlowName());
-
+        // a flow can be in a stream more than once
+        this.flows.stream().filter(flow -> flow.getId().getName().equals(state.getModuleName() + "." + state.getFlowName())).forEach(flow -> {
             this.designerCanvas.removeFigure(flow.getStatusIdentifier());
 
             this.designerCanvas.addBoundary(flow.getStatusIdentifier(), flow.getId().toString(), flow.getX() - 5
                 , flow.getY() - 5, flow.getHeight() + 10, flow.getWidth() + 10, state.getState().getStateColour());
-        }
+        });
     }
 
     public void search(List<String> entityTypes, String searchTerm, long startTime, long endTime) {
@@ -454,6 +453,7 @@ public class BusinessStreamVisualisation extends VerticalLayout implements Befor
             businessStreamMetaData.getJson());
 
         this.flowMap = new HashMap<>();
+        this.flows = new ArrayList<>();
         this.stringSearchFoundStatusMap = new HashMap<>();
 
         flows.forEach(flowJson -> {

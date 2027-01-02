@@ -12,7 +12,7 @@ The designer is a canvas for drawing a business stream: the flows of modules, me
 
 ## Tests
 
-40 test methods.
+50 test methods.
 
 ### `stream/BusinessStreamIT`
 
@@ -31,6 +31,12 @@ Adds the two flows of `bs-orders` and a message channel to the canvas, connects 
 #### `aStreamShowsItsFlowsInTheColoursOfTheirStates`
 
 This test is about the read-only view of a stream ([`visualisationTab`](../visualisationTab/README.md)), not the designer. It writes a stream of the two flows to the store and opens `visualisationTab/BUSINESS_STREAM:<name>`. The view must show the stream's name as a heading, its description and the connection, and frame one flow in the colour of running and the other in the colour of stopped in error. When the module reports `Order Dispatch` running, both frames must take the colour of running. The test puts the state back.
+
+- **Tags:** `stream`, `mutating`
+
+#### `aCopiedFlowIsAFlowLikeAnyOther`
+
+Copies `Price Orders` with the **Copy** and **Paste** buttons and moves the copy away with the mouse. **Add connected flows** of the copy must add three flows and six connections, all of them to the copy and none to the original. On a new canvas, it copies `Order Intake`, saves the stream and opens its read-only view ([`visualisationTab`](../visualisationTab/README.md)), which must frame both icons in the colour of running.
 
 - **Tags:** `stream`, `mutating`
 
@@ -271,17 +277,76 @@ Draws a channel and loses the session. Another user then opens the designer in t
 - **Tags:** `stream`, `mutating`
 - **Persona:** `access-streams-pricing`, for the second user
 
+### `stream/DesignerItemsIT`
+
+What a user can put on the canvas and change there ([what](../../../../../docs/features.md#what-can-be-put-on-a-diagram)): message channels, copies, shapes, and images for integrated systems. Every stream the tests create is named "Drawn Items ..." and is removed before each test and after the class. Where a test saves and opens a stream, as many figures must be on the canvas as before.
+
+#### `aMessageChannelCanHaveColonsInItsName`
+
+Adds a message channel named `queue:orders.new`. It must be on the canvas with this name, and still there after the stream is saved and opened.
+
+- **Tags:** `stream`, `mutating`
+
+#### `theMenuBarHasTheFileMenuOnly`
+
+Opens the designer. The menu bar must have the **File** menu and no other.
+
+- **Tags:** `stream`, `mutating`
+
+#### `aCopiedChannelIsAChannelLikeAnyOther`
+
+Copies a message channel with the **Copy** and **Paste** buttons. The copy must be a channel of the same name with an id of its own, 20 pixels to the right and below, as big as the original, with its label in the same place and look, and with six ports. A second **Paste** must be 40 pixels away. Two times **Undo** must leave only the original, and **Redo** must bring a whole copy back. Dragged with the mouse, the copy must move with its label while the original stays. A connection drawn with the mouse must join the two, and the copy must be where it was, still connected, after the stream is saved and opened.
+
+- **Tags:** `stream`, `mutating`, `smoke`
+
+#### `connectedItemsAreCopiedWithTheirConnection`
+
+Selects two connected channels, the second with the shift key, and copies them with the keyboard. It moves one of the originals before it pastes with the keyboard: the copy must be beside the place where the original was when it was copied. The two copies must have a connection of their own. **Undo** must take the copies and their connection away, **Redo** must bring them back, and both connections must be there after the stream is saved and opened.
+
+- **Tags:** `stream`, `mutating`
+
+#### `textsAndShapesAreCopiedAsTheyLook`
+
+Copies a rectangle, a triangle, an oval and a circle. Each must give one new shape of the same size, colours and line, 20 pixels away. It also copies a text and edits the copy: the original must keep its words.
+
+- **Tags:** `stream`, `mutating`
+
+#### `theDeleteButtonRemovesAnIconWithItsLabel`
+
+Selects one of two connected channels and presses the **Delete** button above the canvas. Its icon, label and connection must be gone and the other channel must stay. One **Undo** must bring all of it back.
+
+- **Tags:** `stream`, `mutating`
+
+#### `aTriangleIsAddedLikeARectangle`
+
+Adds a rectangle and a triangle from the **Shapes** palette, each after the mouse was at another place on the canvas. The triangle must have the size of the rectangle and no fill either, and be as far from it as the two places of the mouse are. It must be the same after the stream is saved and opened.
+
+- **Tags:** `stream`, `mutating`
+
+#### `theMenuOfACircleChangesItsLine`
+
+Adds a circle and right-clicks it. The menu must have no corner radius, and the line width and line type chosen in it must be those of the circle, also after the stream is saved and opened.
+
+- **Tags:** `stream`, `mutating`
+
+#### `onlyAnImageTheDesignerCanShowIsTaken`
+
+Opens the upload of the **Integrated Systems** palette and presses **Save**, which must ask for an image. It then chooses an SVG, a text file, and an SVG whose name ends in `.png`. Each must be refused with a message that names the types that can be used, and **Save** must ask for an image again. The directory of the images must be as it was. A PNG chosen in the same dialog must be saved, and the browser must be able to load it on the canvas. The test removes the image.
+
+- **Tags:** `stream`, `mutating`
+
 ## Also exercised by
 
 Nothing else.
 
 ## Not covered
 
-- The **Shapes** palette (rectangle, triangle, oval, circle).
+- Dragging an item from a palette to the canvas: the tests add items with a double-click.
+- An image that cannot be written to the directory: `BusinessStreamIntegratedSystemUploadDialogTest` of the dashboard covers it without a browser, and each type of image that can be used.
 - Adding a flow of a scheduler agent from the **General** palette.
 - A save that fails because the store does not answer: `BusinessStreamSaveTest` of the dashboard covers it without a browser.
 - Two users who save the same stream at the same moment: the designer does not prevent that one replaces the other.
-- What the right-click menus of labels and shapes change, and the arrows a connection's menu offers.
+- What the right-click menus of labels change, the corner radius of a shape, and the arrows a connection's menu offers.
 - Searching the streams as a business stream administrator who may not see every module, and a stream saved by another node of a cluster: `BusinessStreamAccessTest` and `BusinessStreamSearchServiceTest` cover them without a browser.
 - Connected flows by Pulsar topics, default brokers, files of subdirectories, and mistakes in the settings of the endpoint rules: the tests of `business/stream/link` and `ConnectionDetailsAdapterTest` cover them without a browser.
 - A dashboard in which business streams are not active: `BusinessStreamsNotActiveTest` and `BusinessStreamActivationTest` of the dashboard cover it without a browser.

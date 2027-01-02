@@ -59,6 +59,15 @@ The column **Found in** says what the text is in. It has a line for each type in
 
 The browser keeps the drawing in its session storage, only while there are changes that are not saved, so it is gone when the tab is closed and is not on other computers. The code is in `DesignerCanvas` and `designer-connector-flow.js` of `visualisation/designer`, and the questions are in `ui/visualisation/actions`.
 
+### What can be put on a diagram
+
+- **Images for integrated systems are PNG, JPG, GIF or BMP.** The plus button of the **Integrated Systems** palette stores an image for all users, in the directory `integrated.systems.image.path`. The designer reads the size of an image in Java, which has no support for SVG, so an SVG is refused with a message, like any file that is not an image. The check is of what is in the file, not only of its name.
+- **A message channel can have any name**, with colons too, such as `queue:orders.new`.
+- **Copy and Paste take an icon with its label and ports**, and a group with what is in it. The connections between the copied icons are copied with them. Each paste is a little further from the original, and one **Undo** takes it back. A copied flow is the same flow a second time: it has the same menu, and the view of the stream shows its state on both icons.
+- **A job plan is drawn with the same canvas**, but a job is in its plan once, so its icon is not copied.
+
+An icon has the id `<type>:<name>:<uuid>`, such as `FLOW:orders.Order Intake:fd6c41cf-...`. The type is what is before the first colon and the uuid what is after the last, which `DesignerItemIdentifier` reads. A copy has the type and name of the original and a uuid of its own. The code of the canvas is in `view.js` of `visualisation/designer`.
+
 ### How the designer finds connected flows
 
 Double-click a flow in the designer, on its icon or its name, and choose **Add connected flows**. It works from that one flow: the designer adds the flows upstream and downstream of it, and the queues, topics, file locations and other places between them, and what is connected to those flows in turn. **Connection details**, in the same menu, says why each link is there. The code is in `business/stream/link` (what is connected) and `ui/visualisation/adapter/service/ConnectedFlowsCanvasAdapter` (where it goes on the diagram).

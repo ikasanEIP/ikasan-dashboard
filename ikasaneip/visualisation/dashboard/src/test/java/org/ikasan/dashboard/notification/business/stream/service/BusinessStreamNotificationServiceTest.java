@@ -17,6 +17,11 @@ import org.junit.After;
 import org.junit.Assert;
 import org.junit.Before;
 import org.junit.Test;
+import org.ikasan.spec.metadata.model.BusinessStreamMetaData;
+import org.ikasan.spec.metadata.service.BusinessStreamMetaDataService;
+import org.ikasan.spec.search.model.IkasanDocumentSearchResults;
+import org.ikasan.spec.search.service.ESBSearchService;
+import org.mockito.Mockito;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.util.FileSystemUtils;
 
@@ -25,6 +30,7 @@ import java.io.InputStream;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Optional;
+import java.util.Set;
 
 public class BusinessStreamNotificationServiceTest extends SolrTestCaseJ4 {
 
@@ -199,6 +205,26 @@ public class BusinessStreamNotificationServiceTest extends SolrTestCaseJ4 {
 
             Assert.assertFalse("Business Stream Exclusions not found!", businessStreamExclusions.isPresent());
         }
+    }
+
+    /** What is before the first dot is the module, and all of the rest is the flow. */
+    @Test
+    public void test_flow_with_colons_in_its_name() {
+        BusinessStreamMetaDataService businessStreamMetaDataService = Mockito.mock(BusinessStreamMetaDataService.class);
+        ESBSearchService esbSearchService = Mockito.mock(ESBSearchService.class);
+        BusinessStreamMetaData businessStream = Mockito.mock(BusinessStreamMetaData.class);
+        Mockito.when(businessStream.getJson()).thenReturn("[{\"type\": \"draw2d.shape.basic.Image\","
+            + " \"id\": \"FLOW:bs-orders.Orders: in v1.2:fd6c41cf-52c2-496a-9f02-16695c6b73f9\"}]");
+        Mockito.when(businessStreamMetaDataService.findById("orders")).thenReturn(businessStream);
+        Mockito.when(esbSearchService.search(Mockito.any(), Mockito.any(), Mockito.any(), Mockito.anyLong(), Mockito.anyLong()
+            , Mockito.anyInt(), Mockito.any(), Mockito.anyBoolean(), Mockito.any(), Mockito.any()))
+            .thenReturn(Mockito.mock(IkasanDocumentSearchResults.class));
+
+        new BusinessStreamNotificationService(businessStreamMetaDataService, esbSearchService)
+            .getBusinessStreamExclusions("orders", 0L, 100);
+
+        Mockito.verify(esbSearchService).search(Mockito.eq(Set.of("bs-orders")), Mockito.eq(Set.of("Orders: in v1.2")), Mockito.any()
+            , Mockito.anyLong(), Mockito.anyLong(), Mockito.anyInt(), Mockito.any(), Mockito.anyBoolean(), Mockito.any(), Mockito.any());
     }
 
     private BusinessStreamNotificationService initialiseService(EmbeddedSolrServer server) {

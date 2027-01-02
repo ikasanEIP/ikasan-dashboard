@@ -98,6 +98,16 @@ public class Figure {
     }
 
     /**
+     * Get the value of a numeric attribute the figure may not have.
+     */
+    public Optional<Number> findAttributeNumberValue(String name) {
+        if(this.attributesObject == null){
+            this.attributesObject = new JSONObject(this.attributes);
+        }
+        return this.attributesObject.isNull(name) ? Optional.empty() : Optional.of(this.attributesObject.getNumber(name));
+    }
+
+    /**
      * Get the identifiers of the figures in this one, when it is a group such as an icon and its label.
      */
     public List<String> getMembers() {

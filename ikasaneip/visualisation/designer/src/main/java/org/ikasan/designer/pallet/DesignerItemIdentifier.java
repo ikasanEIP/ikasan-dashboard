@@ -1,10 +1,5 @@
 package org.ikasan.designer.pallet;
 
-import java.util.Collections;
-import java.util.List;
-import java.util.StringTokenizer;
-import java.util.stream.Collectors;
-
 public class DesignerItemIdentifier {
     public static final String NOT_APPLICABLE = "NOT_APPLICABLE";
 
@@ -40,15 +35,20 @@ public class DesignerItemIdentifier {
         return stringBuilder.toString();
     }
 
+    /**
+     * Read an identifier written by {@link #toString()}. The name can have colons, as that of a queue often does.
+     *
+     * @throws IllegalArgumentException when the text is not a type, a name and a uuid
+     */
     public static DesignerItemIdentifier getIdentifier(String compositeIdentifierString) {
-        List<String> tokens = Collections.list(new StringTokenizer(compositeIdentifierString, ":")).stream()
-            .map(token -> (String) token)
-            .collect(Collectors.toList());
+        int endOfType = compositeIdentifierString.indexOf(':');
+        int endOfName = compositeIdentifierString.lastIndexOf(':');
 
-        if(tokens.size() != 3){
+        if(endOfType < 1 || endOfName <= endOfType + 1 || endOfName == compositeIdentifierString.length() - 1) {
             throw new IllegalArgumentException("The composite identifier does not contain enough tokens!");
         }
 
-        return new DesignerItemIdentifier(tokens.get(0), tokens.get(1), tokens.get(2));
+        return new DesignerItemIdentifier(compositeIdentifierString.substring(0, endOfType),
+            compositeIdentifierString.substring(endOfType + 1, endOfName), compositeIdentifierString.substring(endOfName + 1));
     }
 }

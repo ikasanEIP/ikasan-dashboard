@@ -1,3 +1,75 @@
+/**
+ * Adds copies to the canvas as one step, so that one undo takes all of them back.
+ */
+PasteCommand = draw2d.command.Command.extend({
+
+    NAME: "org.ikasan.designer.PasteCommand",
+
+    /**
+     * @param canvas the canvas
+     * @param elements what to add, as it is in a stored diagram: a connection is after the icons it connects
+     */
+    init: function(canvas, elements) {
+        this._super("Paste");
+        this.canvas = canvas;
+        this.elements = elements;
+        this.figures = [];
+    },
+
+    canExecute: function() {
+        return this.elements.length > 0;
+    },
+
+    execute: function() {
+        this.elements.forEach(element => {
+            let figure = new draw2d.io.json.Reader().createFigureFromType(element.type);
+            if(element.source) {
+                figure.setSource(this.canvas.getFigure(element.source.node).getPort(element.source.port));
+                figure.setTarget(this.canvas.getFigure(element.target.node).getPort(element.target.port));
+            }
+            figure.setPersistentAttributes(element);
+            this.canvas.add(figure);
+            this.figures.push(figure);
+        });
+        this.group();
+    },
+
+    redo: function() {
+        this.figures.forEach(figure => {
+            this.canvas.add(figure);
+            if(figure instanceof draw2d.Connection) {
+                figure.reconnect();
+            }
+        });
+        this.group();
+    },
+
+    undo: function() {
+        this.canvas.setCurrentSelection(null);
+        this.eachMember((group, figure) => group.unassignFigure(figure));
+        this.figures.slice().reverse().forEach(figure => this.canvas.remove(figure));
+    },
+
+    group: function() {
+        this.eachMember((group, figure) => group.assignFigure(figure));
+        this.figures.filter(figure => figure.NAME === 'draw2d.shape.basic.Image').forEach(icon => {
+            icon.setKeepAspectRatio(true);
+            // in front, so that it can be double clicked
+            icon.toFront();
+        });
+        this.canvas.setCurrentSelection(new draw2d.util.ArrayList(this.figures
+            .filter(figure => figure.getComposite() === null && !(figure instanceof draw2d.Connection))));
+    },
+
+    eachMember: function(action) {
+        this.elements.forEach((element, i) => {
+            if(element.composite) {
+                action(this.canvas.getFigure(element.composite), this.figures[i]);
+            }
+        });
+    }
+});
+
 View = draw2d.Canvas.extend({
 
     leftMouseX:0,
@@ -5,11 +77,17 @@ View = draw2d.Canvas.extend({
     rightMouseX:0,
     rightMouseY:0,
 
+    // how far a copy is from what it was copied from
+    pasteOffset:20,
+    // the id of an icon of a business stream: what it is, its name and, after the last colon, a part no other icon has
+    iconId:/^([A-Z_]+:.+:)[^:]+$/,
+
     init:function(app, id, readonly){
         let _this = this;
 
         this._super(id, 128000, 128000);
-        this.clipboardFigure = new draw2d.util.ArrayList();
+        this.copied = [];
+        this.timesPasted = 0;
         this.grid =  new draw2d.policy.canvas.ShowGridEditPolicy(20);
 
         this.setScrollArea("#"+id);
@@ -160,49 +238,71 @@ View = draw2d.Canvas.extend({
         }
     },
 
+    /**
+     * Puts a copy of what was copied on the canvas, each time a little further away.
+     */
     paste:function() {
-        if(this.clipboardFigure!==null){
-            let _this = this;
-            _this.setCurrentSelection(new draw2d.util.ArrayList());
-            this.clipboardFigure.each(function(i,f) {
-                let cloneToAdd = f.clone();
-                let command = new draw2d.command.CommandAdd(_this, cloneToAdd, cloneToAdd.getPosition());
-                _this.getCommandStack().execute(command);
-                if(cloneToAdd.NAME === 'draw2d.shape.basic.Image') {
-                    debugger;
-                    cloneToAdd.setKeepAspectRatio(true);
-                }
-                _this.addSelection(cloneToAdd);
-            });
+        if(this.copied.length === 0) {
+            return;
         }
+
+        let offset = ++this.timesPasted * this.pasteOffset;
+        let ids = new Map(this.copied.map(element => {
+            let icon = element.type === 'draw2d.shape.basic.Image' ? this.iconId.exec(element.id) : null;
+            return [element.id, (icon === null ? "" : icon[1]) + draw2d.util.UUID.create()];
+        }));
+        let moved = points => points.map(point => ({x: point.x + offset, y: point.y + offset}));
+
+        this.getCommandStack().execute(new PasteCommand(this, this.copied.map(element => {
+            let copy = {...$.extend(true, {}, element), id: ids.get(element.id), x: element.x + offset, y: element.y + offset};
+            if(element.composite) {
+                copy.composite = ids.get(element.composite);
+            }
+            if(element.vertices) {
+                copy.vertices = moved(element.vertices);
+            }
+            if(element.source) {
+                copy.source.node = ids.get(element.source.node);
+                copy.target.node = ids.get(element.target.node);
+            }
+            if(element.vertex) {
+                copy.vertex = moved(element.vertex);
+            }
+            return copy;
+        })));
     },
 
+    /**
+     * Keeps the selected figures as they are now, for paste: groups with what is in them, and the connections between the icons.
+     * A job of a job plan is in its plan once, so it is not copied.
+     */
     copy:function() {
-        this.clipboardFigure = new draw2d.util.ArrayList();
-        let _this = this;
-        this.getSelection().each(function(i,f){
-            let figure = f.clone();
-            figure.translate(5,5);
-            _this.clipboardFigure.add(figure);
+        let figures = [];
+        let withMembers = figure => figure instanceof draw2d.shape.composite.Group
+            ? [...figure.getAssignedFigures().asArray().flatMap(withMembers), figure] : [figure];
+        this.getSelection().each((i, selected) => {
+            let all = withMembers(selected);
+            if(all.every(figure => figure.NAME !== 'draw2d.shape.basic.Image' || this.iconId.test(figure.getId()))) {
+                figures.push(...all.filter(figure => !(figure instanceof draw2d.shape.basic.Line)));
+            }
         });
+        let connections = this.getLines().asArray().filter(line => line instanceof draw2d.Connection
+            && figures.includes(line.getSource().getParent()) && figures.includes(line.getTarget().getParent()));
+
+        this.copied = [...figures, ...connections].map(figure => figure.getPersistentAttributes());
+        // what is around the copied figures is not copied with them
+        let ids = this.copied.map(element => element.id);
+        this.copied.filter(element => !ids.includes(element.composite)).forEach(element => delete element.composite);
+        this.timesPasted = 0;
     },
 
+    /**
+     * Deletes what the delete key deletes: groups with what is in them, and the connections of the icons, as one step.
+     */
     delete:function() {
-        let _this = this;
-        this.clipboardFigure = new draw2d.util.ArrayList();
-        this.getSelection().each(function(i,f){
-            debugger;
-            _this.clipboardFigure.add(f)
-        });
+        new draw2d.policy.canvas.DefaultKeyboardPolicy().onKeyDown(this, 46, false, false);
 
-        this.clipboardFigure.each(function(i,f) {
-            debugger;
-            console.log("Deleting figure - " + f);
-            let command = new draw2d.command.CommandDelete(f);
-            _this.getCommandStack().execute(command);
-        });
-
-        this.clipboardFigure = new draw2d.util.ArrayList();
+        this.copied = [];
     },
 
     setCursor:function(cursor)
