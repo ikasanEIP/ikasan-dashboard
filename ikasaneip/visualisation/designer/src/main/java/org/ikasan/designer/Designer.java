@@ -6,6 +6,7 @@ import com.vaadin.componentfactory.TooltipPosition;
 import com.vaadin.flow.component.*;
 import com.vaadin.flow.component.accordion.Accordion;
 import com.vaadin.flow.component.button.Button;
+import com.vaadin.flow.component.confirmdialog.ConfirmDialog;
 import com.vaadin.flow.component.contextmenu.MenuItem;
 import com.vaadin.flow.component.contextmenu.SubMenu;
 import com.vaadin.flow.component.dnd.DropTarget;
@@ -23,9 +24,7 @@ import com.vaadin.flow.router.BeforeEnterEvent;
 import com.vaadin.flow.router.BeforeEnterObserver;
 import com.vaadin.flow.router.BeforeLeaveEvent;
 import com.vaadin.flow.router.BeforeLeaveObserver;
-import org.ikasan.designer.action.IgnoreSaveAndNavigateAction;
-import org.ikasan.designer.action.IgnoreSaveAndNewAction;
-import org.ikasan.designer.action.IgnoreSaveAndOpenAction;
+import org.ikasan.designer.action.DesignerAction;
 import org.ikasan.designer.component.ColorPicker;
 import org.ikasan.designer.component.SavePromptDialog;
 import org.ikasan.designer.event.CanvasItemDoubleClickEventListener;
@@ -33,8 +32,10 @@ import org.ikasan.designer.event.CanvasItemRightClickEventListener;
 import org.ikasan.designer.function.ManageFunction;
 import org.ikasan.designer.function.OpenFunction;
 import org.ikasan.designer.function.SaveAsFunction;
-import org.ikasan.designer.function.SaveFunction;
+import org.ikasan.designer.function.SaveChangesFunction;
 import org.ikasan.designer.model.CanvasAdditions;
+import org.ikasan.designer.model.KeptDrawing;
+import org.ikasan.designer.model.StoredDiagram;
 import org.ikasan.designer.pallet.DesignerPalletImageItem;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -52,15 +53,11 @@ public class Designer extends VerticalLayout implements BeforeEnterObserver, Bef
     private List<ItemPallet> itemPalettes;
     private ColorPicker paintButton = new ColorPicker();
     private OpenFunction openFunction;
-    private SaveFunction saveFunction;
+    private SaveChangesFunction saveFunction;
     private SaveAsFunction saveAsFunction;
     private ManageFunction manageFunction;
-    /** Where the diagram being edited was last opened from or saved as, which Save then saves to. */
-    private enum CurrentSource { NONE, OPEN, SAVE_AS }
-    private CurrentSource currentSource = CurrentSource.NONE;
-    private String diagramId;
-    private String diagramName;
-    private String diagramDescription;
+    /** The question whether to go on with a drawing that was not saved, while it is open. */
+    private ConfirmDialog keptDrawingDialog;
 
     private String dynamicImagePath;
 
@@ -70,7 +67,7 @@ public class Designer extends VerticalLayout implements BeforeEnterObserver, Bef
     /**
      * Constructor
      */
-    public Designer(OpenFunction openFunction, SaveFunction saveFunction
+    public Designer(OpenFunction openFunction, SaveChangesFunction saveFunction
         , SaveAsFunction saveAsFunction, ManageFunction manageFunction,
                     String dynamicImagePath)
     {
@@ -133,34 +130,12 @@ public class Designer extends VerticalLayout implements BeforeEnterObserver, Bef
         SubMenu fileSubMenu = file.getSubMenu();
         MenuItem newDiagram = fileSubMenu.addItem(getTranslation("menu.new", UI.getCurrent().getLocale()));
         newDiagram.addClickListener((ComponentEventListener<ClickEvent<MenuItem>>) menuItemClickEvent -> {
-            this.currentSource = CurrentSource.NONE;
-            if(!this.designerCanvas.isSaved()) {
-                SavePromptDialog savePromptDialog = new SavePromptDialog(new IgnoreSaveAndNewAction(this.designerCanvas),
-                    getTranslation("header.save-required", UI.getCurrent().getLocale()),
-                    getTranslation("label.unsaved-diagram", UI.getCurrent().getLocale()),
-                    getTranslation("button.continue", UI.getCurrent().getLocale()),
-                    getTranslation("button.cancel", UI.getCurrent().getLocale()));
-                savePromptDialog.open();
-            }
-            else {
-                this.designerCanvas.clear();
-            }
+            this.askBeforeDroppingChanges(this.designerCanvas::startNew);
         });
 
         MenuItem open = fileSubMenu.addItem(getTranslation("menu.open", UI.getCurrent().getLocale()));
         open.addClickListener((ComponentEventListener<ClickEvent<MenuItem>>) menuItemClickEvent -> {
-            this.currentSource = CurrentSource.OPEN;
-            if(!this.designerCanvas.isSaved()) {
-                SavePromptDialog savePromptDialog = new SavePromptDialog(new IgnoreSaveAndOpenAction(this.openFunction, this.designerCanvas),
-                    getTranslation("header.save-required", UI.getCurrent().getLocale()),
-                    getTranslation("label.unsaved-diagram", UI.getCurrent().getLocale()),
-                    getTranslation("button.continue", UI.getCurrent().getLocale()),
-                    getTranslation("button.cancel", UI.getCurrent().getLocale()));
-                savePromptDialog.open();
-            }
-            else {
-                this.openFunction.open(this.designerCanvas);
-            }
+            this.openAnother();
         });
 
         fileSubMenu.addItem(new Hr());
@@ -173,8 +148,7 @@ public class Designer extends VerticalLayout implements BeforeEnterObserver, Bef
 
         MenuItem saveAs = fileSubMenu.addItem(getTranslation("menu.save-as", UI.getCurrent().getLocale()));
         saveAs.addClickListener((ComponentEventListener<ClickEvent<MenuItem>>) menuItemClickEvent -> {
-            this.currentSource = CurrentSource.SAVE_AS;
-            this.designerCanvas.saveAs();
+            this.saveAs();
         });
 
         fileSubMenu.addItem(new Hr());
@@ -289,18 +263,7 @@ public class Designer extends VerticalLayout implements BeforeEnterObserver, Bef
         open.getElement().setAttribute("title", getTranslation("tooltip.open-diagram", UI.getCurrent().getLocale()));
         actions.add(open);
         open.addClickListener((ComponentEventListener<ClickEvent<Button>>) buttonClickEvent -> {
-            this.currentSource = CurrentSource.OPEN;
-            if(!this.designerCanvas.isSaved()) {
-                SavePromptDialog savePromptDialog = new SavePromptDialog(new IgnoreSaveAndOpenAction(this.openFunction, this.designerCanvas),
-                    getTranslation("header.save-required", UI.getCurrent().getLocale()),
-                    getTranslation("label.unsaved-diagram", UI.getCurrent().getLocale()),
-                    getTranslation("button.continue", UI.getCurrent().getLocale()),
-                    getTranslation("button.cancel", UI.getCurrent().getLocale()));
-                savePromptDialog.open();
-            }
-            else {
-                this.openFunction.open(this.designerCanvas);
-            }
+            this.openAnother();
         });
 
         // Save current design
@@ -324,7 +287,7 @@ public class Designer extends VerticalLayout implements BeforeEnterObserver, Bef
     }
 
     protected void initBase() {
-        this.designerCanvas = new DesignerCanvas(this.saveFunction, this.saveAsFunction, "canvas-viewport-"+ UUID.randomUUID()
+        this.designerCanvas = new DesignerCanvas("canvas-viewport-"+ UUID.randomUUID()
             , this.dynamicImagePath, false, UI.getCurrent(), false);
         this.designerCanvas.setSizeFull();
         this.designerCanvas.getElement().getStyle().set("border", "1px solid #E0E0E0");
@@ -448,12 +411,8 @@ public class Designer extends VerticalLayout implements BeforeEnterObserver, Bef
         if(!this.designerCanvas.isSaved()) {
             BeforeLeaveEvent.ContinueNavigationAction action = beforeLeaveEvent.postpone();
 
-            SavePromptDialog savePromptDialog = new SavePromptDialog(new IgnoreSaveAndNavigateAction(action),
-                getTranslation("header.save-required", UI.getCurrent().getLocale()),
-                getTranslation("label.unsaved-diagram", UI.getCurrent().getLocale()),
-                getTranslation("button.continue", UI.getCurrent().getLocale()),
-                getTranslation("button.cancel", UI.getCurrent().getLocale()));
-            savePromptDialog.open();
+            // a navigation that is neither continued nor cancelled blocks every later one
+            this.askBeforeDroppingChanges(action::proceed, action::cancel);
         }
     }
 
@@ -518,10 +477,31 @@ public class Designer extends VerticalLayout implements BeforeEnterObserver, Bef
     }
 
     /**
-     * Draw the diagram again when the user comes back to the designer, or refreshes the page.
+     * Draw the diagram again when the user comes back to the designer, or refreshes the page. A drawing they did not save
+     * when they left another designer in this browser tab, as when the login expires, is offered to them.
+     *
+     * @param user the name of the user, who is offered only what they drew themselves.
      */
-    public void restore(){
-        this.designerCanvas.restore();
+    public void restore(String user){
+        this.designerCanvas.restore(user, this::offerKeptDrawing);
+    }
+
+    private void offerKeptDrawing(KeptDrawing drawing) {
+        if(this.keptDrawingDialog != null) {
+            // the page was refreshed before the user answered
+            this.keptDrawingDialog.close();
+        }
+
+        String text = drawing.stored() == null
+            ? getTranslation("label.kept-new-drawing", UI.getCurrent().getLocale())
+            : String.format(getTranslation("label.kept-drawing", UI.getCurrent().getLocale()), drawing.stored().name());
+        this.keptDrawingDialog = new ConfirmDialog(getTranslation("header.kept-drawing", UI.getCurrent().getLocale()), text,
+            getTranslation("button.continue", UI.getCurrent().getLocale()), event -> this.designerCanvas.goOnWith(drawing),
+            getTranslation("button.discard", UI.getCurrent().getLocale()), event -> this.designerCanvas.startNew());
+        this.keptDrawingDialog.setId("keptDrawingDialog");
+        // Esc would discard the drawing
+        this.keptDrawingDialog.setCloseOnEsc(false);
+        this.keptDrawingDialog.open();
     }
 
     public void exportPng(){
@@ -558,25 +538,45 @@ public class Designer extends VerticalLayout implements BeforeEnterObserver, Bef
     }
 
     /**
-     * Save the diagram as the stream it was last opened as or saved as; a new diagram, or one whose Save as was
-     * cancelled, is saved as a new stream (Save as).
+     * Do what drops the drawing on the canvas, such as opening another one. When it has changes that are not saved, ask first.
+     */
+    private void askBeforeDroppingChanges(DesignerAction action) {
+        this.askBeforeDroppingChanges(action, () -> {});
+    }
+
+    private void askBeforeDroppingChanges(DesignerAction action, DesignerAction cancelAction) {
+        if(this.designerCanvas.isSaved()) {
+            action.execute();
+            return;
+        }
+
+        new SavePromptDialog(action, cancelAction,
+            getTranslation("header.save-required", UI.getCurrent().getLocale()),
+            getTranslation("label.unsaved-diagram", UI.getCurrent().getLocale()),
+            getTranslation("button.continue", UI.getCurrent().getLocale()),
+            getTranslation("button.cancel", UI.getCurrent().getLocale())).open();
+    }
+
+    private void openAnother() {
+        this.askBeforeDroppingChanges(() -> this.openFunction.open(this.designerCanvas::open));
+    }
+
+    /**
+     * Save to the stored diagram that is on the canvas: the one last opened or saved as. A new one is saved as.
      */
     private void saveCurrent() {
-        if(this.currentSource == CurrentSource.SAVE_AS && this.saveAsFunction.getId() != null) {
-            this.diagramId = this.saveAsFunction.getId();
-            this.diagramName = this.saveAsFunction.getName();
-            this.diagramDescription = this.saveAsFunction.getDescription();
-            this.designerCanvas.save(this.diagramId, this.diagramName, this.diagramDescription);
+        StoredDiagram diagram = this.designerCanvas.getStoredDiagram();
+        if(diagram == null) {
+            this.saveAs();
+            return;
         }
-        else if(this.currentSource == CurrentSource.OPEN && this.openFunction.getId() != null) {
-            this.diagramId = this.openFunction.getId();
-            this.diagramName = this.openFunction.getName();
-            this.diagramDescription = this.openFunction.getDescription();
-            this.designerCanvas.save(this.diagramId, this.diagramName, this.diagramDescription);
-        }
-        else {
-            this.currentSource = CurrentSource.SAVE_AS;
-            this.designerCanvas.saveAs();
-        }
+
+        this.designerCanvas.readJson(json -> this.saveFunction.save(diagram, json,
+            saved -> this.designerCanvas.markStored(saved, json)));
+    }
+
+    private void saveAs() {
+        this.designerCanvas.readJson(json -> this.saveAsFunction.saveAs(json,
+            saved -> this.designerCanvas.markStored(saved, json)));
     }
 }

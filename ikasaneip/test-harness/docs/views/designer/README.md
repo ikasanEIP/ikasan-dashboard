@@ -12,7 +12,7 @@ The designer is a canvas for drawing a business stream: the flows of modules, me
 
 ## Tests
 
-26 test methods.
+40 test methods.
 
 ### `stream/BusinessStreamIT`
 
@@ -182,15 +182,105 @@ Opens the **Integrated Systems** palette and double-clicks the computer image. A
 
 - **Tags:** `stream`, `mutating`
 
+### `stream/DesignerUnsavedWorkIT`
+
+What the designer does so that a drawing is not lost and no other stream is replaced by it ([how](../../../../../docs/features.md#how-the-designer-keeps-a-users-drawing)). Every stream the tests create is named "Kept Work ..." and is removed before each test and after the class. The drawings are made of message channels, by which the tests recognise a stored stream.
+
+#### `aNewDrawingIsNotSavedToTheStreamThatWasOpenBefore`
+
+Saves a stream, chooses **New** and draws a message channel. **Open** must ask about unsaved changes. Once that is cancelled, **Save** must ask for a name, and store the drawing under it. The first stream must be as it was.
+
+- **Tags:** `stream`, `mutating`, `smoke`
+
+#### `afterSaveAsSaveGoesToTheNewStream`
+
+Opens a stream, changes it and stores it under another name with **Save as**. It then closes the list of **Open** without a choice, adds a channel and chooses **Save**. The new stream must have the channel, and the first stream must be as it was.
+
+- **Tags:** `stream`, `mutating`
+
+#### `afterACancelledNewSaveGoesToTheOpenStream`
+
+Changes a saved stream, chooses **New** and cancels at the question. **Save** must store the change in that stream without asking for a name.
+
+- **Tags:** `stream`, `mutating`
+
+#### `everyKindOfChangeIsAskedAboutBeforeItIsDropped`
+
+Opens a stream five times and changes it in another way each time: an icon moved with the mouse, one moved with an arrow key, a connection drawn with the mouse, an icon deleted with the keyboard, and a text edited on the canvas. **New**, **Open** and the **Dashboard** menu item must each ask about unsaved changes, and when that is cancelled the designer must still show the changed drawing. Before the change, **New** must ask nothing.
+
+- **Tags:** `stream`, `mutating`
+
+#### `theMenuAsksEachTimeAndLeavesOnceTheUserGoesOn`
+
+Draws a channel, chooses the **Dashboard** menu item and cancels at the question, twice. The designer must stay with the drawing each time. The third time it goes on, which must leave the designer. Opened again, the designer must be empty and ask nothing.
+
+- **Tags:** `stream`, `mutating`
+
+#### `aCancelledSaveAsIsNotASave`
+
+Draws a channel, chooses **Save as** and cancels. **New** must ask about unsaved changes, and the channel must still be there when that is cancelled. Nothing may be stored.
+
+- **Tags:** `stream`, `mutating`
+
+#### `saveAsAsksBeforeItReplacesAnotherStream`
+
+Gives **Save as** the name of a stored stream. The question must name the stream. When it is cancelled, the stored stream must be as it was and the dialog must still be open. When **Save** is pressed again and the question confirmed, the stream must be replaced.
+
+- **Tags:** `stream`, `mutating`
+
+#### `aStreamThatSomeoneElseChangedIsNotReplacedWithoutAQuestion`
+
+Has the same stream open in two browsers, and saves a change in the other one first. **Save** must say that the stream was changed. When that is cancelled, the other user's change must be stored and **New** must still ask about unsaved changes. When it is confirmed, the stream must be replaced, and a further save must ask nothing.
+
+- **Tags:** `stream`, `mutating`
+
+#### `aStreamThatWasDeletedIsSavedAgainOnlyAfterAQuestion`
+
+Deletes the open stream from **Manage**. **Save** must say that it was deleted. When that is cancelled nothing may be stored, and when it is confirmed the stream must be stored again.
+
+- **Tags:** `stream`, `mutating`
+
+#### `anUploadedImageIsShownAfterARefreshAndToOthers`
+
+Uploads an image from the **Integrated Systems** palette and adds a system with it to the canvas. The browser must be able to load the image after the upload, and after a refresh without a save. Once the stream is saved, the image must also load in a second browser whose designer was open before the upload, and there after a refresh too. The test removes the image.
+
+- **Tags:** `stream`, `mutating`
+
+#### `aDrawingSurvivesTwoQuickRefreshes`
+
+Draws a channel and refreshes the page twice, the second time while the first is still loading. It does so four times, with 0 to 400 milliseconds between the two. The channel must be there each time, and **New** must still ask about unsaved changes.
+
+- **Tags:** `stream`, `mutating`
+
+#### `aDrawingIsOfferedAgainOnceTheUserHasLoggedInAgain`
+
+Changes a saved stream, removes the browser's session and refreshes, which leads to the login page. Once the user has logged in again and opens the designer, a question must name the stream. When the user goes on, the drawing must be there with its change, **New** must ask about unsaved changes, and **Save** must store it in that stream.
+
+- **Tags:** `stream`, `mutating`
+
+#### `aDrawingThatIsDiscardedIsNotOfferedAgain`
+
+Does the same with a new drawing and discards it. The canvas must be empty. It draws another channel and drops it with **New**. When the designer is opened again, nothing may be asked.
+
+- **Tags:** `stream`, `mutating`
+
+#### `aDrawingIsNotOfferedToAnotherUser`
+
+Draws a channel and loses the session. Another user then opens the designer in the same tab. Nothing may be asked, the canvas must be empty, and the drawing must be gone from the browser's storage.
+
+- **Tags:** `stream`, `mutating`
+- **Persona:** `access-streams-pricing`, for the second user
+
 ## Also exercised by
 
 Nothing else.
 
 ## Not covered
 
-- The **Shapes** palette (rectangle, triangle, oval, circle) and text labels.
+- The **Shapes** palette (rectangle, triangle, oval, circle).
 - Adding a flow of a scheduler agent from the **General** palette.
-- Uploading an image for a new integrated system.
+- A save that fails because the store does not answer: `BusinessStreamSaveTest` of the dashboard covers it without a browser.
+- Two users who save the same stream at the same moment: the designer does not prevent that one replaces the other.
 - What the right-click menus of labels and shapes change, and the arrows a connection's menu offers.
 - Searching the streams as a business stream administrator who may not see every module, and a stream saved by another node of a cluster: `BusinessStreamAccessTest` and `BusinessStreamSearchServiceTest` cover them without a browser.
 - Connected flows by Pulsar topics, default brokers, files of subdirectories, and mistakes in the settings of the endpoint rules: the tests of `business/stream/link` and `ConnectionDetailsAdapterTest` cover them without a browser.

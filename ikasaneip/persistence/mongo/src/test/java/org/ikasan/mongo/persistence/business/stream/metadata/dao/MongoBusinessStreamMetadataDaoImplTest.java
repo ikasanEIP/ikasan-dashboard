@@ -170,6 +170,18 @@ public class MongoBusinessStreamMetadataDaoImplTest {
     }
 
     @Test
+    public void testFindByIdAnyCharacter() {
+        for(String id : List.of("the \"big\" stream", "orders \\ invoices", "orders: (new) + *?", "注文")) {
+            dao.save(createBusinessStreamMetaData(id, id, "Test business stream", "[]"));
+
+            BusinessStreamMetaData found = dao.findById(id);
+            assertNotNull(id, found);
+            assertEquals(id, found.getName());
+        }
+        assertNull("a pattern is not searched for", dao.findById("orders*"));
+    }
+
+    @Test
     public void testFindByIdNotFound() {
         // When
         BusinessStreamMetaData result = dao.findById("non-existent-id");

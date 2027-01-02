@@ -836,7 +836,13 @@ window.Vaadin.Flow.designerConnector = {
         }
 
         designer.$connector.clear = function () {
-            designer.$connector.designer.reset();
+            clearing = true;
+            try {
+                designer.$connector.designer.reset();
+            }
+            finally {
+                clearing = false;
+            }
         }
 
         designer.$connector.addTriangle = function (h, w) {
@@ -1304,31 +1310,80 @@ window.Vaadin.Flow.designerConnector = {
             return result;
         }
 
-        // The server keeps the view when the user refreshes the page, but not the changes since the diagram was last opened or
-        // saved. They are kept for the page that comes next in this tab, under the canvas's name, which stays the same.
-        const keptDiagram = "ikasan-diagram-before-refresh-" + canvasName;
-        const keepDiagram = function () {
+        // The server keeps the view when the user refreshes the page, but knows the diagram only as it was last opened or saved.
+        // A drawing with changes that are not saved is kept in this browser tab for the page that comes next. After a refresh
+        // it is drawn again. When the designer is another one by then, as after the login has expired, it is offered to the user.
+        const KEPT_DRAWING = "ikasan-kept-drawing";
+        const drawing = {canvas: canvasName, user: null, stored: null};
+        let editing = false;
+        let unsaved = false;
+        // until the drawing is on the canvas, what is there is not what the user drew
+        let beingDrawn = false;
+        // emptying the canvas deletes its figures by commands, as the user does
+        let clearing = false;
+
+        const keepDrawing = function () {
             // a canvas the user has left is not on the page any more
-            if(designer.isConnected) {
+            if(designer.isConnected && unsaved && !beingDrawn) {
                 try {
-                    sessionStorage.setItem(keptDiagram, designer.$connector.exportJson());
+                    sessionStorage.setItem(KEPT_DRAWING, JSON.stringify({...drawing, diagram: designer.$connector.exportJson()}));
                 }
                 catch (e) {
-                    console.warn("The diagram is too big to keep for after a refresh", e);
+                    console.warn("The drawing is too big to keep for the next page", e);
                 }
             }
         }
 
-        /**
-         * The diagram as it was before the user refreshed the page, or null when they did not. It is given once.
-         * From then on, the diagram is kept when the user refreshes the page.
-         */
-        designer.$connector.takeDiagramBeforeRefresh = function () {
-            window.addEventListener("pagehide", keepDiagram);
+        const drawingChanged = function () {
+            if(!clearing) {
+                unsaved = true;
+                designer.$server.drawingChanged();
+            }
+        }
 
-            let diagram = sessionStorage.getItem(keptDiagram);
-            sessionStorage.removeItem(keptDiagram);
-            return diagram;
+        /**
+         * From now on, report the changes the user makes to the server, and keep those that are not saved when the page goes
+         * away. Until something is drawn or drawingIsThere is called, what was kept before is left as it is.
+         *
+         * @param {string} user - The name of the user who draws
+         * @return {string} The drawing that was kept when the last page went away, with what is known of it, or null
+         */
+        designer.$connector.startEditing = function (user) {
+            drawing.user = user;
+            beingDrawn = true;
+
+            if(!editing) {
+                editing = true;
+                window.addEventListener("pagehide", keepDrawing);
+                _this.getCommandStack().addEventListener(e => {
+                    if(e.action === "POST_EXECUTE" || e.action === "POST_UNDO" || e.action === "POST_REDO") {
+                        drawingChanged();
+                    }
+                });
+                // moving with the arrow keys is not a command
+                _this.on("figure:keymove", drawingChanged);
+            }
+
+            return sessionStorage.getItem(KEPT_DRAWING);
+        }
+
+        /**
+         * What the server knows of the drawing.
+         *
+         * @param {string} stored - The stored diagram that is on the canvas as JSON, or null for a new one
+         * @param {boolean} hasChanges - Whether there are changes that are not saved
+         */
+        designer.$connector.describeDrawing = function (stored, hasChanges) {
+            drawing.stored = JSON.parse(stored);
+            unsaved = hasChanges;
+        }
+
+        /**
+         * The drawing is on the canvas, or there is nothing to draw: what was kept before is not needed any more.
+         */
+        designer.$connector.drawingIsThere = function () {
+            beingDrawn = false;
+            sessionStorage.removeItem(KEPT_DRAWING);
         }
 
         /**
@@ -1378,6 +1433,18 @@ window.Vaadin.Flow.designerConnector = {
          * @returns {void}
          */
         designer.$connector.importJson = async function (jsonDocument, toBack) {
+            beingDrawn = true;
+            try {
+                await drawJson(jsonDocument, toBack);
+            }
+            finally {
+                if(editing) {
+                    designer.$connector.drawingIsThere();
+                }
+            }
+        }
+
+        const drawJson = async function (jsonDocument, toBack) {
 
             let opts = {
                 lines: 13, // The number of lines to draw

@@ -8,15 +8,14 @@ import com.vaadin.flow.component.dependency.StyleSheet;
 import com.vaadin.flow.component.html.Image;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.function.SerializableConsumer;
-import com.vaadin.flow.router.BeforeEnterEvent;
-import com.vaadin.flow.router.BeforeEnterObserver;
 import org.ikasan.designer.event.*;
-import org.ikasan.designer.function.SaveAsFunction;
 import org.ikasan.designer.function.SaveFunction;
 import org.ikasan.designer.json.DesignerDynamicImageManager;
 import org.ikasan.designer.model.CanvasAdditions;
 import org.ikasan.designer.model.Container;
 import org.ikasan.designer.model.Figure;
+import org.ikasan.designer.model.KeptDrawing;
+import org.ikasan.designer.model.StoredDiagram;
 import org.ikasan.designer.pallet.DesignerPalletImageItem;
 import org.ikasan.designer.util.DynamicImageHelper;
 import org.slf4j.Logger;
@@ -27,8 +26,10 @@ import tools.jackson.databind.json.JsonMapper;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static tools.jackson.core.json.JsonWriteFeature.ESCAPE_NON_ASCII;
 
@@ -36,12 +37,11 @@ import static tools.jackson.core.json.JsonWriteFeature.ESCAPE_NON_ASCII;
 @Tag("div")
 @StyleSheet("/frontend/org/ikasan/draw2d/designer.css")
 @StyleSheet("/frontend/org/ikasan/draw2d/spinner.css")
-public class DesignerCanvas extends VerticalLayout implements HasSize, BeforeEnterObserver {
+public class DesignerCanvas extends VerticalLayout implements HasSize {
 
     Logger logger = LoggerFactory.getLogger(DesignerCanvas.class);
 
-    private static final String EMPTY_DIAGRAM = "[]";
-
+    /** The diagram as it was last opened or saved, or null for a new one. */
     private String canvasJson;
     private final JsonMapper mapper;
     private Map<String, DesignerPalletImageItem> designerPalletItemMap = new HashMap<>();
@@ -57,14 +57,20 @@ public class DesignerCanvas extends VerticalLayout implements HasSize, BeforeEnt
     private List<FigureMovedEventListener> figureMovedEventListeners = new ArrayList<>();
     private List<JobMouseOverListener> jobMouseOverListeners = new ArrayList<>();
     private SaveFunction saveFunction;
-    private SaveAsFunction saveAsFunction;
 
     private boolean saved = true;
+
+    /** The stored diagram that is on the canvas, or null for a new one. */
+    private StoredDiagram storedDiagram;
+
+    /** The name of the user who draws, or null on a canvas whose drawing is not kept for them. */
+    private String user;
 
     private String name;
     private String dynamicImagePath;
 
-    private List<Image> dynamicImages;
+    /** The names of the image files the canvas knows. */
+    private final Set<String> dynamicImageFiles = new HashSet<>();
 
     private DesignerDynamicImageManager designerDynamicImageManager;
 
@@ -130,17 +136,25 @@ public class DesignerCanvas extends VerticalLayout implements HasSize, BeforeEnt
             populateContextMenu();
         });
 
-        try {
-            this.dynamicImages = DynamicImageHelper.loadDynamicImages(this.dynamicImagePath);
-            this.designerDynamicImageManager = new DesignerDynamicImageManager(this.dynamicImages);
+        this.designerDynamicImageManager = new DesignerDynamicImageManager(this::loadNewDynamicImages);
+    }
 
-            this.dynamicImages.forEach(image -> {
+    /**
+     * Load the images the canvas does not know yet, and add them to the page, which gives them the addresses a diagram has
+     * to use.
+     */
+    private List<Image> loadNewDynamicImages() {
+        try {
+            List<Image> images = DynamicImageHelper.loadDynamicImages(this.dynamicImagePath, this.dynamicImageFiles::add);
+            images.forEach(image -> {
                 this.add(image);
                 image.setVisible(false);
             });
+            return images;
         }
         catch (IOException e) {
             logger.warn("Could not load dynamic images", e);
+            return List.of();
         }
     }
 
@@ -149,18 +163,16 @@ public class DesignerCanvas extends VerticalLayout implements HasSize, BeforeEnt
      * Constructs a new DesignerCanvas object.
      *
      * @param saveFunction the function to be called when the canvas is saved
-     * @param saveAsFunction the function to be called when the canvas is saved as a new file
      * @param name the name of the canvas
      * @param dynamicImagePath the path to the dynamic image file
      * @param readonly whether the canvas is read-only or not
      * @param ui the user interface object associated with the canvas
      * @param toBack whether the canvas should be sent to the back or not
      */
-    public DesignerCanvas(SaveFunction saveFunction, SaveAsFunction saveAsFunction, String name
+    public DesignerCanvas(SaveFunction saveFunction, String name
         , String dynamicImagePath, boolean readonly, UI ui, boolean toBack) {
         this(name, dynamicImagePath, readonly, ui, toBack);
         this.saveFunction = saveFunction;
-        this.saveAsFunction = saveAsFunction;
     }
 
     /**
@@ -230,7 +242,7 @@ public class DesignerCanvas extends VerticalLayout implements HasSize, BeforeEnt
         runBeforeClientResponse(
             ui -> getElement().callJsFunction("$connector.addIconNoCoordinates"
                 , identifier, image, h, w, isClickable));
-        this.saved = false;
+        this.markSaved(false);
     }
 
     /**
@@ -248,7 +260,7 @@ public class DesignerCanvas extends VerticalLayout implements HasSize, BeforeEnt
     public void addIcon(String identifier, String image, double x, double y, double h, double w, boolean showPorts, boolean isClickable) {
         runBeforeClientResponse(
             ui -> getElement().callJsFunction("$connector.addIcon", identifier, image, x, y, h, w, showPorts, isClickable));
-        this.saved = false;
+        this.markSaved(false);
     }
 
     /**
@@ -257,7 +269,7 @@ public class DesignerCanvas extends VerticalLayout implements HasSize, BeforeEnt
     public void manageClickableItems() {
         runBeforeClientResponse(
             ui -> getElement().callJsFunction("$connector.manageClickableItems"));
-        this.saved = false;
+        this.markSaved(false);
     }
 
 
@@ -270,7 +282,7 @@ public class DesignerCanvas extends VerticalLayout implements HasSize, BeforeEnt
     public void addBoundary(double h, double w) {
         runBeforeClientResponse(
             ui -> getElement().callJsFunction("$connector.addBoundarySimple", h, w));
-        this.saved = false;
+        this.markSaved(false);
     }
 
     /**
@@ -287,7 +299,7 @@ public class DesignerCanvas extends VerticalLayout implements HasSize, BeforeEnt
     public void addBoundary(String identifier, String shapeIdentifier, double x, double y, double h, double w, String colour) {
         runBeforeClientResponse(
             ui -> getElement().callJsFunction("$connector.addBoundaryToShape", identifier, shapeIdentifier, x, y, h, w, colour));
-        this.saved = false;
+        this.markSaved(false);
     }
 
     /**
@@ -304,7 +316,7 @@ public class DesignerCanvas extends VerticalLayout implements HasSize, BeforeEnt
         runBeforeClientResponse(
             ui -> getElement().callJsFunction("$connector.addBoundaryStyled"
                 , identifier, w, h, dashArray, colour, stroke));
-        this.saved = false;
+        this.markSaved(false);
     }
 
     /**
@@ -324,7 +336,7 @@ public class DesignerCanvas extends VerticalLayout implements HasSize, BeforeEnt
         runBeforeClientResponse(
             ui -> getElement().callJsFunction("$connector.addBoundaryStyledXY"
                 , identifier, x, y, h, w, dashArray, colour, stroke, radius));
-        this.saved = false;
+        this.markSaved(false);
     }
 
     /**
@@ -335,7 +347,7 @@ public class DesignerCanvas extends VerticalLayout implements HasSize, BeforeEnt
     public void removeFigure(String identifier) {
         runBeforeClientResponse(
             ui -> getElement().callJsFunction("$connector.removeFigure", identifier));
-        this.saved = false;
+        this.markSaved(false);
     }
 
     /**
@@ -347,7 +359,7 @@ public class DesignerCanvas extends VerticalLayout implements HasSize, BeforeEnt
     public void addTriangleBoundary(double h, double w) {
         runBeforeClientResponse(
             ui -> getElement().callJsFunction("$connector.addTriangle", h, w));
-        this.saved = false;
+        this.markSaved(false);
     }
 
     /**
@@ -359,7 +371,7 @@ public class DesignerCanvas extends VerticalLayout implements HasSize, BeforeEnt
     public void addOval(double h, double w) {
         runBeforeClientResponse(
             ui -> getElement().callJsFunction("$connector.addOval", h, w));
-        this.saved = false;
+        this.markSaved(false);
     }
 
     /**
@@ -370,7 +382,7 @@ public class DesignerCanvas extends VerticalLayout implements HasSize, BeforeEnt
     public void addCircle(double diameter) {
         runBeforeClientResponse(
             ui -> getElement().callJsFunction("$connector.addCircle", diameter));
-        this.saved = false;
+        this.markSaved(false);
     }
 
     /**
@@ -381,7 +393,7 @@ public class DesignerCanvas extends VerticalLayout implements HasSize, BeforeEnt
     public void addLabel(String label) {
         runBeforeClientResponse(
             ui -> getElement().callJsFunction("$connector.addLabel", label));
-        this.saved = false;
+        this.markSaved(false);
     }
 
     /**
@@ -392,7 +404,7 @@ public class DesignerCanvas extends VerticalLayout implements HasSize, BeforeEnt
     public void addImageFigure(String image) {
         runBeforeClientResponse(
             ui -> getElement().callJsFunction("$connector.addImageFigure", image));
-        this.saved = false;
+        this.markSaved(false);
     }
 
     /**
@@ -404,7 +416,7 @@ public class DesignerCanvas extends VerticalLayout implements HasSize, BeforeEnt
     public void addImageFigureWithXYOfImageProvided(String image) {
         runBeforeClientResponse(
             ui -> getElement().callJsFunction("$connector.addImageFigureWithXY", image));
-        this.saved = false;
+        this.markSaved(false);
     }
 
 
@@ -416,7 +428,7 @@ public class DesignerCanvas extends VerticalLayout implements HasSize, BeforeEnt
     public void addConnection(String connection) {
         runBeforeClientResponse(
             ui -> getElement().callJsFunction("$connector.addConnection", connection));
-        this.saved = false;
+        this.markSaved(false);
     }
 
     /**
@@ -437,7 +449,7 @@ public class DesignerCanvas extends VerticalLayout implements HasSize, BeforeEnt
         String json = this.mapper.writeValueAsString(additions);
         runBeforeClientResponse(
             ui -> getElement().callJsFunction("$connector.addConnectedItems", json));
-        this.saved = false;
+        this.markSaved(false);
     }
 
     /**
@@ -446,14 +458,14 @@ public class DesignerCanvas extends VerticalLayout implements HasSize, BeforeEnt
     public void acceptSuggestedConnections() {
         runBeforeClientResponse(
             ui -> getElement().callJsFunction("$connector.acceptSuggestedConnections"));
-        this.saved = false;
+        this.markSaved(false);
     }
 
     public void addImageToFigure(String figureIdentifier, String iconIdentifier, String image, double h, double w) {
         runBeforeClientResponse(
             ui -> getElement().callJsFunction("$connector.addImageToFigure"
                 , figureIdentifier, iconIdentifier, image, h, w));
-        this.saved = false;
+        this.markSaved(false);
     }
 
     /**
@@ -468,7 +480,7 @@ public class DesignerCanvas extends VerticalLayout implements HasSize, BeforeEnt
         runBeforeClientResponse(
             ui -> getElement().callJsFunction("$connector.addTriangleToFigure"
                 , figureIdentifier, h, w, backgroundColour));
-        this.saved = false;
+        this.markSaved(false);
     }
 
     /**
@@ -487,7 +499,7 @@ public class DesignerCanvas extends VerticalLayout implements HasSize, BeforeEnt
         runBeforeClientResponse(
             ui -> getElement().callJsFunction("$connector.addBoundaryToFigure"
                 , figureIdentifier, itemIdentifier, h, w, lineFormat, backgroundColor, scrollToFigure));
-        this.saved = false;
+        this.markSaved(false);
     }
 
     /**
@@ -499,7 +511,7 @@ public class DesignerCanvas extends VerticalLayout implements HasSize, BeforeEnt
     public void addLabelToFigure(String figureIdentifier, String label) {
         runBeforeClientResponse(
             ui -> getElement().callJsFunction("$connector.addLabelToFigure", figureIdentifier, label));
-        this.saved = false;
+        this.markSaved(false);
     }
 
     /**
@@ -512,7 +524,7 @@ public class DesignerCanvas extends VerticalLayout implements HasSize, BeforeEnt
         runBeforeClientResponse(
             ui -> getElement().callJsFunction("$connector.addLabelToFigureWithFontSize"
                 , figureIdentifier, label, fontSize));
-        this.saved = false;
+        this.markSaved(false);
     }
 
     /**
@@ -524,7 +536,7 @@ public class DesignerCanvas extends VerticalLayout implements HasSize, BeforeEnt
     public void addLabel(String label, double x, double y) {
         runBeforeClientResponse(
             ui -> getElement().callJsFunction("$connector.addLabelWithCoordinates", label, x, y));
-        this.saved = false;
+        this.markSaved(false);
     }
 
     /**
@@ -576,7 +588,7 @@ public class DesignerCanvas extends VerticalLayout implements HasSize, BeforeEnt
     public void setFont(String font) {
         runBeforeClientResponse(
             ui -> getElement().callJsFunction("$connector.setFont", font));
-        this.saved = false;
+        this.markSaved(false);
     }
 
     /**
@@ -611,7 +623,7 @@ public class DesignerCanvas extends VerticalLayout implements HasSize, BeforeEnt
     public void setLineTargetDecorator(String decorator) {
         runBeforeClientResponse(
             ui -> getElement().callJsFunction("$connector.setTargetDecorator", decorator));
-        this.saved = false;
+        this.markSaved(false);
     }
 
     /**
@@ -622,7 +634,7 @@ public class DesignerCanvas extends VerticalLayout implements HasSize, BeforeEnt
     public void setLineSourceDecorator(String decorator) {
         runBeforeClientResponse(
             ui -> getElement().callJsFunction("$connector.setSourceDecorator", decorator));
-        this.saved = false;
+        this.markSaved(false);
     }
 
     /**
@@ -633,7 +645,7 @@ public class DesignerCanvas extends VerticalLayout implements HasSize, BeforeEnt
     public void setFontSize(String fontSize) {
         runBeforeClientResponse(
             ui -> getElement().callJsFunction("$connector.setFontSize", fontSize));
-        this.saved = false;
+        this.markSaved(false);
     }
 
     /**
@@ -642,7 +654,7 @@ public class DesignerCanvas extends VerticalLayout implements HasSize, BeforeEnt
     public void bringToFront() {
         runBeforeClientResponse(
             ui -> getElement().callJsFunction("$connector.bringToFront"));
-        this.saved = false;
+        this.markSaved(false);
     }
 
     /**
@@ -651,7 +663,7 @@ public class DesignerCanvas extends VerticalLayout implements HasSize, BeforeEnt
     public void sendToBack() {
         runBeforeClientResponse(
             ui -> getElement().callJsFunction("$connector.sendToBack"));
-        this.saved = false;
+        this.markSaved(false);
     }
 
     /**
@@ -660,7 +672,7 @@ public class DesignerCanvas extends VerticalLayout implements HasSize, BeforeEnt
     public void group() {
         runBeforeClientResponse(
             ui -> getElement().callJsFunction("$connector.group"));
-        this.saved = false;
+        this.markSaved(false);
     }
 
     /**
@@ -669,7 +681,7 @@ public class DesignerCanvas extends VerticalLayout implements HasSize, BeforeEnt
     public void ungroup() {
         runBeforeClientResponse(
             ui -> getElement().callJsFunction("$connector.ungroup"));
-        this.saved = false;
+        this.markSaved(false);
     }
 
     /**
@@ -680,7 +692,7 @@ public class DesignerCanvas extends VerticalLayout implements HasSize, BeforeEnt
     public void setBackgroundColor(String color) {
         runBeforeClientResponse(
             ui -> getElement().callJsFunction("$connector.setBackgroundColor", color));
-        this.saved = false;
+        this.markSaved(false);
     }
 
     /**
@@ -692,7 +704,7 @@ public class DesignerCanvas extends VerticalLayout implements HasSize, BeforeEnt
     public void setBackgroundColor(String identifier, String color) {
         runBeforeClientResponse(
             ui -> getElement().callJsFunction("$connector.setBackgroundColorOnFigure", identifier, color));
-        this.saved = false;
+        this.markSaved(false);
     }
 
     /**
@@ -702,7 +714,7 @@ public class DesignerCanvas extends VerticalLayout implements HasSize, BeforeEnt
     public void setLineType(String pattern) {
         runBeforeClientResponse(
             ui -> getElement().callJsFunction("$connector.setLineType", pattern));
-        this.saved = false;
+        this.markSaved(false);
     }
 
     /**
@@ -713,7 +725,7 @@ public class DesignerCanvas extends VerticalLayout implements HasSize, BeforeEnt
     public void setRadius(double radius) {
         runBeforeClientResponse(
             ui -> getElement().callJsFunction("$connector.setRadius", radius));
-        this.saved = false;
+        this.markSaved(false);
     }
 
     /**
@@ -724,7 +736,7 @@ public class DesignerCanvas extends VerticalLayout implements HasSize, BeforeEnt
     public void setStroke(int width) {
         runBeforeClientResponse(
             ui -> getElement().callJsFunction("$connector.setStroke", width));
-        this.saved = false;
+        this.markSaved(false);
     }
 
     /**
@@ -745,7 +757,7 @@ public class DesignerCanvas extends VerticalLayout implements HasSize, BeforeEnt
     public void rotateSelected(int angle) {
         runBeforeClientResponse(
             ui -> getElement().callJsFunction("$connector.rotate", angle));
-        this.saved = false;
+        this.markSaved(false);
     }
 
     /**
@@ -892,6 +904,12 @@ public class DesignerCanvas extends VerticalLayout implements HasSize, BeforeEnt
         if(!this.canvasEditedListeners.contains(listener)) {
             this.canvasEditedListeners.add(listener);
         }
+    }
+
+    /** Sent by the browser whenever the user changes the drawing on a canvas that keeps it for them. */
+    @ClientCallable
+    private void drawingChanged(){
+        this.saved = false;
     }
 
     /** Sent by the browser after each command the user executes, undoes or redoes on the canvas. */
@@ -1050,19 +1068,6 @@ public class DesignerCanvas extends VerticalLayout implements HasSize, BeforeEnt
         });
     }
 
-    public void saveAs(){
-        getElement().callJsFunction("$connector.exportJson").then(String.class, result -> {
-            this.canvasJson = result;
-            logger.debug(result);
-
-            if(this.saveAsFunction != null) {
-                this.saveAsFunction.saveAs(result);
-            }
-
-            this.saved = true;
-        });
-    }
-
     public void importJson() {
         this.clear();
         this.importJson(this.toBack);
@@ -1070,7 +1075,6 @@ public class DesignerCanvas extends VerticalLayout implements HasSize, BeforeEnt
 
     public void importJson(boolean toBack){
         if(this.canvasJson != null) {
-            this.saved = true;
             this.clear();
             getElement().callJsFunction("$connector.importJson", this.canvasJson, toBack);
             this.connectorInitialised = true;
@@ -1078,80 +1082,169 @@ public class DesignerCanvas extends VerticalLayout implements HasSize, BeforeEnt
     }
 
     /**
-     * Draw the diagram again when the user comes back to the canvas. After a refresh of the page it is the diagram as it
-     * was before, with the changes that are not saved, and otherwise the one that was last opened or saved.
+     * Put a stored diagram on the canvas in place of what is there.
+     *
+     * @param diagram what Save saves to from now on.
+     * @param json the diagram.
      */
-    public void restore(){
-        boolean wasSaved = this.saved;
-        getElement().callJsFunction("$connector.takeDiagramBeforeRefresh").then(String.class, diagram -> {
-            if(diagram == null) {
-                this.importJson(false);
-                return;
-            }
+    public void open(StoredDiagram diagram, String json) {
+        try {
+            this.setCanvasJson(json);
+        }
+        catch (Exception e) {
+            logger.error("Could not open the diagram [{}]", diagram.name(), e);
+            return;
+        }
+        this.storedDiagram = diagram;
+        this.importJson(false);
+    }
 
-            if(diagram.equals(EMPTY_DIAGRAM)) {
-                return;
-            }
+    /**
+     * Empty the canvas for a new diagram.
+     */
+    public void startNew() {
+        this.canvasJson = null;
+        this.storedDiagram = null;
+        this.clear();
+        getElement().callJsFunction("$connector.drawingIsThere");
+    }
 
-            String lastOpenedOrSaved = this.canvasJson;
-            try {
-                // the images have other addresses on the new page
-                this.setCanvasJson(diagram);
-                this.importJson(false);
-                this.saved = wasSaved;
+    /**
+     * The drawing is stored now.
+     *
+     * @param diagram what Save saves to from now on.
+     * @param json the drawing that was stored.
+     */
+    public void markStored(StoredDiagram diagram, String json) {
+        this.canvasJson = json;
+        this.storedDiagram = diagram;
+        this.markSaved(true);
+    }
+
+    /**
+     * Get the stored diagram that is on the canvas.
+     *
+     * @return the diagram, or null when it is a new one.
+     */
+    public StoredDiagram getStoredDiagram() {
+        return this.storedDiagram;
+    }
+
+    /**
+     * Draw the diagram again when the user comes back to the canvas. After a refresh of the page it is the drawing as it
+     * was before, with the changes that are not saved, and otherwise the diagram that was last opened or saved. From then
+     * on, the browser reports the changes the user makes, and keeps them when the page goes away.
+     *
+     * @param user the name of the user.
+     * @param leftBehind called with a drawing this user did not save when they left another canvas in this browser tab.
+     *                   The browser goes on keeping it until {@link #goOnWith} or {@link #startNew} is called.
+     */
+    public void restore(String user, SerializableConsumer<KeptDrawing> leftBehind) {
+        this.user = user;
+        getElement().callJsFunction("$connector.startEditing", user).then(String.class, kept -> {
+            KeptDrawing drawing = this.readKeptDrawing(kept);
+            if(drawing != null && this.name.equals(drawing.canvas())) {
+                this.drawAgain(drawing);
             }
-            catch (IOException e) {
-                logger.error("Could not draw the diagram again after a refresh of the page", e);
+            else if(drawing != null && user.equals(drawing.user()) && !drawing.isEmpty()) {
+                leftBehind.accept(drawing);
             }
-            finally {
-                this.canvasJson = lastOpenedOrSaved;
+            else {
+                this.drawLastOpenedOrSaved();
             }
         });
     }
 
+    /**
+     * Put a drawing that was left behind on the canvas. It is still not saved.
+     */
+    public void goOnWith(KeptDrawing drawing) {
+        this.canvasJson = null;
+        this.storedDiagram = drawing.stored();
+        this.drawAgain(drawing);
+    }
+
+    private KeptDrawing readKeptDrawing(String kept) {
+        try {
+            return kept == null ? null : this.mapper.readValue(kept, KeptDrawing.class);
+        }
+        catch (JacksonException e) {
+            logger.error("Could not read the drawing the browser kept", e);
+            return null;
+        }
+    }
+
+    private void drawAgain(KeptDrawing drawing) {
+        String lastOpenedOrSaved = this.canvasJson;
+        try {
+            if(drawing.isEmpty()) {
+                getElement().callJsFunction("$connector.drawingIsThere");
+            }
+            else {
+                // the images have other addresses on the new page
+                this.setCanvasJson(drawing.diagram());
+                this.importJson(false);
+            }
+            this.markSaved(false);
+        }
+        catch (Exception e) {
+            logger.error("Could not draw the diagram again", e);
+        }
+        finally {
+            this.canvasJson = lastOpenedOrSaved;
+        }
+    }
+
+    private void drawLastOpenedOrSaved() {
+        if(this.canvasJson == null) {
+            this.startNew();
+            return;
+        }
+        try {
+            // the images have other addresses when the page was refreshed
+            this.setCanvasJson(this.canvasJson);
+        }
+        catch (Exception e) {
+            logger.error("Could not give the images of the diagram their addresses", e);
+        }
+        this.importJson(false);
+    }
+
     public void exportPng(){
         getElement().callJsFunction("$connector.exportPng");
-        this.saved = false;
     }
 
     public void undo(){
         getElement().callJsFunction("$connector.undo");
-        this.saved = false;
     }
 
     public void redo(){
         getElement().callJsFunction("$connector.redo");
-        this.saved = false;
     }
 
     public void copy(){
         getElement().callJsFunction("$connector.copy");
-        this.saved = false;
     }
 
     public void paste(){
         getElement().callJsFunction("$connector.paste");
-        this.saved = false;
     }
 
     public void delete(){
         getElement().callJsFunction("$connector.delete");
-        this.saved = false;
     }
 
     public void clear(){
         getElement().callJsFunction("$connector.clear");
-        this.saved = true;
+        this.markSaved(true);
     }
 
     public void zoomIn(){
         getElement().callJsFunction("$connector.zoomIn");
-        this.saved = true;
     }
 
     public void zoomOut(){
         getElement().callJsFunction("$connector.zoomOut");
-        this.saved = true;
     }
 
     public void setCanvasJson(String canvasJson) throws IOException {
@@ -1167,8 +1260,12 @@ public class DesignerCanvas extends VerticalLayout implements HasSize, BeforeEnt
         return saved;
     }
 
-    @Override
-    public void beforeEnter(BeforeEnterEvent beforeEnterEvent) {
-        this.saved = true;
+    /** Note whether the drawing is saved, and tell the browser, which keeps what is not when the page goes away. */
+    private void markSaved(boolean saved) {
+        this.saved = saved;
+        if(this.user != null) {
+            getElement().callJsFunction("$connector.describeDrawing",
+                this.storedDiagram == null ? null : this.mapper.writeValueAsString(this.storedDiagram), !saved);
+        }
     }
 }

@@ -8,6 +8,7 @@ import org.ikasan.testharness.support.Vaadin;
 
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
 import java.util.Map;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
@@ -424,6 +425,119 @@ public class DesignerPage
             + " if (!free) throw new Error('other connections cover ' + JSON.stringify(id)); x = free.x; y = free.y; }"
             + " const p = c.fromCanvasToDocumentCoordinate(x, y); return [p.x - window.scrollX, p.y - window.scrollY]; }", id);
         return new Point(at.get(0).doubleValue(), at.get(1).doubleValue());
+    }
+
+    /** Click an item, which selects it. */
+    public void click(String figureId)
+    {
+        Point at = middleOf("c.getFigure(id)", figureId);
+        page.mouse().click(at.x(), at.y());
+    }
+
+    /** Select an item and move it with the mouse, pixel by pixel as a hand does. */
+    public void dragWithMouse(String figureId, int dx, int dy)
+    {
+        click(figureId);
+        Point at = middleOf("c.getFigure(id)", figureId);
+        drag(at, new Point(at.x() + dx, at.y() + dy));
+    }
+
+    /** Draw a connection with the mouse, from the right-hand port of an icon to the left-hand port of another. */
+    public void connectWithMouse(String fromFigureId, String toFigureId)
+    {
+        middleOf("c.getFigure(id)", fromFigureId);
+        @SuppressWarnings("unchecked")
+        List<Number> ends = (List<Number>) page.locator(canvas).first().evaluate("(el, a) => { const c = el.$connector.designer;"
+            + " const port = (id, side) => { const p = c.getFigure(id).getPorts().asArray().sort((p, q) => side"
+            + " * (q.getAbsoluteX() - p.getAbsoluteX()))[0];"
+            + " const at = c.fromCanvasToDocumentCoordinate(p.getAbsoluteX(), p.getAbsoluteY());"
+            + " return [at.x - window.scrollX, at.y - window.scrollY]; };"
+            + " return [...port(a[0], 1), ...port(a[1], -1)]; }", List.of(fromFigureId, toFigureId));
+        drag(new Point(ends.get(0).doubleValue(), ends.get(1).doubleValue()),
+            new Point(ends.get(2).doubleValue(), ends.get(3).doubleValue()));
+    }
+
+    private void drag(Point from, Point to)
+    {
+        page.mouse().move(from.x(), from.y());
+        page.mouse().down();
+        page.mouse().move(to.x(), to.y(), new com.microsoft.playwright.Mouse.MoveOptions().setSteps(15));
+        page.mouse().up();
+        Vaadin.waitForVaadin(page);
+    }
+
+    /** Add a text, which the palette puts on the canvas with the words "double click to edit"; returns its figure id. */
+    public String addText()
+    {
+        openPalette("General");
+        Set<String> before = figures().stream().map(Figure::id).collect(java.util.stream.Collectors.toSet());
+        page.locator("#canvas-palette img[src$='text.png']").first().dblclick();
+        page.waitForFunction("a => document.querySelector(a[0]).$connector.designer.getFigures().getSize() > a[1]",
+            List.of(canvas, before.size()));
+        Vaadin.waitForVaadin(page);
+        return figures().stream().map(Figure::id).filter(id -> !before.contains(id)).findFirst().orElseThrow();
+    }
+
+    /** Double-click a text on the canvas and type another. */
+    public void editText(String figureId, String text)
+    {
+        doubleClick(figureId);
+        Locator editor = page.locator("#inplaceeditor");
+        editor.fill(text);
+        editor.press("Enter");
+        awaitText(text);
+        Vaadin.waitForVaadin(page);
+    }
+
+    /** Upload an image for integrated systems, from the palette's plus button. */
+    public void uploadSystemImage(Path image)
+    {
+        openPalette("Integrated Systems");
+        page.locator("#canvas-palette vaadin-icon[icon='vaadin:plus']").last().click();
+        Locator dialog = page.locator("vaadin-dialog[opened]").filter(new Locator.FilterOptions().setHas(page.locator("vaadin-upload")));
+        dialog.locator("vaadin-upload input[type=file]").setInputFiles(image);
+        assertThat(dialog.locator("vaadin-upload-file[complete]").first()).isAttached();
+        Vaadin.button(dialog, "Save").click();
+        assertThat(systemImage(image.getFileName().toString())).isVisible();
+    }
+
+    /** Add an integrated system with the image to the canvas; returns its figure id. */
+    public String addSystem(String imageFile)
+    {
+        openPalette("Integrated Systems");
+        systemImage(imageFile).dblclick();
+        awaitFigureContaining("INTEGRATED_SYSTEM:");
+        Vaadin.waitForVaadin(page);
+        return figures().stream().map(Figure::id).filter(id -> id.startsWith("INTEGRATED_SYSTEM:")).reduce((first, last) -> last)
+            .orElseThrow();
+    }
+
+    private Locator systemImage(String imageFile)
+    {
+        return page.locator("#canvas-palette img[src$='" + imageFile + "']").first();
+    }
+
+    // ------------------------------------------------------------------------------------------------- questions
+
+    /** The question whether to go on without saving. */
+    public Locator unsavedChangesQuestion()
+    {
+        return page.locator("vaadin-confirm-dialog[opened]").filter(new Locator.FilterOptions().setHasText("unsaved changes"));
+    }
+
+    /** The question with the id, such as the one that is asked before a stream is replaced. */
+    public Locator question(String id)
+    {
+        return page.locator("vaadin-confirm-dialog#" + id + "[opened]");
+    }
+
+    /** Answer a question that must be open: go on, or cancel. */
+    public void answer(Locator question, boolean goOn)
+    {
+        assertThat(question).hasCount(1);
+        question.locator("vaadin-button[slot='" + (goOn ? "confirm" : "cancel") + "-button']").click();
+        assertThat(question).hasCount(0);
+        Vaadin.waitForVaadin(page);
     }
 
     /** Press Undo or Redo. */

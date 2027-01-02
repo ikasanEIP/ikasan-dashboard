@@ -81,7 +81,7 @@ public class JobSchedulerVisualisation extends SchedulerVisualisation {
     }
 
     private void initialiseCanvas() throws IOException {
-        this.designerCanvas = new DesignerCanvas(this, null, "canvas-viewport-"+ UUID.randomUUID(), this.dynamicImagePath, !this.edit, ui, true);
+        this.designerCanvas = new DesignerCanvas(this, "canvas-viewport-"+ UUID.randomUUID(), this.dynamicImagePath, !this.edit, ui, true);
         this.designerCanvas.addCanvasInitialisedListener(this);
 
         this.designerCanvas.addCanvasItemDoubleClickEventListener(this);

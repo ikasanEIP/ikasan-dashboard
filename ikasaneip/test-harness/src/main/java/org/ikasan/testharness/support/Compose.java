@@ -56,6 +56,7 @@ public class Compose
             // the datastore definitions: this repository's, else the copies bundled in the harness jar
             "HARNESS_MONGO_INDEXES", ConfigLoader.bundledPath(MONGO_INDEXES).toString(),
             "HARNESS_SOLR_CONF", ConfigLoader.bundledPath(SOLR_CONF).toString()));
+        env.put("HARNESS_DASHBOARD_IMAGES", DesignerImages.directory().toString());
         // for the paths of a project's docker/compose.agent.yml: compose resolves relative ones against the stack's file
         env.put("HARNESS_ROOT", ConfigLoader.harnessRoot().toString());
         // what the dashboard container connects to: the datastore container, unless the datastore is somebody's own
@@ -231,6 +232,7 @@ public class Compose
         String b = config.backend().name();
         String svc = "dashboard-" + b;
         run(concat(profiles(b, b + "-dashboard"), "rm", "-sf", svc), true);
+        DesignerImages.reset();
         run(concat(profiles(b, b + "-dashboard"), "up", "-d", "--quiet-pull", "--no-deps", svc), false);
     }
 

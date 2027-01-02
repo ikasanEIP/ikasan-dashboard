@@ -5,14 +5,20 @@ import com.vaadin.flow.component.confirmdialog.ConfirmDialog;
 import org.ikasan.designer.action.DesignerAction;
 
 public class SavePromptDialog extends ConfirmDialog {
-    public SavePromptDialog(DesignerAction designerAction, String header, String text,
+    /**
+     * Constructor
+     *
+     * @param designerAction what to do when the user goes on without saving
+     * @param cancelAction what to do when the user does not
+     */
+    public SavePromptDialog(DesignerAction designerAction, DesignerAction cancelAction, String header, String text,
                             String okButton, String cancelButton) {
         super(header, text, okButton
             , (ComponentEventListener<ConfirmDialog.ConfirmEvent>) confirmEvent -> {
                 if(designerAction != null) {
                designerAction.execute();
             }
-        }, cancelButton, (ComponentEventListener<ConfirmDialog.CancelEvent>) cancelEvent -> {});
+        }, cancelButton, (ComponentEventListener<ConfirmDialog.CancelEvent>) cancelEvent -> cancelAction.execute());
         super.setConfirmButtonTheme("error primary");
     }
 }

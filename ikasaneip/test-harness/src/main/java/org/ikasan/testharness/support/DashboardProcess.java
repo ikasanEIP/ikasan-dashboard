@@ -69,6 +69,7 @@ public final class DashboardProcess
             {
                 deleteRecursively(workDir.resolve(state));
             }
+            DesignerImages.reset();
             ProcessBuilder builder = new ProcessBuilder(command).directory(workDir.toFile())
                 .redirectErrorStream(true).redirectOutput(log.toFile());
             builder.environment().putAll(environment);
@@ -198,7 +199,7 @@ public final class DashboardProcess
         // The dashboard reports to itself over http (its system events, its flows' states), at an address that
         // defaults to port 9090: right in the container, wrong here, where nothing it reported would ever arrive.
         command.add("--ikasan.dashboard.extract.base.url=http://localhost:" + port);
-        command.add("--integrated.systems.image.path=" + harnessConfig.resolve("images"));
+        command.add("--integrated.systems.image.path=" + DesignerImages.directory());
         // The dashboard's own default is a fixed path on the machine (/opt/data/bigqueue), which a dashboard that is
         // really installed here uses too: the test dashboard would read and write that one's queues.
         command.add("--scheduled.job.context.queue.directory=" + workDir(config).resolve(QUEUES));

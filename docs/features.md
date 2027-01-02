@@ -49,6 +49,16 @@ The column **Found in** says what the text is in. It has a line for each type in
 - A stream that is saved, uploaded or deleted in the dashboard is found as it is now. A change made by another node of a cluster, or in the database, is found after the next run of the job.
 - The dialogs of the designer and the visualisation search by the name of the stream only.
 
+### How the designer keeps a user's drawing
+
+- **Save stores the stream that is on the canvas.** That is the one that was opened or saved last. A drawing begun with **New** has no name yet, so **Save** asks for one.
+- **New, Open and leaving by the menu ask first** when there are changes that are not saved, of whatever kind. A save that was cancelled or failed does not count as saved.
+- **A stream is not replaced without a question.** The designer asks when **Save as** is given the name of another stream, when someone else saved the stream after it was opened, and when it was deleted in the meantime. To find out, it compares the stored stream with the one that was opened when the user presses **Save**. Two users who press it at the same moment can still replace each other's stream.
+- **A refresh of the page keeps the drawing.** It is still not saved.
+- **After the login has expired, the drawing is offered again** once the same user has logged in and opens the designer in the same tab. The same goes for a user who left the designer by typing another address. The user can go on with it or discard it. Another user is not offered it.
+
+The browser keeps the drawing in its session storage, only while there are changes that are not saved, so it is gone when the tab is closed and is not on other computers. The code is in `DesignerCanvas` and `designer-connector-flow.js` of `visualisation/designer`, and the questions are in `ui/visualisation/actions`.
+
 ### How the designer finds connected flows
 
 Double-click a flow in the designer, on its icon or its name, and choose **Add connected flows**. It works from that one flow: the designer adds the flows upstream and downstream of it, and the queues, topics, file locations and other places between them, and what is connected to those flows in turn. **Connection details**, in the same menu, says why each link is there. The code is in `business/stream/link` (what is connected) and `ui/visualisation/adapter/service/ConnectedFlowsCanvasAdapter` (where it goes on the diagram).

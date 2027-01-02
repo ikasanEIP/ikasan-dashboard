@@ -1052,7 +1052,7 @@ class BusinessStreamIT
         }
     }
 
-    private static Optional<Map<String, Object>> stream(HarnessSession session, String name)
+    static Optional<Map<String, Object>> stream(HarnessSession session, String name)
     {
         try (Seeder seeder = Seeder.create(session.config()))
         {
@@ -1065,7 +1065,7 @@ class BusinessStreamIT
         removeStreams(session, "Harness ");
     }
 
-    private static void removeStreams(HarnessSession session, String beginningOfTheirNames)
+    static void removeStreams(HarnessSession session, String beginningOfTheirNames)
     {
         try (Seeder seeder = Seeder.create(session.config()))
         {

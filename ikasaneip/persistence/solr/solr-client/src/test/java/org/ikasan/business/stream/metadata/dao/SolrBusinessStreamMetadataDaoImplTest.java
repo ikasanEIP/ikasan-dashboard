@@ -161,6 +161,29 @@ public class SolrBusinessStreamMetadataDaoImplTest extends SolrTestCaseJ4
 
     @Test
     @DirtiesContext
+    public void test_find_by_id_any_character() throws Exception {
+
+        try (EmbeddedSolrServer server = new EmbeddedSolrServer(config, "ikasan"))
+        {
+            init(server);
+
+            for(String id : List.of("the \"big\" stream", "orders \\ invoices", "orders: (new) + *?", "注文")) {
+                SolrBusinessStream solrBusinessStream = new SolrBusinessStream();
+                solrBusinessStream.setId(id);
+                solrBusinessStream.setName(id);
+                solrBusinessStream.setBusinessStreamMetadata("[]");
+                dao.save(solrBusinessStream);
+
+                BusinessStreamMetaData found = dao.findById(id);
+                Assert.assertNotNull(id, found);
+                Assert.assertEquals(id, found.getName());
+            }
+            Assert.assertNull("a pattern is not searched for", dao.findById("orders*"));
+        }
+    }
+
+    @Test
+    @DirtiesContext
     public void test_find_by_id_no_result() throws Exception {
 
         try (EmbeddedSolrServer server = new EmbeddedSolrServer(config, "ikasan"))

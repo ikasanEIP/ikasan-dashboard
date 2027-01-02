@@ -91,7 +91,7 @@ public class ContextSchedulerVisualisation extends SchedulerVisualisation implem
                 this.removeAll();
             }
 
-            this.designerCanvas = new DesignerCanvas(this, null, "canvas-viewport-"+ UUID.randomUUID().toString()
+            this.designerCanvas = new DesignerCanvas(this, "canvas-viewport-"+ UUID.randomUUID().toString()
                 , this.dynamicImagePath, !this.edit, ui, true);
             this.designerCanvas.addCanvasInitialisedListener(this);
 
