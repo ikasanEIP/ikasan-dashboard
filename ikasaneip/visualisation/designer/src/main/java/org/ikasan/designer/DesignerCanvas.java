@@ -469,21 +469,6 @@ public class DesignerCanvas extends VerticalLayout implements HasSize {
     }
 
     /**
-     * Add a triangle to a figure.
-     *
-     * @param figureIdentifier the identifier of the figure to add the image to
-     * @param h the height of the triangle
-     * @param w the width of the triangle
-     * @param backgroundColour the background colour of the image
-     */
-    public void addTriangleToFigure(String figureIdentifier, double h, double w, String backgroundColour) {
-        runBeforeClientResponse(
-            ui -> getElement().callJsFunction("$connector.addTriangleToFigure"
-                , figureIdentifier, h, w, backgroundColour));
-        this.markSaved(false);
-    }
-
-    /**
      * Add a boundary to a figure.
      *
      * @param figureIdentifier the identifier of the figure to add the boundary to

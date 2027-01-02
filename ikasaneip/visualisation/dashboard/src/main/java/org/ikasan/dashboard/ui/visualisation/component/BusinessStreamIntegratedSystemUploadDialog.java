@@ -16,17 +16,33 @@ import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.upload.Upload;
 import com.vaadin.flow.server.streams.UploadHandler;
 import org.ikasan.dashboard.ui.general.component.AbstractCloseableResizableDialog;
+import org.ikasan.dashboard.ui.general.component.NotificationHelper;
 
-import java.io.FileOutputStream;
+import javax.imageio.ImageIO;
+import javax.imageio.ImageReader;
+import javax.imageio.stream.ImageInputStream;
+import java.io.ByteArrayInputStream;
+import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.Iterator;
+import java.util.Locale;
+import java.util.Set;
 
+/**
+ * Adds an image for integrated systems to the directory of these images. Only an image the designer can show is taken.
+ */
 public class BusinessStreamIntegratedSystemUploadDialog extends AbstractCloseableResizableDialog
 {
     private static final Logger logger = LoggerFactory.getLogger(BusinessStreamIntegratedSystemUploadDialog.class);
 
-    private byte[] businessStreamFile;
+    private static final String[] EXTENSIONS = {".png", ".jpg", ".jpeg", ".gif", ".bmp"};
+    // the same formats, as ImageIO names them
+    private static final Set<String> FORMATS = Set.of("png", "jpeg", "gif", "bmp");
+
+    private byte[] image;
     private String filename;
     private String uploadPath;
     private boolean uploaded=false;
@@ -63,28 +79,30 @@ public class BusinessStreamIntegratedSystemUploadDialog extends AbstractCloseabl
         verticalLayout.setHorizontalComponentAlignment(FlexComponent.Alignment.CENTER, header);
 
 
-        UploadHandler inMemoryHandler = UploadHandler.inMemory((metadata, dataStream) -> {
-            this.filename = metadata.fileName();
-            businessStreamFile = dataStream;
-        });
-        Upload upload = new Upload(inMemoryHandler);
+        Upload upload = new Upload();
+        upload.setId("integratedSystemUpload");
+        upload.setUploadHandler(UploadHandler.inMemory((metadata, file) -> {
+            if(canBeShown(file)) {
+                this.filename = new File(metadata.fileName()).getName();
+                this.image = file;
+            }
+            else {
+                this.image = null;
+                upload.clearFileList();
+                this.showError("error.integrated-system-not-an-image");
+            }
+        }));
         upload.setMaxFiles(1);
+        upload.setAcceptedFileExtensions(EXTENSIONS);
+        upload.addFileRejectedListener(event -> this.showError("error.integrated-system-not-an-image"));
+        upload.addFileRemovedListener(event -> this.image = null);
 
         Button saveButton = new Button(getTranslation("button.save", UI.getCurrent().getLocale()));
-        saveButton.addClickListener((ComponentEventListener<ClickEvent<Button>>) buttonClickEvent ->
-        {
-            try {
-                this.writeFile();
-                this.uploaded = true;
-            }
-            catch (IOException e) {
-                logger.error("Error uploading integrated system file", e);
-            }
-
-            this.close();
-        });
+        saveButton.setId("integratedSystemUploadSaveButton");
+        saveButton.addClickListener((ComponentEventListener<ClickEvent<Button>>) buttonClickEvent -> this.save());
 
         Button cancelButton = new Button(getTranslation("button.cancel", UI.getCurrent().getLocale()));
+        cancelButton.setId("integratedSystemUploadCancelButton");
         cancelButton.addClickListener(buttonClickEvent -> this.close());
 
         HorizontalLayout buttonLayout = new HorizontalLayout();
@@ -98,25 +116,49 @@ public class BusinessStreamIntegratedSystemUploadDialog extends AbstractCloseabl
         super.showResize(false);
     }
 
-    private void writeFile() throws IOException {
-        FileOutputStream fileWriter = null;
+    /**
+     * Store the image and close, or say why it cannot be stored and let the user choose again.
+     */
+    private void save() {
+        if(this.image == null) {
+            this.showError("error.integrated-system-no-image");
+            return;
+        }
+
         try {
-            fileWriter = new FileOutputStream(this.uploadPath + "/" + filename);
-            fileWriter.write(this.businessStreamFile);
+            Files.write(this.getFilePath(), this.image);
         }
         catch (IOException e) {
-            logger.error("Could not write integrated system file [{}]", filename, e);
+            logger.error("Could not write integrated system file [{}]", this.getFilePath(), e);
+            this.showError("error.integrated-system-not-saved");
+            return;
         }
-        finally {
-            if(fileWriter != null) {
-                fileWriter.flush();
-                fileWriter.close();
-            }
+
+        this.uploaded = true;
+        this.close();
+    }
+
+    /**
+     * Whether the designer can show a file, whatever its name says: it reads the size of the image, and the browser draws it.
+     */
+    private static boolean canBeShown(byte[] file) {
+        try(ImageInputStream stream = ImageIO.createImageInputStream(new ByteArrayInputStream(file))) {
+            Iterator<ImageReader> readers = ImageIO.getImageReaders(stream);
+            return readers.hasNext() && FORMATS.contains(readers.next().getFormatName().toLowerCase(Locale.ROOT))
+                && ImageIO.read(new ByteArrayInputStream(file)) != null;
+        }
+        catch (IOException | RuntimeException e) {
+            logger.debug("Not an image that can be read", e);
+            return false;
         }
     }
 
+    private void showError(String key) {
+        NotificationHelper.showErrorNotification(getTranslation(key, UI.getCurrent().getLocale()));
+    }
+
     public Path getFilePath() {
-        return Paths.get(this.uploadPath + "/" +this.filename);
+        return Paths.get(this.uploadPath, this.filename);
     }
 
     public boolean isUploaded() {

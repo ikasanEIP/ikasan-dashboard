@@ -196,8 +196,10 @@ public class DesignerPage
     @SuppressWarnings("unchecked")
     public List<Number> bounds(String id)
     {
-        return (List<Number>) page.locator(canvas).first().evaluate("(el, id) => { const f = el.$connector.designer.getFigure(id);"
-            + " return [f.getX(), f.getY(), f.getWidth(), f.getHeight()]; }", id);
+        List<Number> bounds = (List<Number>) page.locator(canvas).first().evaluate("(el, id) => { const f = el.$connector.designer"
+            + ".getFigure(id); return [f.getX(), f.getY(), f.getWidth(), f.getHeight()]; }", id);
+        // the browser gives a whole number as another type than a broken one
+        return bounds.stream().map(Number::doubleValue).map(Number.class::cast).toList();
     }
 
     private void awaitCanvas()
@@ -419,7 +421,7 @@ public class DesignerPage
         @SuppressWarnings("unchecked")
         List<Number> at = (List<Number>) page.locator(canvas).first().evaluate("(el, id) => { const c = el.$connector.designer;"
             + " const f = " + figure + "; let x = f.getX() + f.getWidth() / 2, y = f.getY() + f.getHeight() / 2;"
-            + " if (f.getVertices) { const v = f.getVertices().asArray();"
+            + " if (f.getSource) { const v = f.getVertices().asArray();"
             + " const middles = v.slice(1).map((to, i) => ({ x: (v[i].x + to.x) / 2, y: (v[i].y + to.y) / 2 }));"
             + " const free = middles.find(m => c.getBestLine(m.x, m.y) === f);"
             + " if (!free) throw new Error('other connections cover ' + JSON.stringify(id)); x = free.x; y = free.y; }"
@@ -432,6 +434,22 @@ public class DesignerPage
     {
         Point at = middleOf("c.getFigure(id)", figureId);
         page.mouse().click(at.x(), at.y());
+    }
+
+    /** Click an item with the shift key, which adds it to what is selected. */
+    public void clickToo(String figureId)
+    {
+        page.keyboard().down("Shift");
+        click(figureId);
+        page.keyboard().up("Shift");
+    }
+
+    /** Move the mouse over the canvas, to a place this far from its top left corner in the window. */
+    public void hover(int x, int y)
+    {
+        com.microsoft.playwright.options.BoundingBox at = page.locator(canvas).first().boundingBox();
+        page.mouse().move(at.x + x - 10, at.y + y - 10);
+        page.mouse().move(at.x + x, at.y + y);
     }
 
     /** Select an item and move it with the mouse, pixel by pixel as a hand does. */
@@ -470,12 +488,39 @@ public class DesignerPage
     public String addText()
     {
         openPalette("General");
+        return addedBy(() -> page.locator("#canvas-palette img[src$='text.png']").first().dblclick()).getFirst();
+    }
+
+    /** Add a shape of the palette: rectangle, triangle, oval or circle; returns its figure id. */
+    public String addShape(String shape)
+    {
+        openPalette("Shapes");
+        return addedBy(() -> page.locator("#canvas-palette img[src$='" + shape + ".png']").first().dblclick()).getFirst();
+    }
+
+    /** Select an item, copy it and paste it, with the buttons above the canvas; returns the ids of the figures that are new. */
+    public List<String> copyAndPaste(String figureId)
+    {
+        click(figureId);
+        press("Copy");
+        return paste();
+    }
+
+    /** Paste what was copied before; returns the ids of the figures that are new. */
+    public List<String> paste()
+    {
+        return addedBy(() -> press("Paste"));
+    }
+
+    /** Do something that adds figures, and give their ids once they are there. */
+    public List<String> addedBy(Runnable action)
+    {
         Set<String> before = figures().stream().map(Figure::id).collect(java.util.stream.Collectors.toSet());
-        page.locator("#canvas-palette img[src$='text.png']").first().dblclick();
+        action.run();
         page.waitForFunction("a => document.querySelector(a[0]).$connector.designer.getFigures().getSize() > a[1]",
             List.of(canvas, before.size()));
         Vaadin.waitForVaadin(page);
-        return figures().stream().map(Figure::id).filter(id -> !before.contains(id)).findFirst().orElseThrow();
+        return figures().stream().map(Figure::id).filter(id -> !before.contains(id)).toList();
     }
 
     /** Double-click a text on the canvas and type another. */
@@ -486,19 +531,42 @@ public class DesignerPage
         editor.fill(text);
         editor.press("Enter");
         awaitText(text);
+        // it fades away
+        assertThat(editor).hasCount(0);
         Vaadin.waitForVaadin(page);
     }
 
     /** Upload an image for integrated systems, from the palette's plus button. */
     public void uploadSystemImage(Path image)
     {
+        ImageUpload upload = openImageUpload();
+        upload.choose(image);
+        assertThat(upload.dialog().locator("vaadin-upload-file[complete]").first()).isAttached();
+        upload.save();
+        assertThat(systemImage(image.getFileName().toString())).isVisible();
+    }
+
+    /** Open the dialog that adds an image for integrated systems. */
+    public ImageUpload openImageUpload()
+    {
         openPalette("Integrated Systems");
         page.locator("#canvas-palette vaadin-icon[icon='vaadin:plus']").last().click();
-        Locator dialog = page.locator("vaadin-dialog[opened]").filter(new Locator.FilterOptions().setHas(page.locator("vaadin-upload")));
-        dialog.locator("vaadin-upload input[type=file]").setInputFiles(image);
-        assertThat(dialog.locator("vaadin-upload-file[complete]").first()).isAttached();
-        Vaadin.button(dialog, "Save").click();
-        assertThat(systemImage(image.getFileName().toString())).isVisible();
+        return new ImageUpload(Vaadin.dialog(page, "Add Integrated System"));
+    }
+
+    /** The dialog that adds an image for integrated systems. */
+    public record ImageUpload(Locator dialog)
+    {
+        public void choose(Path file)
+        {
+            dialog.locator("#integratedSystemUpload input[type=file]").setInputFiles(file);
+        }
+
+        public void save()
+        {
+            dialog.locator("#integratedSystemUploadSaveButton").click();
+            Vaadin.waitForVaadin(dialog.page());
+        }
     }
 
     /** Add an integrated system with the image to the canvas; returns its figure id. */
@@ -540,10 +608,10 @@ public class DesignerPage
         Vaadin.waitForVaadin(page);
     }
 
-    /** Press Undo or Redo. */
-    public void press(String undoOrRedo)
+    /** Press a button above the canvas, by its title: Undo, Redo, Copy, Paste. */
+    public void press(String title)
     {
-        page.locator("vaadin-button[title='" + undoOrRedo + "']").first().click();
+        page.locator("#canvas-actions vaadin-button[title='" + title + "']").first().click();
         Vaadin.waitForVaadin(page);
     }
 
@@ -588,6 +656,14 @@ public class DesignerPage
             (String) f.get("text"), (String) f.get("color"))).toList();
     }
 
+    /** What is stored of a figure, such as its {@code bgColor}, {@code stroke} and {@code dasharray}. */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> attributes(String figureId)
+    {
+        return (Map<String, Object>) page.locator(canvas).first().evaluate(
+            "(el, id) => JSON.parse(JSON.stringify(el.$connector.designer.getFigure(id).getPersistentAttributes()))", figureId);
+    }
+
     /** The connections: source and target figure ids. */
     @SuppressWarnings("unchecked")
     public List<List<String>> connections()
@@ -604,6 +680,12 @@ public class DesignerPage
     }
 
     // ------------------------------------------------------------------------------------------------- menus
+
+    /** The names of the menus. */
+    public List<String> menus()
+    {
+        return page.locator("#canvas-menu vaadin-menu-bar-button:visible").allInnerTexts().stream().map(String::trim).toList();
+    }
 
     /** Choose File > item (New, Open, Save, Save as, Manage). */
     public void file(String item)

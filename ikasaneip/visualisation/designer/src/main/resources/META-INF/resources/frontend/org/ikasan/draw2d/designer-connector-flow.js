@@ -852,13 +852,6 @@ window.Vaadin.Flow.designerConnector = {
             _this.getCommandStack().execute(command);
         }
 
-        designer.$connector.addTriangle = function (x, y, h, w, backgroundColour) {
-            let triangle = new TriangleFigure({x: x, y:y, width:w, height:h, bgColor:backgroundColour});
-
-            let command = new draw2d.command.CommandAdd(_this, triangle, x, y);
-            _this.getCommandStack().execute(command);
-        }
-
 
         designer.$connector.addOval = function (h, w) {
             let oval =  new draw2d.shape.basic.Oval({width:w,height:h, x:x, y:y, bgColor:"rgba(255,255,255,0)"});
@@ -1056,24 +1049,6 @@ window.Vaadin.Flow.designerConnector = {
 
                     this.addIcon(iconIdentifier, image, x, y, h, w, false, false);
                 }
-            }
-        }
-
-        designer.$connector.addTriangleToFigure = function (figureIdentifier, h, w, backgroundColour) {
-            let _figure = null;
-
-            _this.getFigures().each((i, figure)=>{
-                if(figure.id === figureIdentifier) {
-                    _figure = figure;
-                }
-            });
-
-            if(_figure != null) {
-
-                let x = _figure.x - 10;
-                let y = _figure.y - (_figure.getHeight() / 2) - 10 ;
-
-                this.addTriangle(iconIdentifier, x, y, h, w, backgroundColour);
             }
         }
 

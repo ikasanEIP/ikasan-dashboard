@@ -184,6 +184,36 @@ class BusinessStreamIT
         }
     }
 
+    /** A copy of a flow is a flow: its menu opens, its connected flows are found, and the stream shows its state too. */
+    @Test
+    void aCopiedFlowIsAFlowLikeAnyOther(DesignerPage designer, HarnessSession session)
+    {
+        String name = "Harness Copied Flow";
+        designer.open();
+        designer.addFlow(PRICING, "Price Orders");
+        String original = designer.flowFigureId(PRICING, "Price Orders");
+        designer.move(original, 200, 200);
+        String copy = designer.copyAndPaste(original).stream().filter(id -> id.startsWith("FLOW:" + PRICING + ".Price Orders:"))
+            .findFirst().orElseThrow();
+        designer.dragWithMouse(copy, 500, 300);
+
+        designer.doubleClick(copy);
+        designer.page().locator("#addConnectedFlowsButton").click();
+        Vaadin.expectNotification(designer.page(), "Flows added: 3. Links added: 6. Dashed links are suggestions.");
+        assertThat(designer.connections()).as("the connections of the copy").hasSize(6)
+            .allMatch(connection -> connection.contains(copy) || !connection.contains(original));
+
+        designer.newCanvasWithoutSaving();
+        designer.addFlow(MODULE, INTAKE);
+        String intake = designer.flowFigureId(MODULE, INTAKE);
+        designer.move(intake, 200, 200);
+        designer.copyAndPaste(intake);
+        designer.saveAs(name, "A flow that is there twice");
+        Vaadin.expectNotification(designer.page(), "Business stream saved");
+        designer.openStream(name);
+        awaitFrames(designer, List.of(RUNNING, RUNNING));
+    }
+
     @Test
     void saveAsNeedsANameAndADescription(DesignerPage designer)
     {

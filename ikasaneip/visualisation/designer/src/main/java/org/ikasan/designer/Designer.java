@@ -125,7 +125,6 @@ public class Designer extends VerticalLayout implements BeforeEnterObserver, Bef
         MenuBar menuBar = new MenuBar();
 
         MenuItem file = menuBar.addItem(getTranslation("menu.file", UI.getCurrent().getLocale()));
-        MenuItem edit = menuBar.addItem(getTranslation("menu.edit", UI.getCurrent().getLocale()));
 
         SubMenu fileSubMenu = file.getSubMenu();
         MenuItem newDiagram = fileSubMenu.addItem(getTranslation("menu.new", UI.getCurrent().getLocale()));

@@ -2,6 +2,7 @@ package org.ikasan.dashboard.notification.business.stream.service;
 
 import org.ikasan.dashboard.notification.business.stream.model.BusinessStreamExclusion;
 import org.ikasan.dashboard.notification.business.stream.model.BusinessStreamExclusions;
+import org.ikasan.designer.pallet.DesignerItemIdentifier;
 import org.ikasan.spec.metadata.model.BusinessStream;
 import org.ikasan.spec.metadata.model.BusinessStreamMetaData;
 import org.ikasan.spec.metadata.model.Flow;
@@ -46,12 +47,10 @@ public class BusinessStreamNotificationService {
             jsonArray.iterator().forEachRemaining(item -> {
                 if (((JSONObject) item).getString("type").equals("draw2d.shape.basic.Image")) {
                     if (((JSONObject) item).getString("id").startsWith("FLOW:")) {
-                        String id = ((JSONObject) item).getString("id");
-                        String moduleName = id.substring(id.indexOf("FLOW:") + "FLOW:".length(), id.indexOf("."));
-                        String flowName = id.substring(id.indexOf(".") + 1, id.indexOf(":", id.indexOf(".")));
+                        String name = DesignerItemIdentifier.getIdentifier(((JSONObject) item).getString("id")).getName();
 
-                        ref.moduleNames.add(moduleName);
-                        ref.flowNames.add(flowName);
+                        ref.moduleNames.add(name.substring(0, name.indexOf(".")));
+                        ref.flowNames.add(name.substring(name.indexOf(".") + 1));
                     }
                 }
             });

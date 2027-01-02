@@ -46,14 +46,18 @@ public class ShapeContextMenu extends Dialog {
         select.addValueChangeListener((HasValue.ValueChangeListener<AbstractField.ComponentValueChangeEvent<Select<Image>, Image>>)
             selectImageComponentValueChangeEvent -> designer.setLineType(selectImageComponentValueChangeEvent.getValue().getAlt().get()));
 
-        NumberField numberField = new NumberField(getTranslation("label.corner-radius", UI.getCurrent().getLocale()));
-//        numberField.setHasControls(true);
+        this.add(select);
 
-        Number size = figure.getAttributeNumberValue("radius");
-        numberField.setValue(size.doubleValue());
+        // a circle has no corners
+        figure.findAttributeNumberValue("radius").ifPresent(radius -> {
+            NumberField numberField = new NumberField(getTranslation("label.corner-radius", UI.getCurrent().getLocale()));
+//            numberField.setHasControls(true);
+            numberField.setValue(radius.doubleValue());
 
-        numberField.addValueChangeListener((HasValue.ValueChangeListener<AbstractField.ComponentValueChangeEvent<NumberField, Double>>)
-            numberFieldDoubleComponentValueChangeEvent -> designer.setRadius(numberFieldDoubleComponentValueChangeEvent.getValue()));
+            numberField.addValueChangeListener((HasValue.ValueChangeListener<AbstractField.ComponentValueChangeEvent<NumberField, Double>>)
+                numberFieldDoubleComponentValueChangeEvent -> designer.setRadius(numberFieldDoubleComponentValueChangeEvent.getValue()));
+            this.add(numberField);
+        });
 
         NumberField strokeField = new NumberField(getTranslation("label.line-width", UI.getCurrent().getLocale()));
 //        strokeField.setHasControls(true);
@@ -65,8 +69,6 @@ public class ShapeContextMenu extends Dialog {
         strokeField.addValueChangeListener((HasValue.ValueChangeListener<AbstractField.ComponentValueChangeEvent<NumberField, Double>>)
             numberFieldDoubleComponentValueChangeEvent -> designer.setStroke(numberFieldDoubleComponentValueChangeEvent.getValue().intValue()));
 
-
-        this.add(select, numberField, strokeField);
-
+        this.add(strokeField);
     }
 }

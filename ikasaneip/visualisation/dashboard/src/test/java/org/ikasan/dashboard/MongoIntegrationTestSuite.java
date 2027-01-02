@@ -39,13 +39,16 @@ import org.ikasan.dashboard.ui.scheduler.view.SchedulerViewTest;
 import org.ikasan.dashboard.ui.search.component.SearchFormTest;
 import org.ikasan.dashboard.ui.search.component.SearchFilteringGridTest;
 import org.ikasan.dashboard.ui.search.view.SearchViewTest;
+import org.ikasan.dashboard.ui.visualisation.actions.BusinessStreamSaveTest;
 import org.ikasan.dashboard.ui.visualisation.adapter.service.ConnectedFlowsCanvasAdapterTest;
 import org.ikasan.dashboard.ui.visualisation.adapter.service.ConnectionDetailsAdapterTest;
 import org.ikasan.dashboard.ui.visualisation.adapter.service.FoundInAdapterTest;
 import org.ikasan.dashboard.ui.visualisation.adapter.service.ModuleDraw2DAdapterTest;
+import org.ikasan.dashboard.ui.visualisation.component.BusinessStreamIntegratedSystemUploadDialogTest;
 import org.ikasan.dashboard.ui.visualisation.component.ConnectionDetailsDialogTest;
 import org.ikasan.dashboard.ui.visualisation.component.FlowFilteringGridTest;
 import org.ikasan.dashboard.ui.visualisation.component.ModuleFilteringGridTest;
+import org.ikasan.dashboard.ui.visualisation.component.ShapeContextMenuTest;
 import org.ikasan.dashboard.ui.visualisation.dao.ModuleMetaDataDaoImplTest;
 import org.ikasan.dashboard.ui.visualisation.layout.IkasanFlowLayoutManagerTest;
 import org.ikasan.dashboard.ui.visualisation.scheduler.component.AceEditorLogConsumerTest;
@@ -119,6 +122,9 @@ import org.springframework.test.context.DynamicPropertySource;
     EventLifeIdDeepLinkViewTest.class,
     ModuleFilteringGridTest.class,
     FlowFilteringGridTest.class,
+    BusinessStreamSaveTest.class,
+    BusinessStreamIntegratedSystemUploadDialogTest.class,
+    ShapeContextMenuTest.class,
     SolrIndexBackupJobTest.class,
     LdapDirectorySynchronisationJobTest.class,
     ModuleVisualisationViewTest.class,
